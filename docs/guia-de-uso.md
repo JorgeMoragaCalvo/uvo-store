@@ -98,7 +98,7 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
   - **Categorías.**
   - **Productos nuevos:** usa además «Días», que es cuántos días se considera nuevo un producto.
   - **Destacados:** muestra los productos marcados como «Destacado».
-  - **Ofertas:** ver la sección 14.
+  - **Ofertas:** los productos con una oferta vigente (sección 6, «Oferta»).
   - **Banda de beneficios.**
 - **Beneficios (4):**
   - Cada uno tiene ícono, título y descripción.
@@ -157,14 +157,25 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
    - **Stock.**
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
      las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido.
-3. **Visibilidad:**
+3. **Oferta:**
+   - **En oferta:** enciéndelo para cobrar el precio de oferta.
+   - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.
+   - **Desde / Hasta:** opcionales, en tu hora local. Sin fechas, la oferta rige mientras esté encendida.
+   - Mientras la oferta rige, la tienda cobra el precio de oferta, muestra el normal tachado y el producto sale
+     en la sección «Ofertas». Fuera de las fechas se cobra el precio normal y el producto no sale en «Ofertas».
+   - Si apagas «En oferta», el precio y las fechas quedan guardados para volver a encenderla.
+   - Si el precio de oferta no es menor que el normal, o «Hasta» es anterior a «Desde», no se guarda y se avisa
+     por qué.
+   - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su precio de comparación
+     (el precio tachado), y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor que su precio.
+4. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
-4. **Imágenes:**
+5. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-5. Pulsa **Guardar**.
+6. Pulsa **Guardar**.
 
 **Lista de productos**
 - Busca por nombre o SKU.
@@ -474,8 +485,9 @@ revisión del código, no de pruebas en producción.
 2. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
 3. **El producto no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
    calcular; usa tarifas de monto fijo.
-4. **No hay precio de oferta en el formulario.** La sección «Ofertas» del inicio queda vacía; apágala en
-   Config. de tienda.
+4. **El formulario de producto no edita «Nuevo», el orden ni los datos SEO,** y al guardar los deja en su valor
+   por defecto: sin «Nuevo», orden 0 y sin título ni descripción SEO. Si se pusieron por otra vía, se pierden
+   en el siguiente guardado.
 5. **No hay variantes desde el panel,** como talla o color. Sin el POS, cada variante se carga como un
    producto aparte. Con el POS conectado, las variantes llegan desde él (sección 12).
 6. **No hay consola para el operador.** Listar y buscar tiendas, suspenderlas, reactivarlas, cerrarlas o

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import ProductForm from './ProductForm'
 import adminApi from '@/admin/services/adminApi'
-import type { PosOwnedField, ProductDto, ProductImageDto } from '@/admin/types/admin'
+import type { PosOwnedField, ProductDto, ProductImageDto, ProductPricingDto } from '@/admin/types/admin'
 
 const navigateMock = vi.fn()
 
@@ -21,6 +21,7 @@ vi.mock('@/admin/services/adminApi', () => ({
     products: {
       getById: vi.fn(),
       posOwnership: vi.fn(),
+      pricing: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       removeImage: vi.fn(),
@@ -52,6 +53,7 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     productType: 'simple',
     sku: 'SKU-7',
     price: 19990,
+    compareAtPrice: null,
     formattedPrice: '$19.990',
     stock: 5,
     inStock: true,
@@ -67,6 +69,18 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     variationsCount: 0,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function pricing(overrides: Partial<ProductPricingDto> = {}): ProductPricingDto {
+  return {
+    regularPrice: 19990,
+    onSale: false,
+    salePrice: null,
+    discountPercentage: null,
+    saleStartsAt: null,
+    saleEndsAt: null,
     ...overrides,
   }
 }
@@ -91,6 +105,7 @@ describe('ProductForm', () => {
     vi.clearAllMocks()
     vi.mocked(adminApi.categories.list).mockResolvedValue([])
     vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
   })
 
   it('lets you upload a photo while editing, and sends it in the update', async () => {
@@ -167,6 +182,7 @@ describe('ProductForm with a product synced with UvoPOS', () => {
     vi.clearAllMocks()
     vi.mocked(adminApi.categories.list).mockResolvedValue([])
     vi.mocked(adminApi.products.getById).mockResolvedValue(product({ description: 'Del POS' }))
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
     vi.mocked(adminApi.products.update).mockResolvedValue(product())
   })
 
@@ -261,5 +277,143 @@ describe('ProductForm with a product synced with UvoPOS', () => {
 
     expect(await screen.findByLabelText(/^precio$/i)).toBeEnabled()
     expect(toast.error).toHaveBeenCalledWith('No se pudo saber qué campos gestiona UvoPOS')
+  })
+})
+
+// Ofertas desde el panel. El formulario enviaba siempre isOnSale=false, y cargaba como precio normal el
+// precio vigente del ProductDto: con una oferta encendida, guardar sin tocar nada habría dejado el precio de
+// oferta como precio normal.
+describe('ProductForm sale', () => {
+  beforeEach(() => {
+    navigateMock.mockClear()
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    vi.mocked(adminApi.products.create).mockResolvedValue(product())
+  })
+
+  it('loads the regular price from /pricing and keeps it when saving untouched', async () => {
+    // El DTO trae el precio vigente (7990); el normal es 10000.
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ price: 7990, compareAtPrice: 10000 }))
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(
+      pricing({ regularPrice: 10000, onSale: true, salePrice: 7990, discountPercentage: 20 }),
+    )
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByLabelText(/^precio$/i)).toHaveValue(10000)
+    expect(screen.getByRole('switch', { name: /en oferta/i })).toBeChecked()
+    expect(screen.getByLabelText(/precio de oferta/i)).toHaveValue(7990)
+    expect(screen.getByText('20% de descuento')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const formData = vi.mocked(adminApi.products.update).mock.calls[0][1]
+    expect(formData.get('price')).toBe('10000')
+    expect(formData.get('isOnSale')).toBe('true')
+    expect(formData.get('salePrice')).toBe('7990')
+    // Lo calcula el backend.
+    expect(formData.has('discountPercentage')).toBe(false)
+  })
+
+  it('shows the stored dates in local time and sends them back as ISO', async () => {
+    const endsAt = new Date(2026, 11, 31, 23, 59).toISOString()
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(
+      pricing({ regularPrice: 10000, onSale: true, salePrice: 7990, saleEndsAt: endsAt }),
+    )
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByLabelText(/^hasta/i)).toHaveValue('2026-12-31T23:59')
+    fireEvent.change(screen.getByLabelText(/^desde/i), { target: { value: '2026-12-01T09:00' } })
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const formData = vi.mocked(adminApi.products.update).mock.calls[0][1]
+    expect(formData.get('saleStartsAt')).toBe(new Date(2026, 11, 1, 9, 0).toISOString())
+    expect(formData.get('saleEndsAt')).toBe(endsAt)
+  })
+
+  it('puts a new product on sale', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Producto nuevo')
+    await user.type(screen.getByLabelText(/^precio$/i), '10000')
+    await user.click(screen.getByRole('switch', { name: /en oferta/i }))
+    await user.type(screen.getByLabelText(/precio de oferta/i), '7500')
+    expect(screen.getByText('25% de descuento')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect(formData.get('isOnSale')).toBe('true')
+    expect(formData.get('salePrice')).toBe('7500')
+    expect(formData.has('saleStartsAt')).toBe(false)
+    expect(formData.has('saleEndsAt')).toBe(false)
+  })
+
+  it('does not send a sale that could not be charged', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Producto nuevo')
+    await user.type(screen.getByLabelText(/^precio$/i), '10000')
+    await user.click(screen.getByRole('switch', { name: /en oferta/i }))
+    await user.type(screen.getByLabelText(/precio de oferta/i), '10000')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(toast.error).toHaveBeenCalledWith('El precio de oferta debe ser menor que el precio normal')
+    expect(adminApi.products.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects an end date before the start date', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(
+      pricing({ regularPrice: 10000, onSale: true, salePrice: 7990 }),
+    )
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    fireEvent.change(await screen.findByLabelText(/^desde/i), { target: { value: '2026-12-10T09:00' } })
+    fireEvent.change(screen.getByLabelText(/^hasta/i), { target: { value: '2026-12-01T09:00' } })
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(toast.error).toHaveBeenCalledWith('La fecha de término de la oferta debe ser posterior a la de inicio')
+    expect(adminApi.products.update).not.toHaveBeenCalled()
+  })
+
+  it('keeps a switched-off sale stored without validating it', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(
+      pricing({ regularPrice: 10000, onSale: false, salePrice: 12000 }),
+    )
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByRole('switch', { name: /en oferta/i })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const formData = vi.mocked(adminApi.products.update).mock.calls[0][1]
+    expect(formData.get('isOnSale')).toBe('false')
+    expect(formData.get('salePrice')).toBe('12000')
+  })
+
+  it('explains that a product with variants sets its sale per variant', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ productType: 'variable', price: null }))
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing({ regularPrice: 0 }))
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByText(/la oferta de cada variante se define con su precio de comparación/i)).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /en oferta/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(vi.mocked(adminApi.products.update).mock.calls[0][1].get('isOnSale')).toBe('false')
   })
 })

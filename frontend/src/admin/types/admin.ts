@@ -55,6 +55,17 @@ export interface PosOwnershipDto {
   lockedFields: PosOwnedField[]
 }
 
+// Ofertas desde el panel. Los precios guardados, sin la oferta aplicada: en ProductDto, `price` es el
+// precio vigente, y cargarlo como precio normal guardaría el de oferta en su lugar.
+export interface ProductPricingDto {
+  regularPrice: number | null
+  onSale: boolean
+  salePrice: number | null
+  discountPercentage: number | null
+  saleStartsAt: string | null
+  saleEndsAt: string | null
+}
+
 export interface AddressDto {
   firstName: string | null
   lastName: string | null

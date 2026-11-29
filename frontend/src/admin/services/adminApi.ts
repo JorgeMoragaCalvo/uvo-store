@@ -36,6 +36,7 @@ import type {
   PosKeyDirection,
   PosVariantLink,
   ProductDto,
+  ProductPricingDto,
   ProductReportRowDto,
   ProductsSummaryDto,
   RoleDto,
@@ -154,6 +155,8 @@ export const adminApi = {
     getById: (id: number): Promise<ProductDto> => client.get(`/products/${id}`),
     // POS-2. Qué campos de este producto gestiona UvoPOS; el formulario los bloquea y no los envía.
     posOwnership: (id: number): Promise<PosOwnershipDto> => client.get(`/products/${id}/pos-ownership`),
+    // Los precios guardados, sin la oferta aplicada, para editar el precio normal y la oferta.
+    pricing: (id: number): Promise<ProductPricingDto> => client.get(`/products/${id}/pricing`),
     create: (formData: FormData): Promise<ProductDto> =>
       client.post('/products', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
     update: (id: number, formData: FormData): Promise<ProductDto> =>
