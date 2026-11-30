@@ -28,7 +28,8 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
-  productsCount: number | null
+  // Productos asignados directamente: todos en el panel, solo los activos en la API pública.
+  productsCount: number
 }
 
 // M5: these three used to be declared here in full, duplicating Product/ProductImage/

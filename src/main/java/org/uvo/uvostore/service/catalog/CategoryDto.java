@@ -13,6 +13,7 @@ public record CategoryDto(
         int sortOrder,
         CategoryRefDto parent,
         List<CategoryRefDto> children,
-        Integer productsCount
+        // Productos asignados directamente a la categoría: todos en el panel, solo los activos en la API pública.
+        long productsCount
 ) {
 }
