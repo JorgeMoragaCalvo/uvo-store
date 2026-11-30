@@ -647,7 +647,7 @@
             "type" : "integer"
           },
           "productsCount" : {
-            "format" : "int32",
+            "format" : "int64",
             "type" : "integer"
           },
           "slug" : {

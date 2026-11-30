@@ -91,7 +91,8 @@ export interface Category {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
-  productsCount: number | null
+  // Productos activos asignados directamente a la categoría.
+  productsCount: number
 }
 
 export interface AttributeValue {
