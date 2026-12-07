@@ -1,0 +1,41 @@
+{
+  "source": "Bancos: página «Bancos» de la CMF (cmfchile.cl/portal/principal/623/w4-article-47003.html): bancos establecidos, sucursales de bancos extranjeros y BancoEstado; las marcas que la CMF lista bajo cada banco van como alias, y Banco Security como alias de BICE (Res. Ex. CMF 10940 del 20-10-2025). Cooperativas y prepago: lista de instituciones chilenas de Fintoc (docs.fintoc.com/api/fintoc-api/chile-institution-codes), sin los bancos ni Fintoc.",
+  "retrievedAt": "2026-12-07",
+  "groups": [
+    {
+      "name": "Bancos",
+      "institutions": [
+        { "name": "Banco BCI", "aliases": ["Banco de Crédito e Inversiones", "TBanc", "Banco Nova"] },
+        { "name": "Banco BICE", "aliases": ["Banco Security"] },
+        { "name": "Banco BTG Pactual", "aliases": ["BTG Pactual Chile"] },
+        { "name": "Banco Consorcio", "aliases": [] },
+        { "name": "Banco de Chile", "aliases": ["Banco de Chile - Edwards - Citi", "Edwards", "Edwards Citi", "Citi", "CrediChile", "Atlas"] },
+        { "name": "Banco Falabella", "aliases": [] },
+        { "name": "Banco Internacional", "aliases": [] },
+        { "name": "Banco Itaú", "aliases": ["Itaú Chile", "Itaú Corpbanca", "Corpbanca"] },
+        { "name": "Banco Ripley", "aliases": [] },
+        { "name": "Banco Santander", "aliases": ["Santander Chile", "Banefe"] },
+        { "name": "BancoEstado", "aliases": ["Banco del Estado", "Banco del Estado de Chile"] },
+        { "name": "Bank of China", "aliases": [] },
+        { "name": "China Construction Bank", "aliases": [] },
+        { "name": "HSBC Bank Chile", "aliases": ["HSBC"] },
+        { "name": "JP Morgan Chase Bank", "aliases": ["JPMorgan"] },
+        { "name": "Scotiabank", "aliases": ["Scotiabank Chile", "BBVA", "BBVA Chile", "BancoDesarrollo"] },
+        { "name": "Tanner Banco Digital", "aliases": ["Tanner"] },
+        { "name": "Tenpo Bank", "aliases": ["Tenpo Bank Chile"] }
+      ]
+    },
+    {
+      "name": "Cooperativas y prepago",
+      "institutions": [
+        { "name": "Coopeuch", "aliases": ["Coopeuch Dale", "Dale"] },
+        { "name": "Copec Pay", "aliases": [] },
+        { "name": "MACH", "aliases": [] },
+        { "name": "Mercado Pago", "aliases": [] },
+        { "name": "Prepago Los Héroes", "aliases": ["Los Héroes"] },
+        { "name": "Tapp Caja Los Andes", "aliases": ["Tapp"] },
+        { "name": "Tenpo Prepago", "aliases": [] }
+      ]
+    }
+  ]
+}

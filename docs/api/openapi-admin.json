@@ -1165,6 +1165,20 @@
         },
         "type" : "object"
       },
+      "InstitutionGroup" : {
+        "properties" : {
+          "institutions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "KeyView" : {
         "properties" : {
           "createdAt" : {
@@ -5134,6 +5148,30 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BankTransferDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Pasarelas de pago (admin)" ]
+      }
+    },
+    "/api/admin/payment-methods/bank-transfer/institutions" : {
+      "get" : {
+        "operationId" : "institutions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/InstitutionGroup"
+                  },
+                  "type" : "array"
                 }
               }
             },

@@ -549,6 +549,12 @@ export interface BankTransferUpdate {
   paymentWindowHours: number
 }
 
+/** Un grupo de la lista de bancos e instituciones de la transferencia («Bancos», «Cooperativas y prepago»). */
+export interface TransferInstitutionGroup {
+  name: string
+  institutions: string[]
+}
+
 export interface HomeBannerDto {
   id: number
   title: string | null
