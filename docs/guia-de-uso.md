@@ -235,7 +235,7 @@ Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**
 
 | Medio                      | Dónde se activa          | Qué necesita                                                                                                            |
 |----------------------------|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
-| **Transferencia bancaria** | Pasarelas de pago        | Titular, RUT, banco, tipo y número de cuenta, el correo donde recibes los comprobantes y el **plazo para pagar** (de 1 a 168 horas; 48 por defecto) |
+| **Transferencia bancaria** | Pasarelas de pago        | Titular, RUT, banco o institución (se elige de la lista; si no está, «Otro» y escribes el nombre), tipo y número de cuenta, el correo donde recibes los comprobantes y el **plazo para pagar** (de 1 a 168 horas; 48 por defecto) |
 | **Stripe (tarjeta)**       | Config. general → Stripe | La clave pública y la secreta de tu cuenta de Stripe                                                                    |
 | **Webpay Plus**            | Pasarelas de pago        | El **código de comercio hijo** que Transbank te asignó bajo el Mall de la plataforma. El Mall lo configura el operador. |
 | **MercadoPago**            | Pasarelas de pago        | El Access Token, la Public Key y el **secreto de webhook** de tu cuenta. Sin el secreto no se deja activar.             |

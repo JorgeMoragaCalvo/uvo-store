@@ -4,6 +4,7 @@ import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
 import type {
   BankTransferUpdate,
+  TransferInstitutionGroup,
   AdminCustomerDetailDto,
   AdminCustomerStatsDto,
   AdminCustomerSummaryDto,
@@ -331,6 +332,7 @@ export const adminApi = {
   bankTransfer: {
     get: (): Promise<BankTransfer> => client.get('/payment-methods/bank-transfer'),
     update: (body: BankTransferUpdate): Promise<BankTransfer> => client.put('/payment-methods/bank-transfer', body),
+    institutions: (): Promise<TransferInstitutionGroup[]> => client.get('/payment-methods/bank-transfer/institutions'),
   },
   banners: {
     list: (search?: string): Promise<HomeBannerDto[]> => client.get('/home/banners', { params: { search } }),
