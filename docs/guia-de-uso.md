@@ -140,8 +140,25 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 ## 6. Catálogo
 
 ### Categorías (`Categorías → Nueva`)
-- Nombre, descripción y categoría padre si es una subcategoría.
-- Imagen, orden y **Activa**.
+- **Nombre** y **descripción.**
+- **Categoría padre:** pone la categoría dentro de otra, como subcategoría.
+  - Ejemplo: «Labiales» con padre «Maquillaje».
+  - Si es una categoría principal, deja «Sin categoría padre».
+  - Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías.
+  - Por ahora la tienda muestra solo las categorías principales en el menú, el pie de página, la portada y el filtro
+    de la Tienda.
+  - Los productos de una subcategoría se encuentran en «Todos los productos», con el buscador o con su enlace directo,
+    pero no al entrar a la categoría padre.
+  - Una categoría que tiene subcategorías no se puede eliminar.
+- **Orden:** define en qué lugar aparece la categoría en la tienda.
+  - El número más bajo va primero.
+  - Ejemplo: Maquillaje = 1, Cuidado facial = 2, Perfumes = 3.
+  - Si dos tienen el mismo número, se ordenan alfabéticamente.
+  - Importa porque el menú superior muestra solo las 5 primeras, el pie de página las 6 primeras y la portada la
+    cantidad que fijes en «Config. de tienda → Secciones del home».
+  - Solo cuenta para las categorías principales.
+- En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
+- **Imagen** y **Activa.**
 
 ### Crear un producto (`Productos → Nuevo`)
 
