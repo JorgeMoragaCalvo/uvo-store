@@ -45,7 +45,6 @@ const simpleProduct: Product = {
   productType: 'simple',
   sku: 'SKU-1',
   price: 5000,
-  compareAtPrice: null,
   formattedPrice: '$5.000',
   stock: 3,
   inStock: true,

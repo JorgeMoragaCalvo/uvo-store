@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import { useCartStore } from '../stores/useCartStore'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import type { Product } from '../types/api'
-import { formatCurrency } from '../utils/currency'
 
 export default function ProductCard({ product }: { product: Product }) {
   const addItem = useCartStore((state) => state.addItem)
@@ -54,17 +53,7 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
 
         <div className="mt-auto flex items-center justify-between pt-2">
-          <span className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="font-semibold text-dark">{product.formattedPrice}</span>
-            {/* Solo en simples: el backend lo envía con la oferta vigente. Un producto con variantes muestra
-                su rango y tacha el precio en la ficha, al elegir la variante. */}
-            {!isVariable && product.compareAtPrice != null && (
-              <span className="text-xs text-secondary line-through">
-                <span className="sr-only">Precio anterior: </span>
-                {formatCurrency(product.compareAtPrice)}
-              </span>
-            )}
-          </span>
+          <span className="font-semibold text-dark">{product.formattedPrice}</span>
 
           {!product.inStock ? (
             <span className="text-xs text-secondary">Sin stock</span>

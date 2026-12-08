@@ -99,8 +99,6 @@ export default function ProductDetail() {
   const allAttributesSelected = product ? Object.keys(attributeGroups).length === Object.keys(selectedAttributes).length : false
 
   const displayPrice = selectedVariation?.formattedPrice ?? product?.formattedPrice
-  // El precio tachado de la variante elegida o, en un simple, el habitual mientras rige la oferta.
-  const compareAtPrice = isVariable ? selectedVariation?.compareAtPrice ?? null : product?.compareAtPrice ?? null
   const stock = selectedVariation ? selectedVariation.stock : product?.stock ?? 0
   const canAddToCart = product && (!isVariable || (allAttributesSelected && selectedVariation && selectedVariation.inStock))
 
@@ -181,11 +179,8 @@ export default function ProductDetail() {
 
           <div className="mb-3 flex items-center gap-2">
             <span className="text-xl font-bold text-dark">{displayPrice}</span>
-            {compareAtPrice != null && (
-              <span className="text-sm text-secondary line-through">
-                <span className="sr-only">Precio anterior: </span>
-                {formatCurrency(compareAtPrice)}
-              </span>
+            {selectedVariation?.compareAtPrice && (
+              <span className="text-sm text-secondary line-through">{formatCurrency(selectedVariation.compareAtPrice)}</span>
             )}
           </div>
 

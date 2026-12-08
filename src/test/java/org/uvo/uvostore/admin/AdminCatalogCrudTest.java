@@ -1,7 +1,6 @@
 package org.uvo.uvostore.admin;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.test.web.servlet.RequestBuilder;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.security.User;
@@ -85,69 +84,6 @@ class AdminCatalogCrudTest extends IntegrationTestSupport {
                         .header("Host", hostHeader(storeA))
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isNotFound());
-    }
-
-    // Con un ciclo ninguna de las categorías es principal y desaparecen de los menús de la tienda.
-    @Test
-    void categoryCannotBeMovedInsideItselfOrItsSubcategories() throws Exception {
-        Store store = createStore("cat-cycle");
-        String token = loginAdmin(store, createAdmin(store, "cat-cycle"));
-        Category parent = createCategory(store, "Padre");
-        Category child = createCategory(store, "Hija");
-        child.setParent(parent);
-        child = categoryRepository.save(child);
-        Category grandchild = createCategory(store, "Nieta");
-        grandchild.setParent(child);
-        grandchild = categoryRepository.save(grandchild);
-
-        mockMvc.perform(putCategory(store, token, parent.getId(), "Padre cambiado", grandchild.getId()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message")
-                        .value("Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías."));
-
-        mockMvc.perform(putCategory(store, token, parent.getId(), "Padre cambiado", parent.getId()))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(get("/api/admin/categories/" + parent.getId())
-                        .header("Host", hostHeader(store))
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.parentId").doesNotExist())
-                .andExpect(jsonPath("$.name").value(parent.getName()));
-    }
-
-    // «Sin categoría padre» en el panel: el formulario no envía parentId.
-    @Test
-    void categoryParentCanBeRemoved() throws Exception {
-        Store store = createStore("cat-unparent");
-        String token = loginAdmin(store, createAdmin(store, "cat-unparent"));
-        Category parent = createCategory(store, "Padre");
-        Category child = createCategory(store, "Hija");
-        child.setParent(parent);
-        child = categoryRepository.save(child);
-
-        mockMvc.perform(putCategory(store, token, child.getId(), "Hija", null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.parentId").doesNotExist())
-                .andExpect(jsonPath("$.parent").doesNotExist());
-    }
-
-    private RequestBuilder putCategory(Store store, String token, Long id, String name, Long parentId) {
-        var request = multipart("/api/admin/categories/" + id);
-        request.with(req -> {
-            req.setMethod("PUT");
-            return req;
-        });
-        request.header("Host", hostHeader(store))
-                .header("Authorization", "Bearer " + token)
-                .param("name", name)
-                .param("active", "true")
-                .param("sortOrder", "0")
-                .param("isFeatured", "false");
-        if (parentId != null) {
-            request.param("parentId", String.valueOf(parentId));
-        }
-        return request;
     }
 
     @Test

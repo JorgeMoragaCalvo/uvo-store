@@ -100,33 +100,6 @@ class BankTransferTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("El panel recibe la lista de bancos e instituciones para elegir")
-    void thePanelGetsTheInstitutions() throws Exception {
-        mockMvc.perform(admin(get("/api/admin/payment-methods/bank-transfer/institutions")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Bancos"))
-                .andExpect(jsonPath("$[0].institutions", org.hamcrest.Matchers.hasItem("BancoEstado")))
-                .andExpect(jsonPath("$[1].name").value("Cooperativas y prepago"))
-                .andExpect(jsonPath("$[1].institutions", org.hamcrest.Matchers.hasItem("Mercado Pago")));
-    }
-
-    @Test
-    @DisplayName("Un banco de la lista escrito a mano se guarda con su nombre; uno fuera de la lista, tal como se escribió")
-    void theBankIsSavedWithItsListName() throws Exception {
-        mockMvc.perform(admin(put("/api/admin/payment-methods/bank-transfer"))
-                        .contentType("application/json")
-                        .content(COMPLETE.replace("\"Banco Estado\"", "\"  banco santander \"")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bankName").value("Banco Santander"));
-
-        mockMvc.perform(admin(put("/api/admin/payment-methods/bank-transfer"))
-                        .contentType("application/json")
-                        .content(COMPLETE.replace("\"Banco Estado\"", "\" Caja Ejemplo \"")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bankName").value("Caja Ejemplo"));
-    }
-
-    @Test
     @DisplayName("Un plazo fuera de 1 a 168 horas se rechaza")
     void theWindowIsBounded() throws Exception {
         mockMvc.perform(admin(put("/api/admin/payment-methods/bank-transfer"))
@@ -162,7 +135,7 @@ class BankTransferTest extends IntegrationTestSupport {
 
         mockMvc.perform(get("/api/v1/checkout/config").header("Host", hostHeader(store)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bankTransfer.bankName").value("BancoEstado")) // se envió «Banco Estado»
+                .andExpect(jsonPath("$.bankTransfer.bankName").value("Banco Estado"))
                 .andExpect(jsonPath("$.bankTransfer.accountNumber").value("12345678"))
                 .andExpect(jsonPath("$.bankTransfer.paymentWindowHours").value(24));
     }
@@ -180,7 +153,7 @@ class BankTransferTest extends IntegrationTestSupport {
         assertThat(draft.body())
                 .contains("Comercial Ejemplo SpA")
                 .contains("76123456-0")
-                .contains("BancoEstado")
+                .contains("Banco Estado")
                 .contains("Cuenta vista: 12345678")
                 .contains("Referencia: " + order.getOrderNumber())
                 .contains("pagos@ejemplo.cl")

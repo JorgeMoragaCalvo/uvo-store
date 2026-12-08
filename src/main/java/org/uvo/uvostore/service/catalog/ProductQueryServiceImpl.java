@@ -1,8 +1,5 @@
 package org.uvo.uvostore.service.catalog;
 
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -10,13 +7,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
-import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.security.TenantContext;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -83,16 +78,6 @@ public class ProductQueryServiceImpl implements ProductQueryService {
                 .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Product " + id + " not found"));
         return ProductDtoMapper.toDto(product, fileStorageService);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ProductPricingDto getPricing(Long id) {
-        Product product = productRepository.findById(id)
-                .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
-                .orElseThrow(() -> new NoSuchElementException("Product " + id + " not found"));
-        return new ProductPricingDto(product.getPrice(), product.isOnSale(), product.getSalePrice(),
-                product.getDiscountPercentage(), product.getSaleStartsAt(), product.getSaleEndsAt());
     }
 
     @Override
@@ -212,7 +197,7 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         }
 
         if (criteria.onSaleOnly()) {
-            specs.add(onSaleNow(Instant.now()));
+            specs.add((root, query, cb) -> cb.isTrue(root.get("isOnSale")));
         }
 
         if (criteria.minPrice() != null) {
@@ -224,42 +209,5 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         }
 
         return specs.stream().reduce(Specification::and).orElse(null);
-    }
-
-    /**
-     * «Ofertas»: lo que hoy se cobra por debajo de su precio habitual. Antes bastaba {@code isOnSale}, así
-     * que una oferta vencida, futura o mal configurada salía en «Ofertas» y se cobraba a precio normal.
-     *
-     * <ul>
-     *   <li><b>Simple:</b> la misma regla que {@link EffectivePrice#of}; si cambia una, cambia la otra.</li>
-     *   <li><b>Con variantes:</b> alguna variante activa con {@code compareAtPrice} sobre su precio, que es
-     *       cuando la ficha tacha un precio. Va como {@code exists} y no como join para no repetir el
-     *       producto por cada variante rebajada en la paginación.</li>
-     * </ul>
-     */
-    static Specification<Product> onSaleNow(Instant now) {
-        return (root, query, cb) -> {
-            Predicate simple = cb.and(
-                    cb.equal(root.get("productType"), ProductType.SIMPLE),
-                    cb.isTrue(root.get("isOnSale")),
-                    cb.greaterThan(root.<BigDecimal>get("salePrice"), BigDecimal.ZERO),
-                    cb.lessThan(root.<BigDecimal>get("salePrice"), root.<BigDecimal>get("price")),
-                    cb.or(cb.isNull(root.get("saleStartsAt")),
-                            cb.lessThanOrEqualTo(root.<Instant>get("saleStartsAt"), now)),
-                    cb.or(cb.isNull(root.get("saleEndsAt")),
-                            cb.greaterThanOrEqualTo(root.<Instant>get("saleEndsAt"), now)));
-
-            Subquery<Long> discounted = query.subquery(Long.class);
-            Root<ProductVariation> variation = discounted.from(ProductVariation.class);
-            discounted.select(variation.get("id")).where(
-                    cb.equal(variation.get("product"), root),
-                    cb.isTrue(variation.get("active")),
-                    cb.greaterThan(variation.<BigDecimal>get("compareAtPrice"), variation.<BigDecimal>get("price")));
-            Predicate variable = cb.and(
-                    cb.equal(root.get("productType"), ProductType.VARIABLE),
-                    cb.exists(discounted));
-
-            return cb.or(simple, variable);
-        };
     }
 }

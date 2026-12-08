@@ -13,8 +13,6 @@ public interface ProductQueryService {
 
     // Admin reads — no active-only filter, unlike the storefront methods above.
     ProductDto getById(Long id);
-    // Ofertas desde el panel: los precios guardados, sin la oferta aplicada.
-    ProductPricingDto getPricing(Long id);
     Page<ProductDto> searchAdmin(AdminProductSearchCriteria criteria, Pageable pageable);
     AdminProductStatsDto getStats();
 }

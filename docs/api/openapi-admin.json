@@ -647,7 +647,7 @@
             "type" : "integer"
           },
           "productsCount" : {
-            "format" : "int64",
+            "format" : "int32",
             "type" : "integer"
           },
           "slug" : {
@@ -1160,20 +1160,6 @@
             "type" : "string"
           },
           "title" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "InstitutionGroup" : {
-        "properties" : {
-          "institutions" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "name" : {
             "type" : "string"
           }
         },
@@ -1989,32 +1975,6 @@
             "type" : "string"
           },
           "url" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "ProductPricingDto" : {
-        "properties" : {
-          "discountPercentage" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "onSale" : {
-            "type" : "boolean"
-          },
-          "regularPrice" : {
-            "type" : "number"
-          },
-          "saleEndsAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "salePrice" : {
-            "type" : "number"
-          },
-          "saleStartsAt" : {
-            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -5160,30 +5120,6 @@
         "tags" : [ "Pasarelas de pago (admin)" ]
       }
     },
-    "/api/admin/payment-methods/bank-transfer/institutions" : {
-      "get" : {
-        "operationId" : "institutions",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "items" : {
-                    "$ref" : "#/components/schemas/InstitutionGroup"
-                  },
-                  "type" : "array"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ],
-        "tags" : [ "Pasarelas de pago (admin)" ]
-      }
-    },
     "/api/admin/pos/keys" : {
       "get" : {
         "operationId" : "keys",
@@ -5562,36 +5498,6 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PosOwnershipDto"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ],
-        "tags" : [ "Productos (admin)" ]
-      }
-    },
-    "/api/admin/products/{id}/pricing" : {
-      "get" : {
-        "operationId" : "pricing",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProductPricingDto"
                 }
               }
             },

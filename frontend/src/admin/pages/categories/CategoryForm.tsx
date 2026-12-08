@@ -10,30 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
-import FieldHelp from '@/admin/components/FieldHelp'
 import type { CategoryDto } from '@/admin/types/admin'
-
-/** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
-const NO_PARENT = 'none'
-
-/** Las subcategorías de `id` a cualquier profundidad. Elegir una de ellas como padre formaría un ciclo. */
-function descendantIds(categories: CategoryDto[], id: number): Set<number> {
-  const childrenOf = new Map<number, number[]>()
-  for (const category of categories) {
-    if (category.parentId == null) continue
-    childrenOf.set(category.parentId, [...(childrenOf.get(category.parentId) ?? []), category.id])
-  }
-  const found = new Set<number>()
-  const pending = [...(childrenOf.get(id) ?? [])]
-  for (let i = 0; i < pending.length; i++) {
-    const current = pending[i]
-    // `found` corta un ciclo que ya exista en los datos; si no, el recorrido no terminaría.
-    if (found.has(current) || current === id) continue
-    found.add(current)
-    pending.push(...(childrenOf.get(current) ?? []))
-  }
-  return found
-}
 
 interface FormState {
   name: string
@@ -132,9 +109,7 @@ export default function CategoryForm() {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 
-  // Al editar no se ofrece la propia categoría ni sus subcategorías: cualquiera de ellas como padre sería un ciclo.
-  const excluded = id ? descendantIds(categories, Number(id)) : new Set<number>()
-  const otherCategories = categories.filter((c) => String(c.id) !== id && !excluded.has(c.id))
+  const otherCategories = categories.filter((c) => String(c.id) !== id)
 
   return (
     <div className="flex flex-col gap-4">
@@ -165,30 +140,15 @@ export default function CategoryForm() {
               />
             </div>
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-1">
-                <Label htmlFor="parent-category">Categoría padre</Label>
-                <FieldHelp label="Categoría padre">
-                  <p>Sirve para poner esta categoría dentro de otra, como subcategoría.</p>
-                  <p>Ejemplo: «Labiales» con padre «Maquillaje».</p>
-                  <p>Si es una categoría principal, deja «Sin categoría padre».</p>
-                  <p>
-                    Ten en cuenta: por ahora la tienda muestra solo las categorías principales en el menú, el pie de
-                    página, la portada y el filtro de la Tienda. Los productos de una subcategoría se encuentran en
-                    «Todos los productos», con el buscador o con su enlace directo, pero no al entrar a la categoría
-                    padre.
-                  </p>
-                  <p>Una categoría que tiene subcategorías no se puede eliminar.</p>
-                </FieldHelp>
-              </div>
+              <Label htmlFor="parent-category">Categoría padre</Label>
               <Select
-                value={form.parentId || NO_PARENT}
-                onValueChange={(value) => setForm({ ...form, parentId: value === NO_PARENT ? '' : value })}
+                value={form.parentId || undefined}
+                onValueChange={(value) => setForm({ ...form, parentId: value })}
               >
                 <SelectTrigger id="parent-category">
-                  <SelectValue />
+                  <SelectValue placeholder="Sin categoría padre" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_PARENT}>Sin categoría padre</SelectItem>
                   {otherCategories.map((category) => (
                     <SelectItem key={category.id} value={String(category.id)}>
                       {category.name}
@@ -198,21 +158,7 @@ export default function CategoryForm() {
               </Select>
             </div>
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-1">
-                <Label htmlFor="sortOrder">Orden</Label>
-                <FieldHelp label="Orden">
-                  <p>Define en qué lugar aparece la categoría en la tienda: el número más bajo va primero.</p>
-                  <p>
-                    Ejemplo: Maquillaje = 1, Cuidado facial = 2, Perfumes = 3. Si dos tienen el mismo número, se
-                    ordenan alfabéticamente.
-                  </p>
-                  <p>
-                    Importa porque el menú superior muestra solo las 5 primeras, el pie de página las 6 primeras y la
-                    portada la cantidad que fijes en «Config. de tienda → Secciones del home».
-                  </p>
-                  <p>Solo cuenta para las categorías principales.</p>
-                </FieldHelp>
-              </div>
+              <Label htmlFor="sortOrder">Orden</Label>
               <Input
                 id="sortOrder"
                 type="number"

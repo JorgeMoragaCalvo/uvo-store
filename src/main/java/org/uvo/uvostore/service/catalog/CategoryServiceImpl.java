@@ -7,9 +7,7 @@ import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.repository.CategoryRepository;
 import org.uvo.uvostore.security.TenantContext;
 
-import java.util.HashSet;
 import java.util.NoSuchElementException;
-import java.util.Set;
 
 @Service
 public class CategoryServiceImpl implements CategoryService{
@@ -83,14 +81,6 @@ public class CategoryServiceImpl implements CategoryService{
     }
 
     private void applyCommonFields(Category category, CategoryCommand command) {
-        // El padre se resuelve y valida antes de tocar los demás campos: si se rechaza, la categoría queda igual.
-        Category parent = null;
-        if (command.parentId() != null) {
-            parent = categoryRepository.findById(command.parentId())
-                .filter(c -> c.getStore().getId().equals(TenantContext.requireStoreId()))
-                .orElseThrow(() -> new NoSuchElementException("Category " + command.parentId() + " not found"));
-            rejectCycle(category, parent);
-        }
         category.setName(command.name());
         category.setSlug(ProductServiceImpl.slugify(command.name()));
         category.setDescription(command.description());
@@ -98,23 +88,13 @@ public class CategoryServiceImpl implements CategoryService{
         category.setSortOrder(command.sortOrder());
         category.setFeatured(command.isFeatured());
         category.setIcon(command.icon());
-        category.setParent(parent);
-    }
-
-    /**
-     * Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías: con un ciclo, ninguna de
-     * las dos es principal y desaparecen de los menús de la tienda. Una categoría nueva (sin id) no tiene hijas.
-     * `visited` corta un ciclo que ya exista en los datos entre otras categorías.
-     */
-    private static void rejectCycle(Category category, Category parent) {
-        if (category.getId() == null) {
-            return;
-        }
-        Set<Long> visited = new HashSet<>();
-        for (Category ancestor = parent; ancestor != null && visited.add(ancestor.getId()); ancestor = ancestor.getParent()) {
-            if (ancestor.getId().equals(category.getId())) {
-                throw new BusinessException("Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías.");
-            }
+        if (command.parentId() != null) {
+            Category parent = categoryRepository.findById(command.parentId())
+                .filter(c -> c.getStore().getId().equals(TenantContext.requireStoreId()))
+                .orElseThrow(() -> new NoSuchElementException("Category " + command.parentId() + " not found"));
+            category.setParent(parent);
+        } else {
+            category.setParent(null);
         }
     }
 }

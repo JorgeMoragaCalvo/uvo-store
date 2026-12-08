@@ -70,6 +70,10 @@ public class Category {
     @Builder.Default
     private int sortOrder = 0;
 
+    @Column(name = "products_count", nullable = false)
+    @Builder.Default
+    private int productsCount = 0;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     @OnDelete(action = OnDeleteAction.CASCADE)

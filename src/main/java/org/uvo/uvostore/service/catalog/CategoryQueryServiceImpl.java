@@ -4,83 +4,56 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.repository.CategoryRepository;
-import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.security.TenantContext;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.stream.Collectors;
 
 @Service
 public class CategoryQueryServiceImpl implements CategoryQueryService {
 
     private final CategoryRepository categoryRepository;
-    private final ProductRepository productRepository;
     private final FileStorageService fileStorageService;
 
-    public CategoryQueryServiceImpl(CategoryRepository categoryRepository, ProductRepository productRepository,
-                                    FileStorageService fileStorageService) {
+    public CategoryQueryServiceImpl(CategoryRepository categoryRepository, FileStorageService fileStorageService) {
         this.categoryRepository = categoryRepository;
-        this.productRepository = productRepository;
         this.fileStorageService = fileStorageService;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDto> rootCategories() {
-        Long storeId = TenantContext.requireStoreId();
-        Map<Long, Long> counts = productCounts(storeId, true);
-        return categoryRepository.findByStoreIdAndParentIsNullOrderBySortOrderAsc(storeId).stream()
+        return categoryRepository.findByStoreIdAndParentIsNullOrderBySortOrderAsc(TenantContext.requireStoreId()).stream()
                 .filter(Category::isActive)
                 .sorted(Comparator.comparingInt(Category::getSortOrder).thenComparing(Category::getName))
-                .map(category -> toDto(category, counts))
+                .map(category -> CategoryDtoMapper.toDto(category, fileStorageService))
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public CategoryDto getBySlug(String slug) {
-        Long storeId = TenantContext.requireStoreId();
-        Category category = categoryRepository.findByStoreIdAndSlug(storeId, slug)
+        Category category = categoryRepository.findByStoreIdAndSlug(TenantContext.requireStoreId(), slug)
                 .filter(Category::isActive)
                 .orElseThrow(() -> new NoSuchElementException("Category " + slug + " not found"));
-        return toDto(category, productCounts(storeId, true));
+        return CategoryDtoMapper.toDto(category, fileStorageService);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDto> listAll() {
-        Long storeId = TenantContext.requireStoreId();
-        Map<Long, Long> counts = productCounts(storeId, false);
-        return categoryRepository.findByStoreIdOrderByNameAsc(storeId).stream()
-                .map(category -> toDto(category, counts))
+        return categoryRepository.findByStoreIdOrderByNameAsc(TenantContext.requireStoreId()).stream()
+                .map(category -> CategoryDtoMapper.toDto(category, fileStorageService))
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public CategoryDto getById(Long id) {
-        Long storeId = TenantContext.requireStoreId();
         Category category = categoryRepository.findById(id)
-                .filter(c -> c.getStore().getId().equals(storeId))
+                .filter(c -> c.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Category " + id + " not found"));
-        return toDto(category, productCounts(storeId, false));
-    }
-
-    /**
-     * Productos asignados directamente a cada categoría (una padre no suma los de sus hijas). Se cuenta al
-     * leer: el contador guardado (categories.products_count) no lo mantenía nadie y valía siempre 0.
-     * El panel cuenta todos; la API pública solo los activos, para no revelar cuántos ocultos hay.
-     */
-    private Map<Long, Long> productCounts(Long storeId, boolean activeOnly) {
-        return productRepository.countByCategory(storeId, activeOnly).stream()
-                .collect(Collectors.toMap(ProductRepository.CategoryProductCount::getCategoryId,
-                        ProductRepository.CategoryProductCount::getTotal));
-    }
-
-    private CategoryDto toDto(Category category, Map<Long, Long> counts) {
-        return CategoryDtoMapper.toDto(category, counts.getOrDefault(category.getId(), 0L), fileStorageService);
+        return CategoryDtoMapper.toDto(category, fileStorageService);
     }
 }
