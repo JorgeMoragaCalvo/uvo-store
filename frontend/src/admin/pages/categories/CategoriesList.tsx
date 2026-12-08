@@ -95,7 +95,7 @@ export default function CategoriesList() {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{category.parent?.name ?? '—'}</TableCell>
-                  <TableCell>{category.productsCount ?? 0}</TableCell>
+                  <TableCell>{category.productsCount}</TableCell>
                   <TableCell>
                     <Badge variant={category.active ? 'default' : 'secondary'}>
                       {category.active ? 'Activa' : 'Inactiva'}

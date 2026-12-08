@@ -16,6 +16,7 @@ import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -49,6 +50,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public Product createSimpleProduct(ProductCreateCommand command) {
+        checkSale(command, ProductType.SIMPLE, command.price());
         Product product = new Product();
         product.setStore(TenantContext.requireCurrent());
         // Un producto nuevo no tiene mapeo: nada es del POS todavía.
@@ -58,6 +60,7 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(command.price());
         product.setStock(command.stock() != null ? command.stock() : 0);
         product.setManageStock(command.manageStock() == null || command.manageStock());
+        product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
         Product saved = productRepository.save(product);
         persistImages(saved, command.featuredImage(), command.images());
         return saved;
@@ -66,6 +69,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public Product createVariableProduct(ProductCreateCommand command, List<VariationCommand> variations) {
+        checkSale(command, ProductType.VARIABLE, BigDecimal.ZERO);
         Product product = new Product();
         product.setStore(TenantContext.requireCurrent());
         applyCommonFields(product, command, EnumSet.noneOf(PosOwnedField.class));
@@ -76,6 +80,7 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(BigDecimal.ZERO);
         product.setStock(0);
         product.setManageStock(false);
+        product.setDiscountPercentage(null);
         Product saved = productRepository.save(product);
         persistImages(saved, command.featuredImage(), command.images());
         // NOT wired yet: the `variations` param is accepted by the interface but intentionally
@@ -101,6 +106,9 @@ public class ProductServiceImpl implements ProductService {
         // POS-2: antes de tocar nada. Si rechazara después, el producto ya estaría cambiado en la sesión (y la
         // consulta de mapeos lo volcaría) y las imágenes de abajo ya estarían en disco.
         Set<PosOwnedField> posOwned = posOwnership.checkUpdate(product, command);
+        // Con el precio en manos del POS, la oferta se compara con el precio guardado: el formulario no lo envía.
+        checkSale(command, product.getProductType(),
+                posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
         Map<String, Object> pricesBefore = priceFields(product);
         applyCommonFields(product, command, posOwned);
         if (product.getProductType() == ProductType.SIMPLE) {
@@ -117,6 +125,7 @@ public class ProductServiceImpl implements ProductService {
                 product.setManageStock(command.manageStock());
             }
         }
+        product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
         Product saved = productRepository.save(product);
         // PROD-18. Solo el precio: el resto de la ficha no cambia cuánto se cobra. Los cambios que manda el POS
         // (/api/sync, webhooks) no pasan por aquí y no se auditan: ya quedan en sync_webhook_logs.
@@ -164,6 +173,47 @@ public class ProductServiceImpl implements ProductService {
         return productRepository.save(product);
     }
 
+    /**
+     * Ofertas desde el panel. Una oferta encendida tiene que poder cobrarse: si no, el producto se vería
+     * «en oferta» y se cobraría a precio normal sin que nadie se entere. Se rechaza antes de tocar el
+     * producto. Una oferta apagada no se valida: el panel la conserva guardada para volver a encenderla.
+     *
+     * <p>EffectivePrice sigue tolerando datos incoherentes que lleguen por otra vía (filas viejas, el POS
+     * bajando el precio normal por debajo de la oferta): ahí vale el precio normal.
+     */
+    static void checkSale(ProductCreateCommand command, ProductType type, BigDecimal regularPrice) {
+        if (!command.isOnSale()) {
+            return;
+        }
+        if (type == ProductType.VARIABLE) {
+            throw new IllegalArgumentException("Un producto con variantes no usa la oferta del producto: "
+                    + "la rebaja se define en cada variante con su precio de comparación");
+        }
+        BigDecimal sale = command.salePrice();
+        if (sale == null || sale.signum() <= 0) {
+            throw new IllegalArgumentException("El precio de oferta debe ser mayor que 0");
+        }
+        if (regularPrice == null || sale.compareTo(regularPrice) >= 0) {
+            throw new IllegalArgumentException("El precio de oferta debe ser menor que el precio normal");
+        }
+        if (command.saleStartsAt() != null && command.saleEndsAt() != null
+                && !command.saleEndsAt().isAfter(command.saleStartsAt())) {
+            throw new IllegalArgumentException("La fecha de término de la oferta debe ser posterior a la de inicio");
+        }
+    }
+
+    // El descuento en % entero, o null cuando no hay rebaja creíble que expresar.
+    static Integer discountPercentage(BigDecimal regularPrice, BigDecimal salePrice) {
+        if (regularPrice == null || salePrice == null || regularPrice.signum() <= 0 || salePrice.signum() <= 0
+                || salePrice.compareTo(regularPrice) >= 0) {
+            return null;
+        }
+        return regularPrice.subtract(salePrice)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(regularPrice, 0, RoundingMode.HALF_UP)
+                .intValue();
+    }
+
     // PROD-18. Lo que decide el precio que se cobra, oferta incluida.
     private static Map<String, Object> priceFields(Product product) {
         Map<String, Object> fields = new LinkedHashMap<>();
@@ -202,15 +252,11 @@ public class ProductServiceImpl implements ProductService {
         product.setNewUntil(command.newUntil());
         product.setSortOrder(command.sortOrder());
         product.setOnSale(command.isOnSale());
-        // Straight pass-through, matching Laravel's `$this->sale_price ?: null` etc. (line
-        // 159-162) exactly — save() does NOT recompute one from the other server-side; the
-        // bidirectional sale-price <-> discount-percentage math (updatedSalePrice()/
-        // updatedDiscountPercentage(), lines 100-113) is a client-side live-preview convenience
-        // in the Livewire component only, never re-run on submitting. A REST caller (e.g., the SPA
-        // admin form) is responsible for keeping the two in sync before it submits, same as
-        // Livewire's two-way-bound inputs do today.
+        // Ofertas desde el panel. checkSale ya validó la oferta. discountPercentage no se toma del
+        // cliente: lo recalculan los create/update cuando el precio normal ya está fijado, para que no pueda
+        // quedar desincronizado del precio de oferta. Es solo informativo: lo que se cobra lo decide
+        // EffectivePrice con salePrice.
         product.setSalePrice(command.salePrice());
-        product.setDiscountPercentage(command.discountPercentage());
         product.setSaleStartsAt(command.saleStartsAt());
         product.setSaleEndsAt(command.saleEndsAt());
 

@@ -23,6 +23,7 @@ import org.uvo.uvostore.service.catalog.PosOwnershipDto;
 import org.uvo.uvostore.service.catalog.ProductCreateCommand;
 import org.uvo.uvostore.service.catalog.ProductDto;
 import org.uvo.uvostore.service.catalog.ProductImageService;
+import org.uvo.uvostore.service.catalog.ProductPricingDto;
 import org.uvo.uvostore.service.catalog.ProductQueryService;
 import org.uvo.uvostore.service.catalog.ProductService;
 
@@ -93,6 +94,14 @@ public class AdminProductController {
     @PreAuthorize("hasAuthority('products.view')")
     public PosOwnershipDto posOwnership(@PathVariable Long id) {
         return posCatalogOwnership.forProduct(id);
+    }
+
+    // Ofertas desde el panel. Los precios guardados, sin la oferta aplicada: el ProductDto trae el precio
+    // vigente, que no sirve para editar el precio normal.
+    @GetMapping("/{id}/pricing")
+    @PreAuthorize("hasAuthority('products.view')")
+    public ProductPricingDto pricing(@PathVariable Long id) {
+        return productQueryService.getPricing(id);
     }
 
     @PostMapping(consumes = "multipart/form-data")

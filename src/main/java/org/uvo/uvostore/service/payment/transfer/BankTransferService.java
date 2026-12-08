@@ -44,10 +44,18 @@ public class BankTransferService {
 
     private final BankTransferSettingsRepository repository;
     private final AuditTrail auditTrail;
+    private final TransferInstitutionCatalog institutions;
 
-    public BankTransferService(BankTransferSettingsRepository repository, AuditTrail auditTrail) {
+    public BankTransferService(BankTransferSettingsRepository repository, AuditTrail auditTrail,
+                               TransferInstitutionCatalog institutions) {
         this.repository = repository;
         this.auditTrail = auditTrail;
+        this.institutions = institutions;
+    }
+
+    /** Los bancos e instituciones que ofrece el panel; lo que no esté se escribe en «Otro». */
+    public List<TransferInstitutionCatalog.InstitutionGroup> institutions() {
+        return institutions.groups();
     }
 
     /** Lo que muestra el panel; vacío y apagado si la tienda nunca la configuró. */
@@ -91,7 +99,7 @@ public class BankTransferService {
 
         // Se valida antes de tocar la entidad: una gestionada a medio cambiar se escribiría con el siguiente flush.
         BankTransferCommand clean = new BankTransferCommand(command.enabled(), trimmed(command.holderName()),
-                ChileanRut.normalize(command.holderRut()), trimmed(command.bankName()), command.accountType(),
+                ChileanRut.normalize(command.holderRut()), canonicalBank(command.bankName()), command.accountType(),
                 trimmed(command.accountNumber()), trimmed(command.noticeEmail()), trimmed(command.instructions()),
                 command.paymentWindowHours());
         if (clean.enabled()) {
@@ -151,6 +159,13 @@ public class BankTransferService {
 
     private static String typeName(BankAccountType type) {
         return type == null ? null : type.name();
+    }
+
+    // El nombre de la lista aunque venga escrito en «Otro» («banco estado» → «BancoEstado»), para que el comprador lo
+    // lea siempre igual; lo que la lista no reconoce queda como se escribió.
+    private String canonicalBank(String value) {
+        String bank = trimmed(value);
+        return bank == null ? null : institutions.resolve(bank).orElse(bank);
     }
 
     private static String trimmed(String value) {

@@ -28,7 +28,8 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
-  productsCount: number | null
+  // Productos asignados directamente: todos en el panel, solo los activos en la API pública.
+  productsCount: number
 }
 
 // M5: these three used to be declared here in full, duplicating Product/ProductImage/
@@ -53,6 +54,17 @@ export type PosOwnedField = 'name' | 'description' | 'sku' | 'price' | 'stock' |
 
 export interface PosOwnershipDto {
   lockedFields: PosOwnedField[]
+}
+
+// Ofertas desde el panel. Los precios guardados, sin la oferta aplicada: en ProductDto, `price` es el
+// precio vigente, y cargarlo como precio normal guardaría el de oferta en su lugar.
+export interface ProductPricingDto {
+  regularPrice: number | null
+  onSale: boolean
+  salePrice: number | null
+  discountPercentage: number | null
+  saleStartsAt: string | null
+  saleEndsAt: string | null
 }
 
 export interface AddressDto {
@@ -535,6 +547,12 @@ export interface BankTransferUpdate {
   noticeEmail: string
   instructions: string
   paymentWindowHours: number
+}
+
+/** Un grupo de la lista de bancos e instituciones de la transferencia («Bancos», «Cooperativas y prepago»). */
+export interface TransferInstitutionGroup {
+  name: string
+  institutions: string[]
 }
 
 export interface HomeBannerDto {
