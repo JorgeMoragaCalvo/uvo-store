@@ -15,6 +15,7 @@ import org.uvo.uvostore.repository.OrderRepository;
 import org.uvo.uvostore.repository.OutboxMessageRepository;
 import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.repository.ProductVariationRepository;
+import org.uvo.uvostore.service.catalog.ProductSlugs;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -65,16 +66,19 @@ public class PosCatalogWriter {
     private final ProductVariationRepository variationRepository;
     private final OutboxMessageRepository outboxRepository;
     private final OrderRepository orderRepository;
+    private final ProductSlugs productSlugs;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public PosCatalogWriter(ProductRepository productRepository, ProductVariationRepository variationRepository,
-                            OutboxMessageRepository outboxRepository, OrderRepository orderRepository) {
+                            OutboxMessageRepository outboxRepository, OrderRepository orderRepository,
+                            ProductSlugs productSlugs) {
         this.productRepository = productRepository;
         this.variationRepository = variationRepository;
         this.outboxRepository = outboxRepository;
         this.orderRepository = orderRepository;
+        this.productSlugs = productSlugs;
     }
 
     /**
@@ -216,26 +220,8 @@ public class PosCatalogWriter {
                 .replaceAll("(^-|-$)", "");
     }
 
-    /**
-     * POS-6. Un slug libre en la tienda para un producto que viene del POS: el del nombre, o {@code -2}, {@code -3}…
-     * si ya lo usa otro. Un nombre que no deja nada da {@code producto}. El propio producto no cuenta al renombrar
-     * ({@code selfId}), para que conserve su slug si sigue libre.
-     */
+    /** POS-6. Un slug libre en la tienda para un producto que viene del POS; la regla vive en {@link ProductSlugs}. */
     String uniqueProductSlug(Long storeId, String name, Long selfId) {
-        String base = slugify(name);
-        if (base.isEmpty()) {
-            base = "producto";
-        }
-        String candidate = base;
-        for (int suffix = 2; slugTaken(storeId, candidate, selfId); suffix++) {
-            candidate = base + "-" + suffix;
-        }
-        return candidate;
-    }
-
-    private boolean slugTaken(Long storeId, String slug, Long selfId) {
-        return selfId == null
-                ? productRepository.existsByStoreIdAndSlug(storeId, slug)
-                : productRepository.existsByStoreIdAndSlugAndIdNot(storeId, slug, selfId);
+        return productSlugs.unique(storeId, name, selfId);
     }
 }

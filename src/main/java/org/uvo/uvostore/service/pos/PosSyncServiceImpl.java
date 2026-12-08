@@ -1,5 +1,7 @@
 package org.uvo.uvostore.service.pos;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.catalog.Category;
@@ -32,6 +34,8 @@ import java.util.Optional;
  */
 @Service
 public class PosSyncServiceImpl implements PosSyncService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PosSyncServiceImpl.class);
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
@@ -151,11 +155,19 @@ public class PosSyncServiceImpl implements PosSyncService {
     }
 
     // POS-6. Por nombre y, si no, por slug: "Bebidas" y "bebidas" son la misma categoría.
+    //
+    // V40. Una categoría descontinuada no se reactiva desde aquí ni recibe productos nuevos: el producto se crea sin
+    // categoría, y el comerciante decide si la restaura. Tampoco se puede crear otra, porque conserva su slug.
     private Category getOrCreateCategory(Store store, String name) {
         String slugified = PosCatalogWriter.slugify(name);
         String slug = slugified.isEmpty() ? "categoria" : slugified;
-        return categoryRepository.findByStoreIdAndName(store.getId(), name)
-                .or(() -> categoryRepository.findByStoreIdAndSlug(store.getId(), slug))
+        Optional<Category> found = categoryRepository.findByStoreIdAndName(store.getId(), name)
+                .or(() -> categoryRepository.findByStoreIdAndSlug(store.getId(), slug));
+        if (found.isPresent() && found.get().isDiscontinued()) {
+            LOG.info("Producto del POS sin categoría: «{}» está descontinuada en la tienda {}", name, store.getId());
+            return null;
+        }
+        return found
                 .orElseGet(() -> {
                     Category category = new Category();
                     category.setStore(store);

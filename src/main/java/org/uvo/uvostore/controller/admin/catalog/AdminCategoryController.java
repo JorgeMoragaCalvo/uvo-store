@@ -1,6 +1,5 @@
 package org.uvo.uvostore.controller.admin.catalog;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,11 +8,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.uvo.uvostore.service.catalog.CategoryCommand;
 import org.uvo.uvostore.service.catalog.CategoryDto;
 import org.uvo.uvostore.service.catalog.CategoryQueryService;
 import org.uvo.uvostore.service.catalog.CategoryService;
+import org.uvo.uvostore.service.catalog.DeletionResultDto;
 
 import java.util.List;
 
@@ -31,10 +32,11 @@ public class AdminCategoryController {
         this.categoryQueryService = categoryQueryService;
     }
 
+    // V40. Sin el parámetro, las vigentes; con discontinued=true, solo las descontinuadas.
     @GetMapping
     @PreAuthorize("hasAuthority('categories.view')")
-    public List<CategoryDto> index() {
-        return categoryQueryService.listAll();
+    public List<CategoryDto> index(@RequestParam(defaultValue = "false") boolean discontinued) {
+        return categoryQueryService.listAll(discontinued);
     }
 
     @GetMapping("/{id}")
@@ -64,11 +66,18 @@ public class AdminCategoryController {
         return categoryQueryService.getById(id);
     }
 
+    // V40. 200 con lo que pasó, en vez de 204: una categoría con solo productos descontinuados se descontinúa.
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('categories.manage')")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        categoryService.deleteCategory(id);
-        return ResponseEntity.noContent().build();
+    public DeletionResultDto delete(@PathVariable Long id) {
+        return new DeletionResultDto(categoryService.deleteCategory(id));
+    }
+
+    @PostMapping("/{id}/restore")
+    @PreAuthorize("hasAuthority('categories.manage')")
+    public CategoryDto restore(@PathVariable Long id) {
+        var category = categoryService.restoreCategory(id);
+        return categoryQueryService.getById(category.getId());
     }
 
     private CategoryCommand toCommand(CategoryRequest r) {
