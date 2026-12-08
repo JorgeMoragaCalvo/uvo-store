@@ -24,11 +24,6 @@ interface FormState {
   manageStock: boolean
   active: boolean
   isFeatured: boolean
-  isOnSale: boolean
-  salePrice: string
-  // En el formato de <input type="datetime-local">, en la hora local del navegador.
-  saleStartsAt: string
-  saleEndsAt: string
 }
 
 const EMPTY_FORM: FormState = {
@@ -42,41 +37,9 @@ const EMPTY_FORM: FormState = {
   manageStock: true,
   active: true,
   isFeatured: false,
-  isOnSale: false,
-  salePrice: '',
-  saleStartsAt: '',
-  saleEndsAt: '',
 }
 
 const NO_LOCKS: ReadonlySet<PosOwnedField> = new Set()
-
-// ISO del backend → valor de datetime-local en la hora del navegador, sin segundos.
-function toLocalInput(iso: string | null): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-// Los mismos rechazos que ProductServiceImpl.checkSale, para avisar antes de enviar. El backend los hace
-// cumplir igual. Una oferta apagada no se valida: queda guardada para volver a encenderla.
-function saleError(form: Pick<FormState, 'isOnSale' | 'salePrice' | 'price' | 'saleStartsAt' | 'saleEndsAt'>): string | null {
-  if (!form.isOnSale) return null
-  const sale = Number(form.salePrice)
-  if (!form.salePrice || !(sale > 0)) return 'El precio de oferta debe ser mayor que 0'
-  if (!(sale < Number(form.price))) return 'El precio de oferta debe ser menor que el precio normal'
-  if (form.saleStartsAt && form.saleEndsAt && new Date(form.saleEndsAt) <= new Date(form.saleStartsAt)) {
-    return 'La fecha de término de la oferta debe ser posterior a la de inicio'
-  }
-  return null
-}
-
-function discountLabel(price: string, salePrice: string): string | null {
-  const regular = Number(price)
-  const sale = Number(salePrice)
-  if (!(regular > 0) || !(sale > 0) || sale >= regular) return null
-  return `${Math.round(((regular - sale) / regular) * 100)}% de descuento`
-}
 
 // POS-2. Bajo cada campo que gestiona UvoPOS, enlazado con aria-describedby: fuera del Label, para que el
 // nombre accesible del campo siga siendo solo su etiqueta.
@@ -108,8 +71,6 @@ export default function ProductForm() {
   const [posLocked, setPosLocked] = useState<ReadonlySet<PosOwnedField>>(NO_LOCKS)
   // IMP-08. Las variantes de un producto con variantes, para vincularlas a sus Productos del POS.
   const [variations, setVariations] = useState<ProductVariationDto[]>([])
-  // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante.
-  const [isVariable, setIsVariable] = useState(false)
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
@@ -126,8 +87,8 @@ export default function ProductForm() {
         toast.error('No se pudo saber qué campos gestiona UvoPOS')
         return NO_LOCKS
       })
-    Promise.all([adminApi.products.getById(Number(id)), ownership, adminApi.products.pricing(Number(id))])
-      .then(([product, lockedFields, pricing]) => {
+    Promise.all([adminApi.products.getById(Number(id)), ownership])
+      .then(([product, lockedFields]) => {
         setPosLocked(lockedFields)
         setForm({
           name: product.name,
@@ -135,20 +96,13 @@ export default function ProductForm() {
           description: product.description ?? '',
           categoryId: product.category ? String(product.category.id) : '',
           sku: product.sku ?? '',
-          // El precio normal sale de /pricing: product.price es el vigente, con la oferta ya aplicada, y
-          // guardarlo como precio normal dejaría el de oferta en su lugar.
-          price: pricing.regularPrice != null ? String(pricing.regularPrice) : '',
+          price: product.price != null ? String(product.price) : '',
           stock: String(product.stock),
           manageStock: product.manageStock,
           active: product.active,
           isFeatured: product.featured,
-          isOnSale: pricing.onSale,
-          salePrice: pricing.salePrice != null ? String(pricing.salePrice) : '',
-          saleStartsAt: toLocalInput(pricing.saleStartsAt),
-          saleEndsAt: toLocalInput(pricing.saleEndsAt),
         })
         setExistingImages(product.images)
-        setIsVariable(product.productType === 'variable')
         setVariations(product.productType === 'variable' ? product.variations : [])
       })
       .catch(() => toast.error('No se pudo cargar el producto'))
@@ -172,12 +126,7 @@ export default function ProductForm() {
     data.append('isFeatured', String(form.isFeatured))
     data.append('isNew', 'false')
     data.append('sortOrder', '0')
-    // La oferta se envía aunque esté apagada, para que quede guardada y se pueda volver a encender. El
-    // porcentaje no se envía: lo calcula el backend. Las fechas van en ISO (UTC); vacías, sin fecha.
-    data.append('isOnSale', String(form.isOnSale && !isVariable))
-    if (form.salePrice) data.append('salePrice', form.salePrice)
-    if (form.saleStartsAt) data.append('saleStartsAt', new Date(form.saleStartsAt).toISOString())
-    if (form.saleEndsAt) data.append('saleEndsAt', new Date(form.saleEndsAt).toISOString())
+    data.append('isOnSale', 'false')
     appendUnlessLocked('sku', form.sku)
     appendUnlessLocked('price', form.price || '0')
     appendUnlessLocked('stock', form.stock || '0')
@@ -192,11 +141,6 @@ export default function ProductForm() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const invalidSale = isVariable ? null : saleError(form)
-    if (invalidSale) {
-      toast.error(invalidSale)
-      return
-    }
     setSaving(true)
     try {
       const data = buildFormData()
@@ -363,69 +307,6 @@ export default function ProductForm() {
               {posLocked.has('manageStock') && <PosHint field="manageStock" />}
             </div>
           </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Oferta</CardTitle>
-          </CardHeader>
-          {isVariable ? (
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Este producto tiene variantes: la oferta de cada variante se define con su precio de comparación.
-              </p>
-            </CardContent>
-          ) : (
-            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-md border px-3 py-2 sm:col-span-2">
-                <Label htmlFor="isOnSale">En oferta</Label>
-                <Switch
-                  id="isOnSale"
-                  checked={form.isOnSale}
-                  onCheckedChange={(checked) => setForm({ ...form, isOnSale: checked })}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="salePrice">Precio de oferta</Label>
-                <Input
-                  id="salePrice"
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={form.salePrice}
-                  required={form.isOnSale}
-                  aria-describedby="salePrice-discount"
-                  onChange={(event) => setForm({ ...form, salePrice: event.target.value })}
-                />
-                <p id="salePrice-discount" className="text-xs text-muted-foreground" aria-live="polite">
-                  {discountLabel(form.price, form.salePrice) ?? 'Debe ser menor que el precio normal'}
-                </p>
-              </div>
-              <div className="hidden sm:block" />
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="saleStartsAt">Desde (opcional)</Label>
-                <Input
-                  id="saleStartsAt"
-                  type="datetime-local"
-                  value={form.saleStartsAt}
-                  onChange={(event) => setForm({ ...form, saleStartsAt: event.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="saleEndsAt">Hasta (opcional)</Label>
-                <Input
-                  id="saleEndsAt"
-                  type="datetime-local"
-                  value={form.saleEndsAt}
-                  onChange={(event) => setForm({ ...form, saleEndsAt: event.target.value })}
-                />
-              </div>
-              <p className="text-xs text-muted-foreground sm:col-span-2">
-                Sin fechas, la oferta rige mientras esté encendida. Fuera de las fechas se cobra el precio normal y
-                el producto no aparece en «Ofertas».
-              </p>
-            </CardContent>
-          )}
         </Card>
 
         <Card>

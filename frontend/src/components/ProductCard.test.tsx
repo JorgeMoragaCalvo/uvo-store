@@ -35,7 +35,6 @@ const baseProduct: Product = {
   productType: 'simple',
   sku: 'SKU-1',
   price: 5000,
-  compareAtPrice: null,
   formattedPrice: '$5.000',
   stock: 10,
   inStock: true,
@@ -94,21 +93,6 @@ describe('ProductCard', () => {
     const imageLink = document.querySelector('a[aria-hidden="true"]')
     expect(imageLink).toHaveAttribute('tabindex', '-1')
     expect(imageLink).toHaveAttribute('href', '/product/producto-simple')
-  })
-
-  it('strikes the regular price through while a sale is on', () => {
-    renderCard({ ...baseProduct, price: 7990, formattedPrice: '$7.990', compareAtPrice: 10000 })
-
-    expect(screen.getByText('$7.990')).toBeInTheDocument()
-    const previous = screen.getByText('Precio anterior:', { exact: false }).parentElement
-    expect(previous).toHaveClass('line-through')
-    expect(previous).toHaveTextContent(/10\.000/)
-  })
-
-  it('shows no previous price without a sale', () => {
-    renderCard(baseProduct)
-
-    expect(screen.queryByText('Precio anterior:', { exact: false })).not.toBeInTheDocument()
   })
 
   it('shows "Sin stock" and no add-to-cart action when out of stock', () => {

@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import adminApi from '@/admin/services/adminApi'
-import type { BankTransferUpdate, TransferInstitutionGroup } from '@/admin/types/admin'
+import type { BankTransferUpdate } from '@/admin/types/admin'
 import type { BankAccountType, BankTransfer } from '@/types/api'
 
 const ACCOUNT_TYPES: Array<{ value: BankAccountType; label: string }> = [
@@ -16,9 +16,6 @@ const ACCOUNT_TYPES: Array<{ value: BankAccountType; label: string }> = [
   { value: 'AHORRO', label: 'Cuenta de ahorro' },
   { value: 'RUT', label: 'CuentaRUT' },
 ]
-
-/** El valor del select cuando el banco no está en la lista y se escribe a mano. */
-const OTHER = '__other__'
 
 function toForm(dto: BankTransfer): BankTransferUpdate {
   return {
@@ -34,45 +31,18 @@ function toForm(dto: BankTransfer): BankTransferUpdate {
   }
 }
 
-/** Qué queda elegido en el select para un banco guardado: vacío, un nombre de la lista u «Otro». */
-function choiceFor(bankName: string, groups: TransferInstitutionGroup[]): string {
-  if (!bankName) return ''
-  return groups.some((group) => group.institutions.includes(bankName)) ? bankName : OTHER
-}
-
 /**
  * IMP-07. El pago manual de la tienda: una transferencia bancaria. El comprador ve estos datos en el checkout, en la
  * confirmación y en el correo, con el plazo para pagar; pasado el plazo la orden se cancela sola.
- *
- * El banco se elige de una lista para que el comprador no lea un nombre mal escrito; «Otro» deja escribirlo. Si lo
- * escrito es un banco de la lista, el backend guarda el nombre de la lista y al volver queda seleccionado.
  */
 export default function BankTransferCard() {
   const [form, setForm] = useState<BankTransferUpdate | null>(null)
   const [saving, setSaving] = useState(false)
-  // null: la lista no cargó y el banco se escribe como antes.
-  const [groups, setGroups] = useState<TransferInstitutionGroup[] | null>(null)
-  const [bankChoice, setBankChoice] = useState('')
-  const [otherBank, setOtherBank] = useState('')
-
-  function apply(dto: BankTransfer, list: TransferInstitutionGroup[] | null) {
-    const next = toForm(dto)
-    setForm(next)
-    const choice = list ? choiceFor(next.bankName, list) : ''
-    setBankChoice(choice)
-    setOtherBank(choice === OTHER ? next.bankName : '')
-  }
 
   useEffect(() => {
-    const institutions = adminApi.bankTransfer.institutions().catch(() => {
-      toast.error('No se pudo cargar la lista de bancos')
-      return null
-    })
-    Promise.all([adminApi.bankTransfer.get(), institutions])
-      .then(([dto, list]) => {
-        setGroups(list)
-        apply(dto, list)
-      })
+    adminApi.bankTransfer
+      .get()
+      .then((dto) => setForm(toForm(dto)))
       .catch(() => toast.error('No se pudo cargar la transferencia bancaria'))
   }, [])
 
@@ -82,22 +52,12 @@ export default function BankTransferCard() {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev))
   }
 
-  function chooseBank(choice: string) {
-    setBankChoice(choice)
-    set('bankName', choice === OTHER ? otherBank : choice)
-  }
-
-  function writeOtherBank(value: string) {
-    setOtherBank(value)
-    set('bankName', value)
-  }
-
   async function handleSave() {
     if (!form) return
     setSaving(true)
     try {
       const saved = await adminApi.bankTransfer.update(form)
-      apply(saved, groups)
+      setForm(toForm(saved))
       toast.success('Transferencia bancaria actualizada')
     } catch (err) {
       const message = (err as { message?: string })?.message
@@ -141,42 +101,7 @@ export default function BankTransferCard() {
       <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {text('holderName', 'Titular de la cuenta')}
         {text('holderRut', 'RUT del titular')}
-        {groups ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="bank-bankName">Banco o institución</Label>
-            <select
-              id="bank-bankName"
-              value={bankChoice}
-              onChange={(event) => chooseBank(event.target.value)}
-              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-            >
-              <option value="">Elige uno</option>
-              {groups.map((group) => (
-                <optgroup key={group.name} label={group.name}>
-                  {group.institutions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              <option value={OTHER}>Otro (escribir el nombre)</option>
-            </select>
-          </div>
-        ) : (
-          text('bankName', 'Banco o institución')
-        )}
-        {groups && bankChoice === OTHER && (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="bank-bankNameOther">Nombre del banco o institución</Label>
-            <Input
-              id="bank-bankNameOther"
-              maxLength={80}
-              value={otherBank}
-              onChange={(event) => writeOtherBank(event.target.value)}
-            />
-          </div>
-        )}
+        {text('bankName', 'Banco')}
         <div className="flex flex-col gap-2">
           <Label htmlFor="bank-accountType">Tipo de cuenta</Label>
           <select

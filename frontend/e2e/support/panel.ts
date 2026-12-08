@@ -89,7 +89,7 @@ export async function enableBankTransfer(page: Page, slug: string): Promise<void
   await page.goto(storeUrl(slug, '/admin/payment-gateways'))
   await page.getByLabel('Titular de la cuenta').fill('Comercial E2E SpA')
   await page.getByLabel('RUT del titular').fill('76.123.456-0')
-  await page.getByLabel('Banco o institución', { exact: true }).selectOption('BancoEstado')
+  await page.getByLabel('Banco', { exact: true }).fill('Banco de Prueba')
   await page.getByLabel('Tipo de cuenta').selectOption('CORRIENTE')
   await page.getByLabel('Número de cuenta').fill('000123456')
   await page.getByLabel('Correo para el comprobante').fill('pagos@e2e.test')

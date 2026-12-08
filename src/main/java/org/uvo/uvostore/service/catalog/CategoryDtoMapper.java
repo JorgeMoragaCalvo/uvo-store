@@ -7,8 +7,7 @@ final class CategoryDtoMapper {
     private CategoryDtoMapper() {
     }
 
-    // productsCount viene de ProductRepository.countByCategory: se cuenta al leer, no se guarda.
-    static CategoryDto toDto(Category category, long productsCount, FileStorageService fileStorageService) {
+    static CategoryDto toDto(Category category, FileStorageService fileStorageService) {
         CategoryRefDto parent = category.getParent() == null ? null
                 : new CategoryRefDto(category.getParent().getId(), category.getParent().getName(), category.getParent().getSlug());
 
@@ -25,7 +24,7 @@ final class CategoryDtoMapper {
                 category.getChildren().stream()
                         .map(child -> new CategoryRefDto(child.getId(), child.getName(), child.getSlug()))
                         .toList(),
-                productsCount
+                category.getProductsCount()
         );
     }
 }
