@@ -36,6 +36,8 @@ public final class EffectivePrice {
     }
 
     // Instant explícito para poder probar las dos orillas de la ventana sin depender del reloj.
+    // El filtro «Ofertas» (ProductQueryServiceImpl.onSaleNow) repite esta regla en SQL: si cambia una,
+    // cambia la otra.
     static BigDecimal of(Product product, Instant now) {
         BigDecimal regular = product.getPrice();
         if (!product.isOnSale()) {
