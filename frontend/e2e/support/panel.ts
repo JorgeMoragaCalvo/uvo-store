@@ -138,7 +138,8 @@ export async function createBanner(page: Page, slug: string, title: string, sort
   await page.getByLabel('Texto botón principal', { exact: true }).fill('Ver tienda')
   await page.getByLabel('Link botón principal', { exact: true }).fill('/shop')
   await page.getByLabel('Orden', { exact: true }).fill(String(sortOrder))
-  await page.getByLabel('Imagen (desktop)').setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: PNG_1X1 })
+  // Exacto: el botón «?» de al lado se llama «Ayuda: Imagen (desktop)».
+  await page.getByLabel('Imagen (desktop)', { exact: true }).setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: PNG_1X1 })
   await page.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('Banner creado')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/banners$/)

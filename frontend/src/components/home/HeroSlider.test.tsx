@@ -99,6 +99,28 @@ describe('HeroSlider', () => {
     expect(screen.getByRole('heading', { name: 'Primera' })).toBeInTheDocument()
   })
 
+  it('offers the mobile image below 640 px when the banner has one', () => {
+    const withMobile = { ...banner(1, 'Primera'), mobileImage: '/banner-1-mobile.jpg' }
+    const { container } = render(
+      <MemoryRouter>
+        <HeroSlider banners={[withMobile]} autoplaySpeed={1000} />
+      </MemoryRouter>,
+    )
+
+    const source = container.querySelector('picture source')
+    expect(source).toHaveAttribute('srcset', '/banner-1-mobile.jpg')
+    expect(source).toHaveAttribute('media', '(max-width: 639.98px)')
+    // La de escritorio sigue siendo la imagen por defecto.
+    expect(container.querySelector('picture img')).toHaveAttribute('src', '/banner-1.jpg')
+  })
+
+  it('uses only the desktop image when the banner has no mobile image', () => {
+    const { container } = renderSlider()
+
+    expect(container.querySelector('picture source')).toBeNull()
+    expect(container.querySelector('picture img')).toHaveAttribute('src', '/banner-1.jpg')
+  })
+
   it('names its controls and marks the current slide', () => {
     renderSlider()
 

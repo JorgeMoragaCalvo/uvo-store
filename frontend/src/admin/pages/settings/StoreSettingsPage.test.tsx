@@ -97,3 +97,23 @@ describe('StoreSettingsPage: contraste de los colores de marca', () => {
     expect(screen.queryByText(/Contraste bajo/)).not.toBeInTheDocument()
   })
 })
+
+describe('StoreSettingsPage: medidas recomendadas del logo y el favicon', () => {
+  it('describes each file input with its recommended size', () => {
+    renderWith(BASE)
+
+    // Exactos: los botones «?» de al lado se llaman «Ayuda: Logo» y «Ayuda: Favicon».
+    expect(screen.getByLabelText('Logo', { exact: true })).toHaveAccessibleDescription(
+      'Recomendado: 108 px de alto (hasta unos 430 px de ancho), PNG con fondo transparente, hasta 30 KB.',
+    )
+    expect(screen.getByLabelText('Favicon', { exact: true })).toHaveAccessibleDescription('Recomendado: 512×512 px, PNG, hasta 30 KB.')
+  })
+
+  it('explains the favicon with «?»', async () => {
+    renderWith(BASE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ayuda: Favicon' }))
+
+    expect(await screen.findByText(/se ve a 16 o 32 px/)).toBeInTheDocument()
+  })
+})
