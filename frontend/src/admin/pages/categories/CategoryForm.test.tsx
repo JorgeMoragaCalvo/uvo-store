@@ -141,4 +141,14 @@ describe('CategoryForm', () => {
 
     expect(options).toEqual(['Sin categoría padre', 'Padre', 'Hija', 'Nieta', 'Otra'])
   })
+
+  it('muestra la medida recomendada bajo el campo de imagen y la explica con «?»', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/categories/new')
+
+    expect(screen.getByLabelText(/^imagen$/i)).toHaveAccessibleDescription('Recomendado: 300×300 px, WebP o JPG, hasta 50 KB.')
+
+    await user.click(screen.getByRole('button', { name: 'Ayuda: Imagen de la categoría' }))
+    expect(await screen.findByText(/círculo pequeño en la portada/)).toBeInTheDocument()
+  })
 })

@@ -89,7 +89,8 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
 **Config. de tienda**
 - **Identidad:**
   - nombre y descripción;
-  - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos.
+  - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
+    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico.
 - **Colores de marca:** primario, secundario, acento y oscuro. Si aparece «Contraste bajo» bajo un color, hay
   textos de la tienda que cuestan leer con él, por ejemplo el texto blanco de los botones sobre el primario.
   Puedes guardarlo igual, pero conviene un tono más oscuro hasta que el aviso desaparezca.
@@ -128,7 +129,9 @@ configuración lo que cambia entre tiendas:
 El resto del texto es igual para todas las tiendas y no se edita desde el panel (ver la sección 14).
 
 **Banners** (`Banners → Nuevo`)
-- **Imagen de escritorio:** obligatoria. La imagen para móvil es opcional.
+- **Imagen de escritorio:** obligatoria.
+- **Imagen mobile:** opcional. Se muestra en pantallas de menos de 640 px de ancho, como los celulares. Si no
+  la subes, el celular muestra la de escritorio recortada a los costados.
 - **Contenido:** título, subtítulo y descripción.
 - **Botones:** hasta dos, cada uno con texto y enlace. Pueden abrir en una pestaña nueva.
 - **Estilo:**
@@ -136,6 +139,27 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
   - color del texto: claro u oscuro;
   - color y opacidad del velo, de 0 a 100: sube la opacidad si el texto no se lee sobre la foto.
 - **Orden** y **Activo.**
+
+### Imágenes recomendadas
+Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón «?» de al lado da los consejos.
+
+| Imagen | Cómo se ve en la tienda | Medida | Formato | Peso |
+|---|---|---|---|---|
+| Producto (destacada y galería) | Cuadrada y recortada al centro | 1200×1200 px (mínimo 800×800) | WebP o JPG | Hasta 200 KB |
+| Categoría | Círculo de 64 px en la portada | 300×300 px | WebP o JPG | Hasta 50 KB |
+| Banner (escritorio) | Todo el ancho, en proporción 16:7 | 1920×840 px | WebP o JPG | Hasta 300 KB |
+| Banner (mobile) | Celulares, en proporción 4:3 | 1080×810 px | WebP o JPG | Hasta 200 KB |
+| Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
+| Favicon | Pestaña del navegador, a 16 o 32 px | 512×512 px | PNG | Hasta 30 KB |
+
+- **Formatos aceptados:** JPG, PNG, GIF y WebP, de hasta 10 MB por archivo y 25 MB por guardado. Las fotos HEIC
+  del iPhone no se aceptan: expórtalas a JPG.
+- **El peso importa:** la tienda no achica ni comprime las imágenes, así que cada cliente descarga el archivo tal
+  como lo subes. Para bajarlo, exporta en WebP con calidad 75–80, por ejemplo con squoosh.app.
+- **Producto:** deja el producto centrado y con margen, sobre fondo blanco o claro.
+- **Banner:** sin imagen mobile, el celular muestra solo la franja central de la de escritorio (unos 1120 de los
+  1920 px), así que deja ahí lo importante. No pongas texto dentro de la imagen: usa Título, Descripción y Botón.
+- **Favicon:** usa una letra o un símbolo simple, no el logo completo.
 
 ## 6. Catálogo
 

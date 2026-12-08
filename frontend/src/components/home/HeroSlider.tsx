@@ -9,6 +9,9 @@ const TEXT_POSITION_CLASS: Record<HomeBanner['textPosition'], string> = {
   right: 'items-end text-right',
 }
 
+// El mismo corte que sm: de Tailwind (640 px), donde el banner cambia de 4:3 a 16:7.
+const MOBILE_MEDIA ='(max-width: 639.98px)'
+
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 }
@@ -80,8 +83,13 @@ export default function HeroSlider({ banners, autoplaySpeed }: { banners: HomeBa
         aria-live={rotating ? 'off' : 'polite'}
         className="absolute inset-0"
       >
-        {/* El título ya se lee como encabezado: repetido en el alt se oía dos veces. */}
-        <img src={banner.image} alt="" loading="eager" className="absolute inset-0 h-full w-full object-cover" />
+        {/* El título ya se lee como encabezado: repetido en el alt se oía dos veces.
+            Bajo 640 px (donde el banner pasa a 4:3) va la imagen mobile si existe; el navegador descarga solo
+            la que corresponde al ancho. Sin imagen mobile, el celular recorta la de escritorio. */}
+        <picture>
+          {banner.mobileImage && <source media={MOBILE_MEDIA} srcSet={banner.mobileImage} />}
+          <img src={banner.image} alt="" loading="eager" className="absolute inset-0 h-full w-full object-cover" />
+        </picture>
         <div
           className="absolute inset-0"
           style={{ backgroundColor: banner.overlayColor ?? '#000000', opacity: (banner.overlayOpacity ?? 0) / 100 }}

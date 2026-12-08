@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
 import type { StoreSettingsDto } from '@/admin/types/admin'
 import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
+import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
 type BrandColor = 'primaryColor' | 'secondaryColor' | 'accentColor' | 'darkColor'
 
@@ -160,13 +161,33 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 {form.storeLogo && <img src={form.storeLogo} alt="Logo actual" loading="lazy" className="h-10 w-auto object-contain" />}
-                <Label htmlFor="logo">{form.storeLogo ? 'Reemplazar logo' : 'Logo'}</Label>
-                <Input id="logo" type="file" accept="image/*" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="logo">{form.storeLogo ? 'Reemplazar logo' : 'Logo'}</Label>
+                  <ImageHelp label="Logo" kind="logo" />
+                </div>
+                <Input
+                  id="logo"
+                  type="file"
+                  accept="image/*"
+                  aria-describedby="logo-hint"
+                  onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
+                />
+                <ImageHint id="logo-hint" kind="logo" />
               </div>
               <div className="flex flex-col gap-2">
                 {form.storeFavicon && <img src={form.storeFavicon} alt="Favicon actual" loading="lazy" className="size-8 object-contain" />}
-                <Label htmlFor="favicon">{form.storeFavicon ? 'Reemplazar favicon' : 'Favicon'}</Label>
-                <Input id="favicon" type="file" accept="image/*" onChange={(e) => setFavicon(e.target.files?.[0] ?? null)} />
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="favicon">{form.storeFavicon ? 'Reemplazar favicon' : 'Favicon'}</Label>
+                  <ImageHelp label="Favicon" kind="favicon" />
+                </div>
+                <Input
+                  id="favicon"
+                  type="file"
+                  accept="image/*"
+                  aria-describedby="favicon-hint"
+                  onChange={(e) => setFavicon(e.target.files?.[0] ?? null)}
+                />
+                <ImageHint id="favicon-hint" kind="favicon" />
               </div>
             </div>
           </CardContent>

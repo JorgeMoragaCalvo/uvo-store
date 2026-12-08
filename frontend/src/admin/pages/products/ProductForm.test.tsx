@@ -165,12 +165,26 @@ describe('ProductForm', () => {
     renderForm('/admin/products/new')
 
     await user.type(screen.getByLabelText(/^nombre$/i), 'Producto nuevo')
-    const featuredInput = screen.getByLabelText(/imagen destacada/i)
+    // Exacto: el botón «?» de al lado se llama «Ayuda: Imagen destacada».
+    const featuredInput = screen.getByLabelText(/^imagen destacada$/i)
     await user.upload(featuredInput, new File(['bytes'], 'portada.png', { type: 'image/png' }))
     await user.click(screen.getByRole('button', { name: /^guardar$/i }))
 
     const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
     expect((formData.get('featuredImage') as File).name).toBe('portada.png')
+  })
+
+  it('shows the recommended size under each image field and explains it with «?»', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    expect(screen.getByLabelText(/^imagen destacada$/i)).toHaveAccessibleDescription(
+      'Recomendado: 1200×1200 px (mínimo 800×800), WebP o JPG, hasta 200 KB.',
+    )
+    expect(screen.getByLabelText(/^galería$/i)).toHaveAccessibleDescription(/^Recomendado: 1200×1200 px/)
+
+    await user.click(screen.getByRole('button', { name: 'Ayuda: Galería' }))
+    expect(await screen.findByText(/suman como máximo 25 MB/)).toBeInTheDocument()
   })
 })
 

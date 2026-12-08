@@ -21,6 +21,16 @@ function applyTheme(settings: PublicStoreSettings) {
   root.setProperty('--color-dark', settings.darkColor)
 }
 
+// El favicon subido en «Config. de tienda» reemplaza el genérico de index.html. Se quita el type porque
+// index.html declara image/svg+xml, y con ese tipo el navegador ignora un PNG. Sin favicon subido queda el genérico.
+function applyFavicon(favicon: string | null) {
+  if (!favicon) return
+  const link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  if (!link) return
+  link.removeAttribute('type')
+  link.href = favicon
+}
+
 export const useStoreSettingsStore = create<StoreSettingsState>((set, get) => ({
   settings: null,
   banners: [],
@@ -40,6 +50,7 @@ export const useStoreSettingsStore = create<StoreSettingsState>((set, get) => ({
         api.categories.getAll(),
       ])
       applyTheme(settings)
+      applyFavicon(settings.storeFavicon)
       set({ settings, banners, categories, loading: false, loaded: true })
     } catch (error) {
       set({ loading: false, error: friendlyError(error, 'No pudimos cargar la tienda. Inténtalo de nuevo en unos minutos.') })

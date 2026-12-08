@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
+import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
 interface FormState {
   title: string
@@ -278,13 +279,17 @@ export default function BannerForm() {
               </div>
             )}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="newImage">{currentImage ? 'Reemplazar imagen (desktop)' : 'Imagen (desktop)'}</Label>
+              <div className="flex items-center gap-1">
+                <Label htmlFor="newImage">{currentImage ? 'Reemplazar imagen (desktop)' : 'Imagen (desktop)'}</Label>
+                <ImageHelp label="Imagen (desktop)" kind="bannerDesktop" />
+              </div>
               <Input
                 id="newImage"
                 type="file"
                 accept="image/*"
                 aria-invalid={imageError ? true : undefined}
-                aria-describedby={imageError ? 'newImage-error' : undefined}
+                // El error, cuando lo hay, se lee antes que la recomendación.
+                aria-describedby={imageError ? 'newImage-error newImage-hint' : 'newImage-hint'}
                 onChange={(e) => {
                   setImage(e.target.files?.[0] ?? null)
                   setImageError(null)
@@ -295,6 +300,7 @@ export default function BannerForm() {
                   {imageError}
                 </p>
               )}
+              <ImageHint id="newImage-hint" kind="bannerDesktop" />
             </div>
             {currentMobileImage && (
               <div className="flex items-center gap-3">
@@ -303,13 +309,18 @@ export default function BannerForm() {
               </div>
             )}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="newMobileImage">{currentMobileImage ? 'Reemplazar imagen (mobile)' : 'Imagen (mobile, opcional)'}</Label>
+              <div className="flex items-center gap-1">
+                <Label htmlFor="newMobileImage">{currentMobileImage ? 'Reemplazar imagen (mobile)' : 'Imagen (mobile, opcional)'}</Label>
+                <ImageHelp label="Imagen (mobile)" kind="bannerMobile" />
+              </div>
               <Input
                 id="newMobileImage"
                 type="file"
                 accept="image/*"
+                aria-describedby="newMobileImage-hint"
                 onChange={(e) => setMobileImage(e.target.files?.[0] ?? null)}
               />
+              <ImageHint id="newMobileImage-hint" kind="bannerMobile" />
             </div>
           </CardContent>
         </Card>

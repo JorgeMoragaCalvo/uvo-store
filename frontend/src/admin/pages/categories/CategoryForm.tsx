@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
 import FieldHelp from '@/admin/components/FieldHelp'
+import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 import type { CategoryDto } from '@/admin/types/admin'
 
 /** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
@@ -241,8 +242,18 @@ export default function CategoryForm() {
               </div>
             )}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="image">{currentImage ? 'Reemplazar imagen' : 'Imagen'}</Label>
-              <Input id="image" type="file" accept="image/*" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
+              <div className="flex items-center gap-1">
+                <Label htmlFor="image">{currentImage ? 'Reemplazar imagen' : 'Imagen'}</Label>
+                <ImageHelp label="Imagen de la categoría" kind="category" />
+              </div>
+              <Input
+                id="image"
+                type="file"
+                accept="image/*"
+                aria-describedby="image-hint"
+                onChange={(event) => setImage(event.target.files?.[0] ?? null)}
+              />
+              <ImageHint id="image-hint" kind="category" />
             </div>
           </CardContent>
         </Card>
