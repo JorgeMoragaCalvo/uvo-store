@@ -18,6 +18,22 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
 
     List<Product> findByCategoryId(Long categoryId);
 
+    /** Productos asignados directamente a una categoría (una categoría padre no suma los de sus hijas). */
+    interface CategoryProductCount {
+        Long getCategoryId();
+
+        long getTotal();
+    }
+
+    // La cantidad de productos de cada categoría de la tienda, en una sola consulta. Reemplaza al contador
+    // categories.products_count, que nadie mantenía (V39). activeOnly: el panel cuenta todos; la API
+    // pública, solo los visibles.
+    @Query("select p.category.id as categoryId, count(p) as total from Product p "
+            + "where p.store.id = :storeId and p.category is not null "
+            + "and (:activeOnly = false or p.active = true) "
+            + "group by p.category.id")
+    List<CategoryProductCount> countByCategory(@Param("storeId") Long storeId, @Param("activeOnly") boolean activeOnly);
+
     // Tenant-scoped lookups — the storefront and admin panel always operate within one store.
     // PROD-17b: las versiones sin tienda (findBySlug, findBySku, existsBySku, findByActive…,
     // findByProductType, findByIsNew/IsOnSale…, findByPosProductId y search) no tenían llamadores y se

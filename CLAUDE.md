@@ -1158,6 +1158,12 @@ constructor, like the other startup validators. **All errors come out together**
     `payments.view`/`payments.manage`) refuse to enable it without holder, RUT (`ChileanRut`), bank, account type
     and number and receipt e-mail. The V37 CHECK repeats that, and changes are audited as `BANK_TRANSFER_UPDATE` (target
     `STORE`) with from/to values.
+  - The bank is picked from a list, not typed: `TransferInstitutionCatalog` (`payment/cl-instituciones-transferencia.json`:
+    the CMF banks plus cooperatives/prepaid accounts, with aliases) is served at `GET …/bank-transfer/institutions`, and
+    `BankTransferCard` shows it grouped with an «Otro» free-text option. On save the service stores the catalog's
+    canonical name for anything it recognizes (accents, case, spaces and a leading «banco» ignored: «banco estado» →
+    «BancoEstado»), otherwise the trimmed text. Still a name in `bank_name`, no migration; a value outside the list
+    opens as «Otro».
   - `CheckoutConfigDto.bankTransfer` is null when off: the checkout doesn't offer it, and an order with
     `paymentMethod=manual` is a 400.
   - The buyer sees the data in the checkout, in `OrderSuccess` (`?gateway=manual`: amount, reference, deadline) and

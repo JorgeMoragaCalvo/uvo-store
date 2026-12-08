@@ -51,7 +51,10 @@ export interface Product {
   // product, which carries its sku and price on each variation instead. This file claimed they were
   // always present; the admin copy of the same DTO had it right.
   sku: string | null
+  // F11: `price` es el precio vigente (con la oferta aplicada) y `compareAtPrice` el habitual cuando hay
+  // algo que tachar, o null. Mismo convenio que ProductVariation.
   price: number | null
+  compareAtPrice: number | null
   formattedPrice: string
   stock: number
   inStock: boolean
@@ -88,7 +91,8 @@ export interface Category {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
-  productsCount: number | null
+  // Productos activos asignados directamente a la categoría.
+  productsCount: number
 }
 
 export interface AttributeValue {
