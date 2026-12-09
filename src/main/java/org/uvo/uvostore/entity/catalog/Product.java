@@ -97,6 +97,11 @@ public class Product {
     @Builder.Default
     private boolean active = true;
 
+    // V40. Eliminado desde el panel cuando ya no se podía borrar (tiene ventas o vínculo con el POS). Implica
+    // active = false (CHECK en la base): la tienda lo oculta sin mirar esta columna. Ver ProductServiceImpl.
+    @Column(name = "discontinued_at")
+    private Instant discontinuedAt;
+
     // Legacy boolean, superseded by isFeatured — no application code reads this
     // anymore (source verification: HomeProductScopes::scopeFeatured() filters on
     // is_featured, not featured). Kept for schema fidelity.
@@ -210,4 +215,19 @@ public class Product {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    public boolean isDiscontinued() {
+        return discontinuedAt != null;
+    }
+
+    /** V40. Descontinuar también desactiva: así lo exige el CHECK, y es lo que oculta el producto en la tienda. */
+    public void discontinue(Instant now) {
+        this.discontinuedAt = now;
+        this.active = false;
+    }
+
+    /** Vuelve inactivo: el comerciante lo revisa y lo activa él. */
+    public void restore() {
+        this.discontinuedAt = null;
+    }
 }

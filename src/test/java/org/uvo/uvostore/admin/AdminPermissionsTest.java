@@ -126,7 +126,7 @@ class AdminPermissionsTest extends IntegrationTestSupport {
         mockMvc.perform(delete("/api/admin/products/" + product.getId())
                         .header("Host", hostHeader(store))
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
     }
 
     @Test

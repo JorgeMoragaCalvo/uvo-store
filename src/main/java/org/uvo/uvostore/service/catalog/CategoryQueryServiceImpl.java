@@ -51,10 +51,15 @@ public class CategoryQueryServiceImpl implements CategoryQueryService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CategoryDto> listAll() {
+    public List<CategoryDto> listAll(boolean discontinued) {
         Long storeId = TenantContext.requireStoreId();
         Map<Long, Long> counts = productCounts(storeId, false);
-        return categoryRepository.findByStoreIdOrderByNameAsc(storeId).stream()
+        // V40. Esta lista también alimenta los selectores de categoría y de categoría padre: sin las descontinuadas,
+        // no se pueden elegir.
+        List<Category> categories = discontinued
+                ? categoryRepository.findByStoreIdAndDiscontinuedAtIsNotNullOrderByNameAsc(storeId)
+                : categoryRepository.findByStoreIdAndDiscontinuedAtIsNullOrderByNameAsc(storeId);
+        return categories.stream()
                 .map(category -> toDto(category, counts))
                 .toList();
     }

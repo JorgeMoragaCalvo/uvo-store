@@ -185,12 +185,12 @@ describe('useCheckoutStore.processCheckout', () => {
     vi.mocked(api.checkout.createOrder).mockRejectedValue({
       status: 409,
       message: 'Uno o más productos no tienen stock suficiente',
-      fieldErrors: { 'items.0': 'Stock insuficiente. Solo hay 1 disponibles' },
+      fieldErrors: { 'items.0': 'Stock insuficiente. Solo queda 1 disponible' },
     })
 
     await useCheckoutStore.getState().processCheckout()
 
-    expect(applyStockErrors).toHaveBeenCalledWith({ 'items.0': 'Stock insuficiente. Solo hay 1 disponibles' })
+    expect(applyStockErrors).toHaveBeenCalledWith({ 'items.0': 'Stock insuficiente. Solo queda 1 disponible' })
     expect(useCheckoutStore.getState().error).toBe('Uno o más productos no tienen stock suficiente')
   })
 

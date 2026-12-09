@@ -89,7 +89,8 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
 **Config. de tienda**
 - **Identidad:**
   - nombre y descripción;
-  - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos.
+  - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
+    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico.
 - **Colores de marca:** primario, secundario, acento y oscuro. Si aparece «Contraste bajo» bajo un color, hay
   textos de la tienda que cuestan leer con él, por ejemplo el texto blanco de los botones sobre el primario.
   Puedes guardarlo igual, pero conviene un tono más oscuro hasta que el aviso desaparezca.
@@ -128,7 +129,9 @@ configuración lo que cambia entre tiendas:
 El resto del texto es igual para todas las tiendas y no se edita desde el panel (ver la sección 14).
 
 **Banners** (`Banners → Nuevo`)
-- **Imagen de escritorio:** obligatoria. La imagen para móvil es opcional.
+- **Imagen de escritorio:** obligatoria.
+- **Imagen mobile:** opcional. Se muestra en pantallas de menos de 640 px de ancho, como los celulares. Si no
+  la subes, el celular muestra la de escritorio recortada a los costados.
 - **Contenido:** título, subtítulo y descripción.
 - **Botones:** hasta dos, cada uno con texto y enlace. Pueden abrir en una pestaña nueva.
 - **Estilo:**
@@ -136,6 +139,27 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
   - color del texto: claro u oscuro;
   - color y opacidad del velo, de 0 a 100: sube la opacidad si el texto no se lee sobre la foto.
 - **Orden** y **Activo.**
+
+### Imágenes recomendadas
+Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón «?» de al lado da los consejos.
+
+| Imagen | Cómo se ve en la tienda | Medida | Formato | Peso |
+|---|---|---|---|---|
+| Producto (destacada y galería) | Cuadrada y recortada al centro | 1200×1200 px (mínimo 800×800) | WebP o JPG | Hasta 200 KB |
+| Categoría | Círculo de 64 px en la portada | 300×300 px | WebP o JPG | Hasta 50 KB |
+| Banner (escritorio) | Todo el ancho, en proporción 16:7 | 1920×840 px | WebP o JPG | Hasta 300 KB |
+| Banner (mobile) | Celulares, en proporción 4:3 | 1080×810 px | WebP o JPG | Hasta 200 KB |
+| Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
+| Favicon | Pestaña del navegador, a 16 o 32 px | 512×512 px | PNG | Hasta 30 KB |
+
+- **Formatos aceptados:** JPG, PNG, GIF y WebP, de hasta 10 MB por archivo y 25 MB por guardado. Las fotos HEIC
+  del iPhone no se aceptan: expórtalas a JPG.
+- **El peso importa:** la tienda no achica ni comprime las imágenes, así que cada cliente descarga el archivo tal
+  como lo subes. Para bajarlo, exporta en WebP con calidad 75–80, por ejemplo con squoosh.app.
+- **Producto:** deja el producto centrado y con margen, sobre fondo blanco o claro.
+- **Banner:** sin imagen mobile, el celular muestra solo la franja central de la de escritorio (unos 1120 de los
+  1920 px), así que deja ahí lo importante. No pongas texto dentro de la imagen: usa Título, Descripción y Botón.
+- **Favicon:** usa una letra o un símbolo simple, no el logo completo.
 
 ## 6. Catálogo
 
@@ -149,7 +173,7 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
     de la Tienda.
   - Los productos de una subcategoría se encuentran en «Todos los productos», con el buscador o con su enlace directo,
     pero no al entrar a la categoría padre.
-  - Una categoría que tiene subcategorías no se puede eliminar.
+  - Una categoría que tiene subcategorías vigentes no se puede eliminar (ver «Desactivar, eliminar o descontinuar»).
 - **Orden:** define en qué lugar aparece la categoría en la tienda.
   - El número más bajo va primero.
   - Ejemplo: Maquillaje = 1, Cuidado facial = 2, Perfumes = 3.
@@ -171,9 +195,12 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
      impuesto».
-   - **Stock.**
+   - **Stock:** el comprador no ve la cifra mientras haya de sobra. La ficha dice «Disponible»; con 5 unidades o
+     menos, «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
-     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido.
+     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
+     muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
+     la tarjeta «Bajo stock» del Dashboard.
 3. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.
@@ -196,13 +223,42 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 
 **Lista de productos**
 - Busca por nombre o SKU.
+- Filtra por estado: **Todos**, **Activos**, **Inactivos** o **Descontinuados**.
 - Activa o desactiva un producto sin entrar a editarlo.
-- Elimina productos.
+- Elimina productos. Los que tienen historial se descontinúan en lugar de borrarse (ver más abajo).
 
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
 - Las imágenes, la descripción corta, la categoría y la visibilidad se siguen editando en la tienda.
+
+### Desactivar, eliminar o descontinuar
+
+- **Desactivar** (el interruptor «Activo»): oculta el producto o la categoría de la tienda por un tiempo. Sigue en
+  la lista del panel y lo vuelves a activar cuando quieras.
+- **Eliminar** (el ícono de basurero): el panel decide si lo borra o lo descontinúa, y el aviso dice cuál de las dos
+  hizo.
+  - **Un producto** que nunca se vendió y no está vinculado a UvoPOS se borra para siempre, con sus imágenes.
+  - **Un producto** que aparece en alguna orden, o que viene de UvoPOS, se **descontinúa**: deja de verse en la
+    tienda y en la lista del panel, pero conserva sus ventas, sus reportes, su SKU y su vínculo con el POS.
+  - **Una categoría vacía** se borra para siempre.
+  - **Una categoría** que solo tiene productos o subcategorías descontinuados se descontinúa. Los reportes siguen
+    mostrando su nombre.
+  - **Una categoría** con productos o subcategorías vigentes, aunque estén inactivos, no se puede eliminar. El aviso
+    dice cuántos quedan: muévelos a otra categoría o elimínalos primero.
+- **Descontinuado** no es lo mismo que inactivo:
+  - no se edita ni se activa; primero hay que restaurarlo;
+  - su SKU sigue ocupado: si creas otro producto con ese SKU, el panel te sugiere restaurar el descontinuado o usar
+    otro SKU. Un producto nuevo con el mismo nombre sí se puede crear;
+  - el nombre de una categoría descontinuada también sigue ocupado: el panel te sugiere restaurarla o usar otro;
+  - una categoría descontinuada no aparece en los selectores de categoría, y no recibe productos nuevos, tampoco
+    desde UvoPOS (el producto llega sin categoría).
+- **Restaurar:**
+  - **Productos:** en `Productos`, elige el filtro **Descontinuados** y pulsa **Restaurar**.
+  - **Categorías:** en `Categorías`, pulsa **Ver descontinuadas** y luego **Restaurar**.
+  - Vuelve a la lista **inactivo**: revísalo y actívalo cuando esté listo.
+  - Si su categoría (o, para una categoría, su categoría padre) también está descontinuada, el aviso te pide
+    restaurar esa primero.
 
 ## 7. Envíos
 
@@ -410,6 +466,9 @@ Las dos primeras piden el permiso de gestionar órdenes.
 ### Dashboard
 - Es la portada del panel, con un resumen de la actividad. Lo ven todos los roles.
 - Las tarjetas **«Órdenes sin stock»** y **«Envíos fallidos»** muestran lo que necesita que alguien lo revise.
+- **«Bajo stock»** cuenta los productos que conviene reponer: los simples con 1 a 5 unidades y los productos con
+  variantes que tienen alguna variante activa con 1 a 5 unidades. Cada producto suma una vez, aunque tenga varias
+  variantes en ese rango. Los productos sin «Gestionar stock» no cuentan.
 
 ## 11. Envíos fallidos (`Envíos fallidos`)
 

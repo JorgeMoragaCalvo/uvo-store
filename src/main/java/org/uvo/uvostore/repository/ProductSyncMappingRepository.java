@@ -21,6 +21,10 @@ public interface ProductSyncMappingRepository extends JpaRepository<ProductSyncM
     // (OrderStatusServiceImpl.markPaid), donde esa excepción desharía la confirmación entera: una lista no
     // puede fallar por duplicados.
     List<ProductSyncMapping> findByProductIdIn(Collection<Long> productIds);
+
+    // V40. Un producto vinculado al POS, en cualquier estado, no se borra: el vínculo caería en cascada y la
+    // siguiente carga del POS lo volvería a crear.
+    boolean existsByProductId(Long productId);
     Optional<ProductSyncMapping> findByExternalIdAndCompanyId(Long externalId, Long companyId);
     Optional<ProductSyncMapping> findByProductIdAndCompanyId(Long productId, Long companyId);
     List<ProductSyncMapping> findByCompanyIdAndSyncStatus(Long companyId, SyncStatus status);

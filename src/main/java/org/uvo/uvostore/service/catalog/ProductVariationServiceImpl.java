@@ -9,10 +9,12 @@ import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.ProductVariationAttribute;
 import org.uvo.uvostore.repository.AttributeValueRepository;
+import org.uvo.uvostore.repository.OrderItemRepository;
 import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.repository.ProductVariationAttributeRepository;
 import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.security.TenantContext;
+import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.audit.AuditDiff;
 import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
@@ -32,14 +34,16 @@ public class ProductVariationServiceImpl implements ProductVariationService{
     // needs a deleteByVariationId(Long) method, not yet listed in repositories.md
     private final PosCatalogOwnership posOwnership;
     private final AuditTrail auditTrail;
+    private final OrderItemRepository orderItemRepository;
 
-    public ProductVariationServiceImpl(ProductRepository productRepository, ProductVariationRepository variationRepository, AttributeValueRepository attributeValueRepository, ProductVariationAttributeRepository variationAttributeRepository, PosCatalogOwnership posOwnership, AuditTrail auditTrail) {
+    public ProductVariationServiceImpl(ProductRepository productRepository, ProductVariationRepository variationRepository, AttributeValueRepository attributeValueRepository, ProductVariationAttributeRepository variationAttributeRepository, PosCatalogOwnership posOwnership, AuditTrail auditTrail, OrderItemRepository orderItemRepository) {
         this.productRepository = productRepository;
         this.variationRepository = variationRepository;
         this.attributeValueRepository = attributeValueRepository;
         this.variationAttributeRepository = variationAttributeRepository;
         this.posOwnership = posOwnership;
         this.auditTrail = auditTrail;
+        this.orderItemRepository = orderItemRepository;
     }
 
     // POS-5: las tres escrituras bloquean el producto padre antes de tocar la variación, que es el orden de todo lo
@@ -108,6 +112,11 @@ public class ProductVariationServiceImpl implements ProductVariationService{
         Long productId = variation.getProduct().getId();
         posOwnership.requireNotMapped(productId);
         posOwnership.requireNotLinked(variation);
+        // V40. order_items la referencia con ON DELETE RESTRICT: antes la base lo rechazaba como un 500 sin
+        // explicación. Las variantes no se descontinúan; se desactivan.
+        if (orderItemRepository.existsByVariationId(variationId)) {
+            throw new BusinessException("Esta variante tiene ventas: desactívala en lugar de eliminarla.");
+        }
         productRepository.findByIdForUpdate(productId);
 
         variationAttributeRepository.deleteByVariationId(variationId);

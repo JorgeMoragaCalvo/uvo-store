@@ -191,13 +191,13 @@ describe('Checkout page', () => {
     vi.mocked(api.cart.validate).mockResolvedValue({
       valid: false,
       items: [],
-      errors: { 'items.0': 'Stock insuficiente. Solo hay 0 disponibles' },
+      errors: { 'items.0': 'Producto agotado' },
     })
 
     renderCheckout()
 
     const alert = await screen.findByText(/necesitan atención/i)
-    expect(alert.parentElement).toHaveTextContent('Producto de prueba: Stock insuficiente. Solo hay 0 disponibles')
+    expect(alert.parentElement).toHaveTextContent('Producto de prueba: Producto agotado')
     expect(screen.getByRole('link', { name: /revisar el carrito/i })).toHaveAttribute('href', '/cart')
   })
 

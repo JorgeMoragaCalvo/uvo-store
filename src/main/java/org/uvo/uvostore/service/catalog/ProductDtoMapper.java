@@ -105,7 +105,9 @@ final class ProductDtoMapper {
 
     private static boolean inStock(Product product, List<ProductVariation> activeVariations) {
         if (product.getProductType() == ProductType.SIMPLE) {
-            return product.getStock() > 0;
+            // Sin «Gestionar stock» se vende sin límite (CartServiceImpl no lo cuenta): con stock 0 la tienda lo
+            // mostraba «Agotado» aunque se podía comprar.
+            return !product.isManageStock() || product.getStock() > 0;
         }
         return activeVariations.stream().anyMatch(v -> v.getStock() > 0);
     }

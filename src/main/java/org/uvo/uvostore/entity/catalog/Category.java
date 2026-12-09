@@ -62,6 +62,10 @@ public class Category {
     @Builder.Default
     private boolean active = true;
 
+    // V40. Igual que Product.discontinuedAt: implica active = false. Ver CategoryServiceImpl.deleteCategory.
+    @Column(name = "discontinued_at")
+    private Instant discontinuedAt;
+
     @Column(name = "is_featured", nullable = false)
     @Builder.Default
     private boolean isFeatured = false;
@@ -91,4 +95,19 @@ public class Category {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    public boolean isDiscontinued() {
+        return discontinuedAt != null;
+    }
+
+    /** V40. Descontinuar también desactiva: así lo exige el CHECK, y es lo que la oculta en la tienda. */
+    public void discontinue(Instant now) {
+        this.discontinuedAt = now;
+        this.active = false;
+    }
+
+    /** Vuelve inactiva: el comerciante la revisa y la activa él. */
+    public void restore() {
+        this.discontinuedAt = null;
+    }
 }

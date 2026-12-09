@@ -121,6 +121,20 @@ class PosBulkCatalogPushTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("V40. Un producto nuevo en una categoría descontinuada se crea sin categoría, y no la reactiva")
+    void aDiscontinuedCategoryGetsNoNewProducts() throws Exception {
+        long first = push("Agua", "AGUA-" + nextSeq(), "Bebidas");
+        var bebidas = productRepository.findById(first).orElseThrow().getCategory();
+        bebidas.discontinue(java.time.Instant.now());
+        categoryRepository.save(bebidas);
+
+        long second = push("Jugo", "JUGO-" + nextSeq(), "Bebidas");
+
+        assertThat(productRepository.findById(second).orElseThrow().getCategory()).isNull();
+        assertThat(categoryRepository.findById(bebidas.getId()).orElseThrow().isDiscontinued()).isTrue();
+    }
+
+    @Test
     @DisplayName("Un SKU de producto que ya existe en la tienda es un 400 que lo nombra, y no crea nada")
     void aDuplicateProductSkuIsABadRequest() throws Exception {
         String sku = "DUP-" + nextSeq();

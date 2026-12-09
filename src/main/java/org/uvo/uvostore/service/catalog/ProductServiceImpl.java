@@ -7,10 +7,15 @@ import org.uvo.uvostore.entity.audit.enums.AuditAction;
 import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.ProductImage;
+import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.repository.CategoryRepository;
+import org.uvo.uvostore.repository.OrderItemRepository;
 import org.uvo.uvostore.repository.ProductRepository;
+import org.uvo.uvostore.repository.ProductSyncMappingRepository;
 import org.uvo.uvostore.security.TenantContext;
+import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.audit.AuditDiff;
 import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
@@ -18,11 +23,14 @@ import org.uvo.uvostore.service.audit.AuditTrail;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -33,24 +41,37 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageService productImageService;
     private final PosCatalogOwnership posOwnership;
     private final AuditTrail auditTrail;
+    private final OrderItemRepository orderItemRepository;
+    private final ProductSyncMappingRepository mappingRepository;
+    private final FileStorageService fileStorageService;
+    private final ProductSlugs productSlugs;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             ProductImageService productImageService,
             PosCatalogOwnership posOwnership,
-            AuditTrail auditTrail) {
+            AuditTrail auditTrail,
+            OrderItemRepository orderItemRepository,
+            ProductSyncMappingRepository mappingRepository,
+            FileStorageService fileStorageService,
+            ProductSlugs productSlugs) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageService = productImageService;
         this.posOwnership = posOwnership;
         this.auditTrail = auditTrail;
+        this.orderItemRepository = orderItemRepository;
+        this.mappingRepository = mappingRepository;
+        this.fileStorageService = fileStorageService;
+        this.productSlugs = productSlugs;
     }
 
     @Override
     @Transactional
     public Product createSimpleProduct(ProductCreateCommand command) {
         checkSale(command, ProductType.SIMPLE, command.price());
+        requireFreeSku(command.sku(), null);
         Product product = new Product();
         product.setStore(TenantContext.requireCurrent());
         // Un producto nuevo no tiene mapeo: nada es del POS todavía.
@@ -103,12 +124,18 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(productId)
             .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
             .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
+        if (product.isDiscontinued()) {
+            throw new BusinessException("Este producto está descontinuado: restáuralo para editarlo.");
+        }
         // POS-2: antes de tocar nada. Si rechazara después, el producto ya estaría cambiado en la sesión (y la
         // consulta de mapeos lo volcaría) y las imágenes de abajo ya estarían en disco.
         Set<PosOwnedField> posOwned = posOwnership.checkUpdate(product, command);
         // Con el precio en manos del POS, la oferta se compara con el precio guardado: el formulario no lo envía.
         checkSale(command, product.getProductType(),
                 posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
+        if (product.getProductType() == ProductType.SIMPLE && !posOwned.contains(PosOwnedField.SKU)) {
+            requireFreeSku(command.sku(), product.getId());
+        }
         Map<String, Object> pricesBefore = priceFields(product);
         applyCommonFields(product, command, posOwned);
         if (product.getProductType() == ProductType.SIMPLE) {
@@ -144,13 +171,60 @@ public class ProductServiceImpl implements ProductService {
         return saved;
     }
 
+    /**
+     * V40. Borra el producto si nadie lo usa; si no, lo descontinúa.
+     *
+     * <p>Antes se borraba siempre. Con una orden (pagada, pendiente o cancelada) la base lo impedía
+     * ({@code order_items} con {@code ON DELETE RESTRICT}) y el panel recibía un 500 sin explicación. Con un vínculo
+     * al POS se borraba, el vínculo caía en cascada y la siguiente carga del POS lo volvía a crear. Descontinuado
+     * conserva todo eso, deja de verse en la tienda (va inactivo) y en la lista del panel, y se puede restaurar.
+     *
+     * <p>Al borrarlo de verdad se van también los archivos de sus imágenes, que antes quedaban huérfanos. Mismo
+     * orden que {@code ProductImageServiceImpl.removeImage}: el archivo y después la fila.
+     */
     @Override
     @Transactional
-    public void deleteProduct(Long productId) {
+    public DeletionOutcome deleteProduct(Long productId) {
         Product product = productRepository.findById(productId)
                 .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
+        if (product.isDiscontinued()) {
+            return DeletionOutcome.DISCONTINUED;
+        }
+        if (orderItemRepository.existsByProductId(productId) || mappingRepository.existsByProductId(productId)) {
+            product.discontinue(Instant.now());
+            productRepository.save(product);
+            return DeletionOutcome.DISCONTINUED;
+        }
+        // Un Set: una variación puede usar la misma ruta que una foto de la galería.
+        Set<String> files = new LinkedHashSet<>();
+        product.getProductImages().stream().map(ProductImage::getImagePath).filter(Objects::nonNull).forEach(files::add);
+        product.getVariations().stream().map(ProductVariation::getImage).filter(Objects::nonNull).forEach(files::add);
+        files.forEach(fileStorageService::delete);
         productRepository.delete(product);
+        return DeletionOutcome.DELETED;
+    }
+
+    /**
+     * V40. Vuelve a la lista del panel, inactivo: el comerciante lo revisa y lo activa él. No restaura su categoría:
+     * si está descontinuada, se pide restaurarla antes, para no dejar un producto vigente dentro de ella.
+     */
+    @Override
+    @Transactional
+    public Product restoreProduct(Long productId) {
+        Product product = productRepository.findById(productId)
+                .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
+                .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
+        if (!product.isDiscontinued()) {
+            return product;
+        }
+        Category category = product.getCategory();
+        if (category != null && category.isDiscontinued()) {
+            throw new BusinessException("La categoría «" + category.getName() + "» está descontinuada: "
+                    + "restáurala antes de restaurar este producto.");
+        }
+        product.restore();
+        return productRepository.save(product);
     }
 
     @Override
@@ -159,6 +233,9 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository.findById(productId)
                 .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
+        if (product.isDiscontinued()) {
+            throw new BusinessException("Este producto está descontinuado: restáuralo para activarlo.");
+        }
         product.setActive(!product.isActive());
         return productRepository.save(product);
     }
@@ -231,10 +308,17 @@ public class ProductServiceImpl implements ProductService {
     //
     // POS-2: lo que está en posOwned lo escribe UvoPOS y aquí se deja como está. Con el nombre bloqueado
     // tampoco se recalcula el slug, que el webhook deriva del nombre.
+    //
+    // V40: el slug solo se calcula al crear o al cambiar el nombre, y libre (ProductSlugs: "-2", "-3"…). Antes era
+    // slugify(nombre) en cada guardado, y un nombre repetido —por ejemplo el de un producto descontinuado, que
+    // conserva su slug— chocaba con UNIQUE(store_id, slug) como un 500.
     private void applyCommonFields(Product product, ProductCreateCommand command, Set<PosOwnedField> posOwned) {
         if (!posOwned.contains(PosOwnedField.NAME)) {
+            boolean renamed = product.getSlug() == null || !Objects.equals(product.getName(), command.name());
             product.setName(command.name());
-            product.setSlug(slugify(command.name()));
+            if (renamed) {
+                product.setSlug(productSlugs.unique(TenantContext.requireStoreId(), command.name(), product.getId()));
+            }
         }
         product.setShortDescription(command.shortDescription());
         if (!posOwned.contains(PosOwnedField.DESCRIPTION)) {
@@ -264,16 +348,36 @@ public class ProductServiceImpl implements ProductService {
             Category category = categoryRepository.findById(command.categoryId())
                 .filter(c -> c.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Category " + command.categoryId() + " not found"));
+            if (category.isDiscontinued()) {
+                throw new BusinessException("La categoría «" + category.getName() + "» está descontinuada: "
+                        + "restáurala o elige otra.");
+            }
             product.setCategory(category);
         } else {
             product.setCategory(null);
         }
     }
 
+    /**
+     * V40. Un SKU repetido como 400 con el producto que lo usa, en vez del 500 de {@code UNIQUE(store_id, sku)}. Pasa
+     * más ahora que un producto descontinuado conserva el suyo: en ese caso se sugiere restaurarlo.
+     */
+    private void requireFreeSku(String sku, Long selfId) {
+        if (sku == null || sku.isBlank()) {
+            return;
+        }
+        productRepository.findByStoreIdAndSku(TenantContext.requireStoreId(), sku)
+                .filter(other -> !other.getId().equals(selfId))
+                .ifPresent(other -> {
+                    throw new BusinessException(other.isDiscontinued()
+                            ? "El SKU " + sku + " lo usa el producto descontinuado «" + other.getName()
+                                    + "». Restáuralo desde el filtro «Descontinuados» o usa otro SKU."
+                            : "El SKU " + sku + " ya lo usa el producto «" + other.getName() + "».");
+                });
+    }
+
     // Str::slug($value) equivalent: lowercase, non-alphanumeric runs collapsed to single hyphens,
-    // leading/trailing hyphens trimmed. Laravel enforces uniqueness only via a DB-unique
-    // validation rule at submitted time (fails on collision) — no retry-with-suffix loop — so the
-    // DB unique constraint on Product.slug does the same job here.
+    // leading/trailing hyphens trimmed. La unicidad la resuelve ProductSlugs (V40).
     static String slugify(String value) {
         return value.trim().toLowerCase()
             .replaceAll("[^a-z0-9]+", "-")

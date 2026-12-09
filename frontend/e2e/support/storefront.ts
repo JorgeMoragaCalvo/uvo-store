@@ -22,8 +22,12 @@ export async function openProduct(page: Page, slug: string, productName: string)
   await expect(page.getByRole('heading', { name: productName })).toBeVisible()
 }
 
-export async function expectAvailableStock(page: Page, stock: number): Promise<void> {
-  await expect(page.getByText(`${stock} disponibles`)).toBeVisible()
+/**
+ * La disponibilidad que dice la ficha abierta: «Disponible», «¡Últimas N unidades!» o «Agotado». La cifra solo
+ * aparece con 5 unidades o menos (src/utils/stock.ts).
+ */
+export async function expectAvailability(page: Page, text: string): Promise<void> {
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
 }
 
 /**

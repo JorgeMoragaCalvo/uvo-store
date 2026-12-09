@@ -28,8 +28,16 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
-  // Productos asignados directamente: todos en el panel, solo los activos en la API pública.
+  // Productos asignados directamente: en el panel, todos menos los descontinuados; en la API pública, solo los activos.
   productsCount: number
+}
+
+// V40. Qué hizo «Eliminar»: borrar de verdad lo que nadie usa, o descontinuar lo que tiene historial (ventas o
+// vínculo con el POS en un producto; solo hijos descontinuados en una categoría).
+export type DeletionOutcome = 'DELETED' | 'DISCONTINUED'
+
+export interface DeletionResultDto {
+  outcome: DeletionOutcome
 }
 
 // M5: these three used to be declared here in full, duplicating Product/ProductImage/

@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import adminApi from '@/admin/services/adminApi'
 import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
 import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
+import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
 interface FormState {
   name: string
@@ -475,25 +476,35 @@ export default function ProductForm() {
               </div>
             )}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="featuredImage">
-                {existingImages.some((image) => image.isFeatured) ? 'Reemplazar destacada' : 'Imagen destacada'}
-              </Label>
+              <div className="flex items-center gap-1">
+                <Label htmlFor="featuredImage">
+                  {existingImages.some((image) => image.isFeatured) ? 'Reemplazar destacada' : 'Imagen destacada'}
+                </Label>
+                <ImageHelp label="Imagen destacada" kind="product" />
+              </div>
               <Input
                 id="featuredImage"
                 type="file"
                 accept="image/*"
+                aria-describedby="featuredImage-hint"
                 onChange={(event) => setFeaturedImage(event.target.files?.[0] ?? null)}
               />
+              <ImageHint id="featuredImage-hint" kind="product" />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="images">{isEdit ? 'Añadir a galería' : 'Galería'}</Label>
+              <div className="flex items-center gap-1">
+                <Label htmlFor="images">{isEdit ? 'Añadir a galería' : 'Galería'}</Label>
+                <ImageHelp label="Galería" kind="productGallery" />
+              </div>
               <Input
                 id="images"
                 type="file"
                 accept="image/*"
                 multiple
+                aria-describedby="images-hint"
                 onChange={(event) => setGalleryImages(Array.from(event.target.files ?? []))}
               />
+              <ImageHint id="images-hint" kind="productGallery" />
             </div>
           </CardContent>
         </Card>
