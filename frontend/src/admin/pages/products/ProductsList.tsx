@@ -189,7 +189,16 @@ export default function ProductsList() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">{product.sku ?? '—'}</TableCell>
                   <TableCell>{product.formattedPrice}</TableCell>
-                  <TableCell>{product.productType === 'simple' ? product.stock : '—'}</TableCell>
+                  <TableCell>
+                    {product.productType !== 'simple' ? (
+                      '—'
+                    ) : product.manageStock ? (
+                      product.stock
+                    ) : (
+                      // Con «Gestionar stock» apagado se vende sin límite: un «0» aquí parecía «agotado».
+                      <span className="text-muted-foreground">Sin gestión</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {showingDiscontinued ? (
                       // Un descontinuado no se activa: primero se restaura.

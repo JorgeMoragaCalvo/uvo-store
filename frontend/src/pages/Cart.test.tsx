@@ -111,13 +111,13 @@ describe('Cart page', () => {
     vi.mocked(api.cart.validate).mockResolvedValueOnce({
       valid: false,
       items: [],
-      errors: { 'items.0': 'Stock insuficiente. Solo hay 1 disponibles' },
+      errors: { 'items.0': 'Stock insuficiente. Solo queda 1 disponible' },
     })
     useCartStore.setState({ items: [line], totals: { ...useCartStore.getInitialState().totals, total: 10000 } })
 
     renderCart()
 
-    expect(await screen.findByText('Stock insuficiente. Solo hay 1 disponibles')).toBeInTheDocument()
+    expect(await screen.findByText('Stock insuficiente. Solo queda 1 disponible')).toBeInTheDocument()
     expect(screen.getByText(/un producto necesita atención/i)).toBeInTheDocument()
   })
 

@@ -195,9 +195,12 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
      impuesto».
-   - **Stock.**
+   - **Stock:** el comprador no ve la cifra mientras haya de sobra. La ficha dice «Disponible»; con 5 unidades o
+     menos, «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
-     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido.
+     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
+     muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
+     la tarjeta «Bajo stock» del Dashboard.
 3. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.
@@ -463,6 +466,9 @@ Las dos primeras piden el permiso de gestionar órdenes.
 ### Dashboard
 - Es la portada del panel, con un resumen de la actividad. Lo ven todos los roles.
 - Las tarjetas **«Órdenes sin stock»** y **«Envíos fallidos»** muestran lo que necesita que alguien lo revise.
+- **«Bajo stock»** cuenta los productos que conviene reponer: los simples con 1 a 5 unidades y los productos con
+  variantes que tienen alguna variante activa con 1 a 5 unidades. Cada producto suma una vez, aunque tenga varias
+  variantes en ese rango. Los productos sin «Gestionar stock» no cuentan.
 
 ## 11. Envíos fallidos (`Envíos fallidos`)
 
