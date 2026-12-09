@@ -199,7 +199,8 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
      menos, «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
      las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
-     muestra siempre «Disponible».
+     muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
+     la tarjeta «Bajo stock» del Dashboard.
 3. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.

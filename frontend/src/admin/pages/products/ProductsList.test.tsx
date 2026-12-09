@@ -182,6 +182,22 @@ describe('ProductsList: eliminar o descontinuar', () => {
     expect(screen.queryByText('Crema facial')).not.toBeInTheDocument()
   })
 
+  it('la columna Stock dice «Sin gestión» en vez de una cifra cuando el producto no gestiona stock', async () => {
+    vi.mocked(adminApi.products.list).mockResolvedValue(
+      page([
+        product({ id: 1, name: 'Gestionado', stock: 4 }),
+        product({ id: 2, name: 'A pedido', stock: 0, manageStock: false }),
+      ]),
+    )
+    renderList()
+
+    const managed = (await screen.findByText('Gestionado')).closest('tr')!
+    const unmanaged = screen.getByText('A pedido').closest('tr')!
+    expect(within(managed).getByRole('cell', { name: '4' })).toBeInTheDocument()
+    expect(within(unmanaged).getByRole('cell', { name: 'Sin gestión' })).toBeInTheDocument()
+    expect(within(unmanaged).queryByRole('cell', { name: '0' })).not.toBeInTheDocument()
+  })
+
   it('una restauración rechazada muestra el mensaje del servidor', async () => {
     const message = 'La categoría «Temporada» está descontinuada: restáurala antes de restaurar este producto.'
     vi.mocked(adminApi.products.list)
