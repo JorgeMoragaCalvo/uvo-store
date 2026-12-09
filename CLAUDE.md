@@ -1469,7 +1469,7 @@ CREATE TEMP TABLE purge_store ON COMMIT DROP AS
 CREATE TEMP TABLE purge_companies ON COMMIT DROP AS
     SELECT DISTINCT jsonb_array_elements_text(details -> 'posCompanyIds')::bigint AS company_id
     FROM audit_events WHERE store_id IN (SELECT id FROM purge_store) AND action = 'STORE_CLOSE';
--- The files to delete afterwards (local driver: by hand; S3: the directory/<store>/ prefixes).
+-- The files to delete afterwards (local driver: by hand; S3: the [key-prefix/]directory/<store>/ prefixes, STORAGE-02).
 SELECT image_path FROM product_images WHERE store_id IN (SELECT id FROM purge_store)
 UNION ALL SELECT featured_image FROM products WHERE store_id IN (SELECT id FROM purge_store) AND featured_image IS NOT NULL
 UNION ALL SELECT images::text FROM products WHERE store_id IN (SELECT id FROM purge_store) AND images IS NOT NULL
@@ -1591,6 +1591,43 @@ Tests must never write there: `app.upload-dir` is pointed at `target/test-upload
 config, so `mvnw verify` can't touch real store images and its leftovers die with `mvnw clean`. Any
 test that resolves upload paths reads that property rather than hardcoding `uploads` — see
 `AdminProductImageTest`, which used to hardcode it and cleaned up inside the real directory.
+
+**Image storage follows the transaction** (STORAGE-01). `FileStorageService` has two drivers, `local` (default,
+`app.upload-dir`) and `s3` (`APP_STORAGE_DRIVER=s3`, one bucket per environment, keys `{directory}/{storeId}/{uuid}.ext`).
+A file is not part of the database transaction, and both drivers used to ignore that: services delete the file and then
+the row, so a rollback after the delete brought the row back pointing at nothing, an S3 failure on delete took the
+business operation down with it, and a rolled-back upload left an orphan in the bucket. `StorageTransactions` now owns
+the rule for both drivers: inside a transaction `delete()` runs **after commit**, and `store()` registers a removal **on
+rollback**; outside a transaction both act immediately and propagate errors as before. Post-completion cleanups never
+throw (they log and count `uvostore_storage_cleanup_failures_total{operation}`), and `STATUS_UNKNOWN` touches nothing.
+Consequence for tests: `IntegrationTestSupport` always rolls back, so a deleted file **still exists** at the end of the
+test (`AdminProductImageTest`, `CatalogDiscontinueTest` assert exactly that); the commit half is `StorageTransactionsTest`.
+The S3 side:
+- `S3StorageConfiguration` (only with the s3 driver) builds the `S3Client` bean (closed on shutdown, `apiCallTimeout`
+  30s / `apiCallAttemptTimeout` 10s, static keys or the SDK's default credential chain) and the driver.
+  `S3StorageProperties` validates at startup **in every environment**: blank or malformed bucket, only one of the two
+  keys, a non-http(s) endpoint or public URL, non-positive timeouts. Its `toString()` masks the keys; keep it that way,
+  it is logged at startup. `ProductionConfigurationRules` still owns the per-environment rules (https).
+- Every object gets `Cache-Control: public, max-age=31536000, immutable` (`APP_STORAGE_S3_CACHE_CONTROL`): keys are
+  UUIDs and never overwritten. No ACL is sent (buckets created since 2023 reject them); public read is the bucket policy
+  `ops/s3/politica-lectura-publica.json`, and the app's IAM user only has `PutObject`/`DeleteObject`
+  (`ops/s3/politica-iam-aplicacion.json`), so no health check can read the bucket — `verificar.sh --imagen` is the check.
+- A dotted bucket name gets path-style public URLs (the virtual-hosted wildcard certificate doesn't cover dots).
+- **Switching an existing store from `local` to `s3` needs the files copied with the same keys**
+  (`aws s3 sync uploads/ s3://<bucket>/`): rows store the key, not the URL, and local keys have no store prefix.
+- Tests: `storage/S3FileStorageServiceTest` (mocked `S3Client`), `S3StoragePropertiesTest`, `StorageTransactionsTest`.
+
+**The images live under a folder of a shared bucket** (STORAGE-02). `APP_STORAGE_S3_KEY_PREFIX` (default `ec`) is
+prepended by `S3StorageProperties.objectKey` and is **part of the key stored in the database**
+(`ec/{directory}/{storeId}/{uuid}.ext`), so `publicUrl()` and `delete()` never add it again, and changing it later
+doesn't break images already uploaded. Validated at startup (folder segments `[A-Za-z0-9._-]`, no `.`/`..`); blank =
+bucket root, only for a bucket dedicated to this project. The real bucket (`2688buckets3`) is shared with other UVO
+systems (`comprobantes_pagos/`, `finanzas/`, `private/`…), so **never apply `ops/s3/politica-lectura-publica.json` or
+`politica-iam-aplicacion.json` to it**: both grant `<bucket>/*` and the first would make every other system's files
+public. Use the `*-prefijo.json` variants (`@@BUCKET@@` + `@@PREFIJO@@`), which grant only `<bucket>/ec/*`. The
+dedicated-bucket templates stay because the CI rehearsal (`ensayo.sh`) validates them. Also: the closed-store purge's
+S3 prefixes become `ec/<directory>/<store>/`, and `ops/respaldo/respaldar-imagenes.sh` syncs the **whole** source bucket
+— on a shared bucket it has to be limited to the prefix before it runs.
 
 **Filters** (B8): the seven security filters are `@Component`, which would auto-register them in the
 servlet chain on top of where `SecurityConfig` puts them. `FilterRegistrationConfig` disables that

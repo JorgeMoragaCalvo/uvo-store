@@ -107,7 +107,9 @@ class CatalogDiscontinueTest extends IntegrationTestSupport {
         deleteProduct(productId).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("DELETED"));
 
         assertThat(productRepository.findById(productId)).isEmpty();
-        assertThat(file).doesNotExist();
+        // STORAGE-01: el archivo se borra con el commit (StorageTransactions). Esta transacción de prueba se revierte,
+        // y con ella vuelve el producto, así que su imagen tiene que seguir ahí. El commit: StorageTransactionsTest.
+        assertThat(file).exists();
     }
 
     @Test

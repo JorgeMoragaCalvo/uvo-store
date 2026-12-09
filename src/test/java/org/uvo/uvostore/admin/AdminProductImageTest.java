@@ -87,7 +87,7 @@ class AdminProductImageTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("Quitar una imagen la elimina de la ficha y borra el archivo del disco")
+    @DisplayName("Quitar una imagen la elimina de la ficha; el archivo se borra recién con el commit")
     void removingAnImageDeletesTheRowAndTheFile() throws Exception {
         Fixture fixture = fixture("img-remove");
         Product product = createProduct(fixture.store(), fixture.category(), "Producto", BigDecimal.TEN);
@@ -103,7 +103,10 @@ class AdminProductImageTest extends IntegrationTestSupport {
         JsonNode afterRemoval = removeImage(fixture, product.getId(), gallery.get("id").asLong());
 
         assertThat(afterRemoval.get("images")).hasSize(1);
-        assertThat(galleryFile).doesNotExist();
+        // STORAGE-01: el archivo se borra después del commit (StorageTransactions), para que una fila que vuelve
+        // con un rollback no quede apuntando a nada. Esta transacción de prueba no se confirma nunca, así que aquí
+        // el archivo sigue: es la mitad "revertir conserva el archivo". La del commit está en StorageTransactionsTest.
+        assertThat(galleryFile).exists();
     }
 
     @Test
