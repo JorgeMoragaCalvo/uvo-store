@@ -195,9 +195,11 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
      impuesto».
-   - **Stock.**
+   - **Stock:** el comprador no ve la cifra mientras haya de sobra. La ficha dice «Disponible»; con 5 unidades o
+     menos, «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
-     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido.
+     las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
+     muestra siempre «Disponible».
 3. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.

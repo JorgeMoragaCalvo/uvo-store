@@ -111,14 +111,28 @@ public class ProductQueryServiceImpl implements ProductQueryService {
                 cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt"))));
         long active = productRepository.count((root, query, cb) -> cb.and(
                 cb.equal(root.get("store").get("id"), storeId), cb.isTrue(root.get("active"))));
-        long outOfStock = productRepository.count((root, query, cb) -> cb.and(
-                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt")),
-                cb.equal(root.get("productType"), ProductType.SIMPLE), cb.equal(root.get("stock"), 0)));
-        long lowStock = productRepository.count((root, query, cb) -> cb.and(
-                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt")),
-                cb.equal(root.get("productType"), ProductType.SIMPLE),
-                cb.greaterThan(root.get("stock"), 0), cb.lessThanOrEqualTo(root.get("stock"), 5)));
+        Specification<Product> listed = (root, query, cb) -> cb.and(
+                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt")));
+        long outOfStock = productRepository.count(listed.and(outOfStockSpec()));
+        long lowStock = productRepository.count(listed.and(lowStockSpec()));
         return new AdminProductStatsDto(total, active, outOfStock, lowStock);
+    }
+
+    // «Sin stock» y «bajo stock» del panel: las cifras del Dashboard y el filtro stockStatus de la lista usan estas
+    // dos, para que no digan cosas distintas. Solo cuentan simples que gestionan stock: uno con «Gestionar stock»
+    // apagado (un servicio, algo a pedido) se vende sin límite y no puede estar agotado ni «bajo de stock».
+    // El umbral de 5 es el mismo de la tienda (LOW_STOCK_THRESHOLD en frontend/src/utils/stock.ts): «bajo stock» en
+    // el panel es «¡Últimas N unidades!» en la ficha.
+    private static Specification<Product> outOfStockSpec() {
+        return (root, query, cb) -> cb.and(
+                cb.equal(root.get("productType"), ProductType.SIMPLE), cb.isTrue(root.get("manageStock")),
+                cb.equal(root.get("stock"), 0));
+    }
+
+    private static Specification<Product> lowStockSpec() {
+        return (root, query, cb) -> cb.and(
+                cb.equal(root.get("productType"), ProductType.SIMPLE), cb.isTrue(root.get("manageStock")),
+                cb.greaterThan(root.get("stock"), 0), cb.lessThanOrEqualTo(root.get("stock"), 5));
     }
 
     private Specification<Product> buildAdminSpecification(AdminProductSearchCriteria criteria) {
@@ -151,12 +165,9 @@ public class ProductQueryServiceImpl implements ProductQueryService {
             specs.add((root, query, cb) -> cb.equal(root.get("isFeatured"), criteria.featured()));
         }
         if ("out".equals(criteria.stockStatus())) {
-            specs.add((root, query, cb) -> cb.and(
-                    cb.equal(root.get("productType"), ProductType.SIMPLE), cb.equal(root.get("stock"), 0)));
+            specs.add(outOfStockSpec());
         } else if ("low".equals(criteria.stockStatus())) {
-            specs.add((root, query, cb) -> cb.and(
-                    cb.equal(root.get("productType"), ProductType.SIMPLE),
-                    cb.greaterThan(root.get("stock"), 0), cb.lessThanOrEqualTo(root.get("stock"), 5)));
+            specs.add(lowStockSpec());
         }
         if ("0-10000".equals(criteria.priceRange())) {
             specs.add((root, query, cb) -> cb.lessThan(root.get("price"), BigDecimal.valueOf(10000)));
@@ -169,9 +180,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         return specs.stream().reduce(Specification::and).orElse(null);
     }
 
+    // La misma regla que ProductDtoMapper.inStock: un simple sin «Gestionar stock» nunca está agotado.
     private boolean isInStock(Product product) {
         if (product.getProductType() == ProductType.SIMPLE) {
-            return product.getStock() > 0;
+            return !product.isManageStock() || product.getStock() > 0;
         }
         return product.getVariations().stream().anyMatch(v -> v.isActive() && v.getStock() > 0);
     }
@@ -208,7 +220,8 @@ public class ProductQueryServiceImpl implements ProductQueryService {
 
         if (criteria.inStockOnly()) {
             specs.add((root, query, cb) -> cb.or(
-                    cb.and(cb.equal(root.get("productType"), ProductType.SIMPLE), cb.greaterThan(root.get("stock"), 0)),
+                    cb.and(cb.equal(root.get("productType"), ProductType.SIMPLE),
+                            cb.or(cb.isFalse(root.get("manageStock")), cb.greaterThan(root.get("stock"), 0))),
                     cb.equal(root.get("productType"), ProductType.VARIABLE)
             ));
         }

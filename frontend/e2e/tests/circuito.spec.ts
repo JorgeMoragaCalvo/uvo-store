@@ -34,7 +34,7 @@ import { createStoreViaApi } from '../support/platform.ts'
 import { newPosCredentials, posOrdersReceived, signedWebhook, syncProduct } from '../support/pos.ts'
 import {
   checkoutWithManualPayment,
-  expectAvailableStock,
+  expectAvailability,
   openProduct,
   trackOrder,
   type Buyer,
@@ -53,6 +53,8 @@ interface StoreUnderTest {
   ownerName: string
   ownerEmail: string
   product: { name: string; sku: string; price: number; stock: number }
+  /** Lo que dice la ficha con ese stock: la cifra solo aparece con 5 unidades o menos. */
+  shownAvailability: string
   buyer: Buyer
   /** Lo que van dejando los pasos. */
   session: string
@@ -81,6 +83,7 @@ const posStore: StoreUnderTest = {
   ownerName: 'Dueña POS',
   ownerEmail: 'duena-pos@e2e.test',
   product: { name: 'Café del POS', sku: 'POS-CAFE-01', price: 8990, stock: 10 },
+  shownAvailability: 'Disponible',
   buyer: buyer('comprador-pos@e2e.test'),
   session: '',
   orderNumber: '',
@@ -94,6 +97,7 @@ const panelStore: StoreUnderTest = {
   ownerName: 'Dueño Panel',
   ownerEmail: 'dueno-panel@e2e.test',
   product: { name: 'Té del panel', sku: 'PANEL-TE-01', price: 4990, stock: 5 },
+  shownAvailability: '¡Últimas 5 unidades!',
   buyer: buyer('comprador-panel@e2e.test'),
   session: '',
   orderNumber: '',
@@ -188,7 +192,7 @@ for (const store of [posStore, panelStore]) {
   test(`${store.slug}: compra con pago manual en el storefront`, async ({ page }) => {
     await openProduct(page, store.slug, store.product.name)
     store.productPath = new URL(page.url()).pathname
-    await expectAvailableStock(page, store.product.stock)
+    await expectAvailability(page, store.shownAvailability)
 
     store.orderNumber = await checkoutWithManualPayment(page, store.buyer)
 
@@ -256,18 +260,20 @@ test('tienda-pos: un stock.updated del POS se refleja en la web', async ({ page 
     // IMP-08. La versión del Producto en el POS (§5): la carga fue la 1.
     version: 2,
     oldStock: afterSale,
-    newStock: 20,
-    stockWeb: 20,
+    // Un número bajo a propósito: la ficha solo muestra la cifra con 5 unidades o menos, y así sigue probando que
+    // el número del POS llegó a la web.
+    newStock: 3,
+    stockWeb: 3,
   })
   const first = await webhook.send()
   expect(first.status, first.text).toBe(200)
   expect(first.json).toMatchObject({ success: true })
 
   await page.goto(storeUrl(posStore.slug, posStore.productPath))
-  await expectAvailableStock(page, 20)
+  await expectAvailability(page, '¡Últimas 3 unidades!')
 
   await openPanel(page, posStore)
-  await expectStockInList(page, posStore.slug, posStore.product.sku, 20)
+  await expectStockInList(page, posStore.slug, posStore.product.sku, 3)
 
   // El mismo aviso otra vez (mismo nonce) se rechaza: antirreplay del contrato (§3, regla 3).
   const replay = await webhook.send()

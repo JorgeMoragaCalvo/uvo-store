@@ -72,7 +72,7 @@ public class CartServiceImpl implements CartService {
                     if (!variation.isActive() || !variation.getProduct().isActive()) {
                         errors.put(key, "Producto no disponible");
                     } else if (variation.getStock() < requested) {
-                        errors.put(key, "Stock insuficiente. Solo hay " + variation.getStock() + " disponibles");
+                        errors.put(key, insufficientStock(variation.getStock()));
                     } else {
                         String image = variation.getImage() != null ? fileStorageService.publicUrl(variation.getImage())
                                 : featuredImage(variation.getProduct());
@@ -98,7 +98,7 @@ public class CartServiceImpl implements CartService {
                         // petición directa a la API.
                         errors.put(key, "Elige una variante de este producto");
                     } else if (product.isManageStock() && product.getStock() < requested) {
-                        errors.put(key, "Stock insuficiente. Solo hay " + product.getStock() + " disponibles");
+                        errors.put(key, insufficientStock(product.getStock()));
                     } else {
                         // F11: el precio vigente, la misma función que el catálogo y el cálculo. Este es
                         // el que el carrito del storefront pinta por línea.
@@ -151,6 +151,20 @@ public class CartServiceImpl implements CartService {
         return SettingValues.decimal(key,
                 settingRepository.findByStoreIdAndSettingKey(storeId, key).map(Setting::getValue).orElse(null),
                 fallback);
+    }
+
+    /**
+     * Lo que se le dice al comprador que pidió más de lo que hay. Aquí sí va la cifra exacta: sin ella no sabe cuánto
+     * pedir. Antes decía «Solo hay 1 disponibles» y «Solo hay 0 disponibles».
+     */
+    static String insufficientStock(int available) {
+        if (available <= 0) {
+            return "Producto agotado";
+        }
+        if (available == 1) {
+            return "Stock insuficiente. Solo queda 1 disponible";
+        }
+        return "Stock insuficiente. Solo hay " + available + " disponibles";
     }
 
     private Map<String, String> attributesOf(ProductVariation variation) {

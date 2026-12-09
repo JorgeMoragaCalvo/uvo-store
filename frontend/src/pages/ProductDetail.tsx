@@ -7,6 +7,8 @@ import ProductCard from '../components/ProductCard'
 import Loading from '../components/Loading'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
 import { formatCurrency } from '../utils/currency'
+import { availability, availabilityLabel } from '../utils/stock'
+import type { Availability } from '../utils/stock'
 import { friendlyError } from '../services/errors'
 import type { ApiFailure } from '../services/errors'
 import type { Product, ProductVariation } from '../types/api'
@@ -101,8 +103,27 @@ export default function ProductDetail() {
   const displayPrice = selectedVariation?.formattedPrice ?? product?.formattedPrice
   // El precio tachado de la variante elegida o, en un simple, el habitual mientras rige la oferta.
   const compareAtPrice = isVariable ? selectedVariation?.compareAtPrice ?? null : product?.compareAtPrice ?? null
-  const stock = selectedVariation ? selectedVariation.stock : product?.stock ?? 0
-  const canAddToCart = product && (!isVariable || (allAttributesSelected && selectedVariation && selectedVariation.inStock))
+  // Lo que se le dice al comprador. Un variable sin elegir no da cifra: su stock es la suma de todas las variantes, y
+  // «12 disponibles» engañaba si la talla que busca tiene una.
+  let shownAvailability: Availability | null = null
+  if (product) {
+    if (selectedVariation) shownAvailability = availability(selectedVariation.stock, true)
+    else if (isVariable) shownAvailability = product.inStock ? { kind: 'available' } : { kind: 'out' }
+    else shownAvailability = availability(product.stock, product.manageStock)
+  }
+  // El tope del selector: el stock, o 999 sin gestión de stock, el mismo que pone el carrito (CartServiceImpl).
+  const maxQuantity = selectedVariation
+    ? selectedVariation.stock
+    : product && !isVariable && !product.manageStock
+      ? 999
+      : product?.stock ?? 0
+  // Al cambiar a una variante con menos unidades, la cantidad elegida baja sola hasta el nuevo tope.
+  const shownQuantity = maxQuantity > 0 ? Math.min(quantity, maxQuantity) : quantity
+  // Un simple agotado se podía agregar: solo los variables miraban el stock, y el rechazo llegaba en el checkout.
+  const canAddToCart =
+    product &&
+    shownAvailability?.kind !== 'out' &&
+    (!isVariable || (allAttributesSelected && selectedVariation && selectedVariation.inStock))
 
   function handleSelectAttribute(name: string, value: string) {
     setSelectedAttributes((prev) => ({ ...prev, [name]: value }))
@@ -110,7 +131,7 @@ export default function ProductDetail() {
 
   function handleAddToCart() {
     if (!product || !canAddToCart) return
-    addItem(product, quantity, selectedVariation)
+    addItem(product, shownQuantity, selectedVariation)
     notify(`${product.name} agregado al carrito`, 'success')
   }
 
@@ -120,7 +141,7 @@ export default function ProductDetail() {
     // navigation happens. Adding here used to leave two units after "Agregar al Carrito"; setting it
     // to the selector's value instead used to REDUCE a cart built by pressing "Agregar" twice, since
     // the selector stays at 1.
-    ensureItem(product, quantity, selectedVariation)
+    ensureItem(product, shownQuantity, selectedVariation)
     navigate('/checkout')
   }
 
@@ -223,25 +244,33 @@ export default function ProductDetail() {
             <div className="flex items-center gap-2" role="group" aria-labelledby="quantity-label">
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={quantity <= 1}
+                onClick={() => setQuantity(Math.max(1, shownQuantity - 1))}
+                disabled={shownQuantity <= 1}
                 aria-label="Disminuir cantidad"
                 className="size-9 rounded border border-gray-400 disabled:opacity-40 sm:size-8"
               >
                 −
               </button>
-              <span className="w-8 text-center" aria-live="polite">{quantity}</span>
+              <span className="w-8 text-center" aria-live="polite">{shownQuantity}</span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.min(stock || q + 1, q + 1))}
-                disabled={stock > 0 && quantity >= stock}
+                onClick={() => setQuantity(Math.min(maxQuantity, shownQuantity + 1))}
+                // Con stock 0 el tope dejaba de limitar y se podía pedir cualquier cantidad.
+                disabled={shownQuantity >= maxQuantity}
                 aria-label="Aumentar cantidad"
                 className="size-9 rounded border border-gray-400 disabled:opacity-40 sm:size-8"
               >
                 +
               </button>
             </div>
-            <span className="text-xs text-secondary">{stock > 0 ? `${stock} disponibles` : 'Sin stock'}</span>
+            {shownAvailability && (
+              <span
+                aria-live="polite"
+                className={`text-xs ${shownAvailability.kind === 'available' ? 'text-secondary' : 'font-medium text-red-700'}`}
+              >
+                {availabilityLabel(shownAvailability)}
+              </span>
+            )}
           </div>
 
           <div className="flex gap-3">
