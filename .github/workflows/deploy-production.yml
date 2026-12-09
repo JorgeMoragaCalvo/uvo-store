@@ -1,0 +1,147 @@
+name: Deploy production
+
+# DEPLOY-01. Cada commit que llega a main y pasa la CI completa (backend con su suite, frontend, E2E, nginx, ensayo
+# del servidor) se despliega en producción con los mismos scripts que se usan a mano: desplegar-backend.sh y
+# publicar-frontend.sh. Nada de aquí reemplaza release.yml: un tag vX.Y.Z sigue publicando su release.
+#
+# Por qué workflow_run y no push: con push, el despliegue correría en paralelo con la CI y un commit con un test roto
+# llegaría a producción antes de que nadie lo viera. workflow_run espera a que termine la CI de ese commit y solo
+# sigue si salió bien. Solo eventos push de main: un pull request nunca despliega.
+#
+# Dos jobs a propósito:
+#   - build corre en un runner de GitHub: compilar no carga el VPS, donde corren otros proyectos.
+#   - deploy corre en el runner self-hosted del VPS (etiqueta uvo-store-production), con el usuario uvostore-deploy.
+#     Solo deja los artefactos en ~/entrantes/<versión>/ y ejecuta el único comando que ese usuario puede hacer con
+#     sudo: /usr/local/sbin/uvostore-desplegar (ops/servidor/desplegar-main.sh), que llama a los scripts desde una
+#     copia de ops/ que es de root.
+#
+# El repositorio es público: Settings > Actions > General > "Fork pull request workflows from outside collaborators"
+# tiene que exigir aprobación, o un pull request desde un fork podría cambiar un workflow para que corra en el VPS.
+#
+# Variable opcional del Environment "production": VITE_SENTRY_DSN (sin ella, el frontend se construye sin Sentry).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Para volver a desplegar a mano el último main.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un despliegue a la vez, y nunca se cancela uno a medias: cortar desplegar-backend.sh mientras espera la
+# readiness dejaría el servicio reiniciado sin que nadie mire si quedó sano.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build artifacts
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    env:
+      # El commit que pasó la CI, no "lo último de main": si entró otro commit mientras tanto, tendrá su propio run.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Checkout the commit that passed CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # main-<fecha UTC>-<sha>: ordenable, único por commit, y lo que el wrapper del servidor acepta. desplegar-backend.sh
+      # exige que un mismo nombre sea siempre el mismo artefacto, así que redesplegar el mismo commit no lo duplica.
+      - name: Compute version
+        id: version
+        env:
+          TZ: UTC
+        run: |
+          version="main-$(git show -s --format=%cd --date=format-local:%Y%m%d%H%M "$DEPLOY_SHA")-${DEPLOY_SHA:0:7}"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "Versión: $version"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up the Maven distribution
+        uses: ./.github/actions/maven-wrapper
+
+      # La suite completa ya corrió sobre este mismo commit en la CI; repetirla aquí solo duplicaría minutos.
+      - name: Build backend jar
+        run: ./mvnw --batch-mode --no-transfer-progress clean package -DskipTests
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          VITE_SENTRY_RELEASE: ${{ steps.version.outputs.value }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          mkdir -p paquete
+          jar_file=$(ls target/*.jar | grep -v original | head -n1)
+          cp "$jar_file" "paquete/uvo-store-$VERSION.jar"
+          (cd frontend && zip -qr "../paquete/frontend-dist-$VERSION-production.zip" dist)
+          (cd paquete && sha256sum "uvo-store-$VERSION.jar" "frontend-dist-$VERSION-production.zip" > SHA256SUMS)
+          cat paquete/SHA256SUMS
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-${{ steps.version.outputs.value }}
+          path: paquete/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to production
+    needs: build
+    runs-on: [self-hosted, uvo-store-production]
+    environment: production
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: deploy-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/paquete
+
+      - name: Stage in ~/entrantes
+        run: |
+          destino="$HOME/entrantes/$VERSION"
+          rm -rf "$destino"
+          mkdir -p "$destino"
+          cp "$RUNNER_TEMP/paquete/"* "$destino/"
+          (cd "$destino" && sha256sum -c SHA256SUMS)
+
+      - name: Deploy
+        run: sudo -n /usr/local/sbin/uvostore-desplegar "$VERSION"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/paquete"

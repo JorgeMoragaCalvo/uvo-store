@@ -2004,6 +2004,23 @@ its PostgreSQL, S3). Runbook and evidence per checklist item: `docs/despliegue-b
   env with exit 3), and the jar against it with `APP_ENVIRONMENT=staging` (Flyway with the migrator, all startup
   rules green). The full rehearsal only runs in CI.
 
+### Continuous deployment of main (DEPLOY-01)
+
+`.github/workflows/deploy-production.yml` deploys every `main` commit **after its CI run succeeds** (`workflow_run`
+on `CI`, push events only: a pull request never deploys). Job `build` runs on GitHub's runners (the VPS hosts other
+projects): jar with `-DskipTests` (the suite already ran on that commit), production frontend, names
+`main-<YYYYMMDDHHMM UTC>-<sha7>`, `SHA256SUMS`, uploaded as an artifact. Job `deploy` runs on the **self-hosted runner
+of the VPS** (label `uvo-store-production`, service running as the `uvostore-deploy` user): it puts the files in
+`~/entrantes/<version>/` and runs `sudo /usr/local/sbin/uvostore-desplegar <version>` — `ops/servidor/desplegar-main.sh`,
+the only command that user may sudo. It validates the version format, refuses symlinks, copies the files to a
+root-owned dir and calls the usual `desplegar-backend.sh` + `publicar-frontend.sh` **from `/opt/uvostore-ops/ops`, a
+root-owned copy of `ops/` updated by hand**, so nothing a job uploads is executed as root. Consequences: a change to
+`ops/` reaches the server only when someone refreshes that copy; a jar with pending migrations stops at
+`desplegar-backend.sh`'s backup check (IMP-09) exactly as a manual deploy would. **The repository is public**: a fork
+pull request could edit a workflow to target the runner, so Settings → Actions → General must require approval for
+outside collaborators' workflows. Optional Environment variable `VITE_SENTRY_DSN`. `concurrency` keeps one deploy at a
+time and never cancels one in flight. `release.yml` (tags) is unchanged.
+
 ## Known gotchas
 
 - **`README.md` and `HELP.md` are unmodified Spring Initializr boilerplate.**
