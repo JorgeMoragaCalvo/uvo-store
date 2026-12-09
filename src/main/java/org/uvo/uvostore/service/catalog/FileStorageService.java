@@ -20,6 +20,11 @@ import org.springframework.web.multipart.MultipartFile;
 // the S3 driver's store(). It FAILS without a store rather than returning a relative path. Code that
 // runs outside a request (a listener, a scheduled job) has to wrap the call in
 // TenantContext.runWithin(store, ...).
+//
+// STORAGE-01: both drivers tie the file to the transaction that writes the row pointing at it
+// (StorageTransactions). Inside a transaction, delete() only schedules the removal for after the
+// commit, and a store() whose transaction rolls back removes what it wrote. So callers keep doing
+// "delete the file, then delete the row" — if the row survives a rollback, so does its file.
 public interface FileStorageService {
     String store(MultipartFile file, String directory);
     void delete(String path);

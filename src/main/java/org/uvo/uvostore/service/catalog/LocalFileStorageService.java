@@ -43,7 +43,7 @@ public class LocalFileStorageService implements FileStorageService {
         // getOriginalFilename() — which had no allow-list and could carry path separators.
         UploadedImageValidator.ImageKind kind = imageValidator.validate(file);
         try {
-            Path targetDir = uploadRoot.resolve(directory);
+            Path targetDir = resolveInsideRoot(directory);
             Files.createDirectories(targetDir);
 
             String filename = UUID.randomUUID() + kind.extension();
@@ -51,20 +51,38 @@ public class LocalFileStorageService implements FileStorageService {
             Path target = targetDir.resolve(filename);
             file.transferTo(target);
 
-            return directory + "/" + filename;
+            String key = directory + "/" + filename;
+            // STORAGE-01: si la transacción que guarda la fila se revierte, el archivo no queda huérfano.
+            StorageTransactions.discardOnRollback(key, this::deleteNow);
+            return key;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to store uploaded file", e);
         }
     }
 
+    // STORAGE-01: dentro de una transacción, el archivo se borra después del commit. Antes se borraba en el acto,
+    // y si la transacción se revertía después (la fila sobrevivía) la imagen ya no existía.
     @Override
     public void delete(String path) {
-        if(path == null || path.isBlank()) return;
+        StorageTransactions.deleteAfterCommit(path, this::deleteNow);
+    }
+
+    private void deleteNow(String path) {
         try {
-            Files.deleteIfExists(uploadRoot.resolve(path));
+            Files.deleteIfExists(resolveInsideRoot(path));
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to delete stored file", e);
         }
+    }
+
+    // STORAGE-01: defensa en profundidad. Las claves salen de la base (las escribe store()), pero un valor con ".."
+    // o absoluto resolvería fuera de app.upload-dir, y delete() borraría lo que encontrara ahí.
+    private Path resolveInsideRoot(String path) {
+        Path resolved = uploadRoot.resolve(path).normalize();
+        if (!resolved.startsWith(uploadRoot)) {
+            throw new IllegalArgumentException("Ruta de archivo fuera del directorio de subidas: " + path);
+        }
+        return resolved;
     }
 
     // Must be an ABSOLUTE URL, not root-relative: the frontend and this API are on different

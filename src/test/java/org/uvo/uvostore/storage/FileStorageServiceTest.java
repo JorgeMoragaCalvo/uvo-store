@@ -7,20 +7,21 @@ import org.uvo.uvostore.security.TenantContext;
 import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.catalog.LocalFileStorageService;
 import org.uvo.uvostore.service.catalog.S3FileStorageServiceImpl;
+import org.uvo.uvostore.service.catalog.S3StorageProperties;
 import org.uvo.uvostore.service.catalog.UploadedImageValidator;
 import org.uvo.uvostore.service.url.StorePublicUrlResolver;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
-// Plain unit tests (no Spring context, no network) — publicUrl() is pure string-building, and the
-// S3Client itself doesn't connect to anything until a request is actually issued, so this is safe
-// to exercise without live AWS/MinIO credentials. store()/delete() aren't covered here for the same
-// reason ChilexpressQuoteClient's HTTP call isn't unit-tested — no sandbox to test against, see
-// S3FileStorageServiceImpl's class comment.
+// Plain unit tests (no Spring context, no network) — publicUrl() is pure string-building. The S3
+// driver's store()/delete() are covered with a mocked S3Client in S3FileStorageServiceTest
+// (STORAGE-01), and the transaction rules both drivers share in StorageTransactionsTest.
 class FileStorageServiceTest {
 
     // The validator is irrelevant to these cases: they only exercise publicUrl(), which is pure
@@ -87,27 +88,44 @@ class FileStorageServiceTest {
 
     @Test
     void s3DriverBuildsDefaultVirtualHostedUrlWhenNoOverridesAreConfigured() {
-        S3FileStorageServiceImpl s3 = new S3FileStorageServiceImpl("my-bucket", "us-east-1", "", "", "", "", VALIDATOR);
+        S3FileStorageServiceImpl s3 = s3("my-bucket", "", "");
         assertEquals("https://my-bucket.s3.us-east-1.amazonaws.com/products/1/abc.jpg", s3.publicUrl("products/1/abc.jpg"));
     }
 
     @Test
     void s3DriverPrefersThePublicBaseUrlOverrideWhenSet() {
-        S3FileStorageServiceImpl s3 = new S3FileStorageServiceImpl(
-                "my-bucket", "us-east-1", "", "", "", "https://cdn.example.com/", VALIDATOR);
+        S3FileStorageServiceImpl s3 = s3("my-bucket", "", "https://cdn.example.com/");
         assertEquals("https://cdn.example.com/products/1/abc.jpg", s3.publicUrl("products/1/abc.jpg"));
     }
 
     @Test
     void s3DriverUsesPathStyleUrlsForAnEndpointOverrideLikeMinioOrSpaces() {
-        S3FileStorageServiceImpl s3 = new S3FileStorageServiceImpl(
-                "my-bucket", "us-east-1", "", "", "https://minio.internal:9000", "", VALIDATOR);
+        S3FileStorageServiceImpl s3 = s3("my-bucket", "https://minio.internal:9000", "");
         assertEquals("https://minio.internal:9000/my-bucket/products/1/abc.jpg", s3.publicUrl("products/1/abc.jpg"));
+    }
+
+    // STORAGE-01. Un bucket con puntos rompe el certificado comodín *.s3.<región>.amazonaws.com en estilo
+    // virtual-hosted: el navegador rechazaría la imagen por https.
+    @Test
+    void s3DriverUsesPathStyleForADottedBucketName() {
+        assertEquals("https://s3.sa-east-1.amazonaws.com/imagenes.tienda.cl/products/1/abc.jpg",
+                s3("imagenes.tienda.cl", "sa-east-1", "", "").publicUrl("products/1/abc.jpg"));
     }
 
     @Test
     void s3DriverReturnsNullForNullPath() {
-        S3FileStorageServiceImpl s3 = new S3FileStorageServiceImpl("my-bucket", "us-east-1", "", "", "", "", VALIDATOR);
+        S3FileStorageServiceImpl s3 = s3("my-bucket", "", "");
         assertNull(s3.publicUrl(null));
+    }
+
+    private static S3FileStorageServiceImpl s3(String bucket, String endpoint, String publicBaseUrl) {
+        return s3(bucket, "us-east-1", endpoint, publicBaseUrl);
+    }
+
+    // El cliente no se toca: publicUrl() solo arma texto.
+    private static S3FileStorageServiceImpl s3(String bucket, String region, String endpoint, String publicBaseUrl) {
+        S3StorageProperties properties = new S3StorageProperties(
+                bucket, region, null, null, endpoint, publicBaseUrl, null, null, null, null);
+        return new S3FileStorageServiceImpl(mock(S3Client.class), properties, VALIDATOR);
     }
 }
