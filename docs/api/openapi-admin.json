@@ -836,6 +836,15 @@
         "required" : [ "value" ],
         "type" : "object"
       },
+      "DeletionResultDto" : {
+        "properties" : {
+          "outcome" : {
+            "enum" : [ "DELETED", "DISCONTINUED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ForgotPasswordRequest" : {
         "properties" : {
           "email" : {
@@ -3570,6 +3579,15 @@
     "/api/admin/categories" : {
       "get" : {
         "operationId" : "index_8",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "discontinued",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -3633,6 +3651,13 @@
         } ],
         "responses" : {
           "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeletionResultDto"
+                }
+              }
+            },
             "description" : "OK"
           }
         },
@@ -3710,6 +3735,36 @@
     "/api/admin/categories/{id}/image" : {
       "delete" : {
         "operationId" : "removeImage_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Categorías (admin)" ]
+      }
+    },
+    "/api/admin/categories/{id}/restore" : {
+      "post" : {
+        "operationId" : "restore_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5318,6 +5373,14 @@
           }
         }, {
           "in" : "query",
+          "name" : "discontinued",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
           "name" : "sortField",
           "required" : false,
           "schema" : {
@@ -5432,6 +5495,13 @@
         } ],
         "responses" : {
           "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeletionResultDto"
+                }
+              }
+            },
             "description" : "OK"
           }
         },
@@ -5592,6 +5662,36 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ProductPricingDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/{id}/restore" : {
+      "post" : {
+        "operationId" : "restore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductDto"
                 }
               }
             },

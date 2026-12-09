@@ -19,6 +19,7 @@ import type {
   CategoryRevenueDto,
   CouponDto,
   CouponRequest,
+  DeletionResultDto,
   GeneralSettingsDto,
   GeneralSettingsUpdateRequest,
   HomeBannerDto,
@@ -77,6 +78,8 @@ export interface ProductListParams {
   type?: string
   categoryId?: number
   active?: boolean
+  // V40. Sin el parámetro, los vigentes; con true, solo los descontinuados.
+  discontinued?: boolean
   featured?: boolean
   stockStatus?: string
   priceRange?: string
@@ -162,7 +165,10 @@ export const adminApi = {
       client.post('/products', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
     update: (id: number, formData: FormData): Promise<ProductDto> =>
       client.put(`/products/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    delete: (id: number): Promise<void> => client.delete(`/products/${id}`),
+    // V40. Con ventas o vínculo con el POS no se borra: se descontinúa, y la respuesta dice cuál de las dos.
+    delete: (id: number): Promise<DeletionResultDto> => client.delete(`/products/${id}`),
+    // Vuelve inactivo: el comerciante lo revisa y lo activa él.
+    restore: (id: number): Promise<ProductDto> => client.post(`/products/${id}/restore`),
     // Per-image, unlike categories.removeImage — products have a gallery. Returns the refreshed
     // product so the caller sees which image was promoted to featured.
     removeImage: (id: number, imageId: number): Promise<ProductDto> =>
@@ -171,13 +177,18 @@ export const adminApi = {
     toggleFeatured: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-featured`),
   },
   categories: {
-    list: (): Promise<CategoryDto[]> => client.get('/categories'),
+    // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que
+    // así no ofrecen las descontinuadas); con true, solo las descontinuadas.
+    list: (discontinued = false): Promise<CategoryDto[]> =>
+      client.get('/categories', { params: discontinued ? { discontinued: true } : undefined }),
     getById: (id: number): Promise<CategoryDto> => client.get(`/categories/${id}`),
     create: (formData: FormData): Promise<CategoryDto> =>
       client.post('/categories', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
     update: (id: number, formData: FormData): Promise<CategoryDto> =>
       client.put(`/categories/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    delete: (id: number): Promise<void> => client.delete(`/categories/${id}`),
+    // V40. Vacía se borra; con solo hijos descontinuados se descontinúa; con algo vigente dentro, 400.
+    delete: (id: number): Promise<DeletionResultDto> => client.delete(`/categories/${id}`),
+    restore: (id: number): Promise<CategoryDto> => client.post(`/categories/${id}/restore`),
     removeImage: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/image`),
   },
   reports: {

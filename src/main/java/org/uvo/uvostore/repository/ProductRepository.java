@@ -26,10 +26,10 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     }
 
     // La cantidad de productos de cada categoría de la tienda, en una sola consulta. Reemplaza al contador
-    // categories.products_count, que nadie mantenía (V39). activeOnly: el panel cuenta todos; la API
-    // pública, solo los visibles.
+    // categories.products_count, que nadie mantenía (V39). activeOnly: el panel cuenta todos menos los
+    // descontinuados (V40), que ya no están en su lista; la API pública, solo los visibles.
     @Query("select p.category.id as categoryId, count(p) as total from Product p "
-            + "where p.store.id = :storeId and p.category is not null "
+            + "where p.store.id = :storeId and p.category is not null and p.discontinuedAt is null "
             + "and (:activeOnly = false or p.active = true) "
             + "group by p.category.id")
     List<CategoryProductCount> countByCategory(@Param("storeId") Long storeId, @Param("activeOnly") boolean activeOnly);
@@ -48,6 +48,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     boolean existsByStoreIdAndSlug(Long storeId, String slug);
     boolean existsByStoreIdAndSlugAndIdNot(Long storeId, String slug, Long id);
     boolean existsByStoreIdAndSku(Long storeId, String sku);
+    // V40. Para decir en un 400 qué producto usa el SKU (y si está descontinuado), en vez del 500 de la UNIQUE.
+    Optional<Product> findByStoreIdAndSku(Long storeId, String sku);
 
     List<Product> findByStoreIdAndCategoryId(Long storeId, Long categoryId);
     List<Product> findByStoreIdAndIsFeaturedTrueAndActiveTrue(Long storeId);

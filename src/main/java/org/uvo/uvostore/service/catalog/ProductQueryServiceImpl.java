@@ -106,14 +106,16 @@ public class ProductQueryServiceImpl implements ProductQueryService {
     @Transactional(readOnly = true)
     public AdminProductStatsDto getStats() {
         Long storeId = TenantContext.requireStoreId();
-        long total = productRepository.count((root, query, cb) -> cb.equal(root.get("store").get("id"), storeId));
+        // V40: las cifras del panel son las de su lista, que no muestra los descontinuados.
+        long total = productRepository.count((root, query, cb) -> cb.and(
+                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt"))));
         long active = productRepository.count((root, query, cb) -> cb.and(
                 cb.equal(root.get("store").get("id"), storeId), cb.isTrue(root.get("active"))));
         long outOfStock = productRepository.count((root, query, cb) -> cb.and(
-                cb.equal(root.get("store").get("id"), storeId),
+                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt")),
                 cb.equal(root.get("productType"), ProductType.SIMPLE), cb.equal(root.get("stock"), 0)));
         long lowStock = productRepository.count((root, query, cb) -> cb.and(
-                cb.equal(root.get("store").get("id"), storeId),
+                cb.equal(root.get("store").get("id"), storeId), cb.isNull(root.get("discontinuedAt")),
                 cb.equal(root.get("productType"), ProductType.SIMPLE),
                 cb.greaterThan(root.get("stock"), 0), cb.lessThanOrEqualTo(root.get("stock"), 5)));
         return new AdminProductStatsDto(total, active, outOfStock, lowStock);
@@ -123,6 +125,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         List<Specification<Product>> specs = new ArrayList<>();
         Long storeId = TenantContext.requireStoreId();
         specs.add((root, query, cb) -> cb.equal(root.get("store").get("id"), storeId));
+        // V40. La lista de siempre muestra los vigentes; los descontinuados tienen su propio filtro.
+        specs.add(criteria.discontinued()
+                ? (root, query, cb) -> cb.isNotNull(root.get("discontinuedAt"))
+                : (root, query, cb) -> cb.isNull(root.get("discontinuedAt")));
 
         if (criteria.search() != null && !criteria.search().isBlank()) {
             String term = "%" + criteria.search().toLowerCase() + "%";

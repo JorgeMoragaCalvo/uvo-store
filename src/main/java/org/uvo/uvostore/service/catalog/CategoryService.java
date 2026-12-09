@@ -10,5 +10,7 @@ public interface CategoryService {
     // real component (deletes the file + clears the column right away), distinct from save() —
     // kept as its own method here for the same reason.
     void removeImage(Long id);
-    void deleteCategory(Long id);
+    // V40. La borra si está vacía; si solo le quedan productos o subcategorías descontinuados, la descontinúa.
+    DeletionOutcome deleteCategory(Long id);
+    Category restoreCategory(Long id);
 }

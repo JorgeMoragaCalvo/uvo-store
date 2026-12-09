@@ -60,7 +60,8 @@ class AdminCatalogCrudTest extends IntegrationTestSupport {
         mockMvc.perform(delete("/api/admin/categories/" + categoryId)
                         .header("Host", hostHeader(store))
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("DELETED"));
 
         mockMvc.perform(get("/api/admin/categories/" + categoryId)
                         .header("Host", hostHeader(store))
@@ -211,7 +212,8 @@ class AdminCatalogCrudTest extends IntegrationTestSupport {
         mockMvc.perform(delete("/api/admin/products/" + productId)
                         .header("Host", hostHeader(store))
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("DELETED"));
 
         mockMvc.perform(get("/api/admin/products/" + productId)
                         .header("Host", hostHeader(store))

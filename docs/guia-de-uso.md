@@ -173,7 +173,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
     de la Tienda.
   - Los productos de una subcategoría se encuentran en «Todos los productos», con el buscador o con su enlace directo,
     pero no al entrar a la categoría padre.
-  - Una categoría que tiene subcategorías no se puede eliminar.
+  - Una categoría que tiene subcategorías vigentes no se puede eliminar (ver «Desactivar, eliminar o descontinuar»).
 - **Orden:** define en qué lugar aparece la categoría en la tienda.
   - El número más bajo va primero.
   - Ejemplo: Maquillaje = 1, Cuidado facial = 2, Perfumes = 3.
@@ -220,13 +220,42 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 
 **Lista de productos**
 - Busca por nombre o SKU.
+- Filtra por estado: **Todos**, **Activos**, **Inactivos** o **Descontinuados**.
 - Activa o desactiva un producto sin entrar a editarlo.
-- Elimina productos.
+- Elimina productos. Los que tienen historial se descontinúan en lugar de borrarse (ver más abajo).
 
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
 - Las imágenes, la descripción corta, la categoría y la visibilidad se siguen editando en la tienda.
+
+### Desactivar, eliminar o descontinuar
+
+- **Desactivar** (el interruptor «Activo»): oculta el producto o la categoría de la tienda por un tiempo. Sigue en
+  la lista del panel y lo vuelves a activar cuando quieras.
+- **Eliminar** (el ícono de basurero): el panel decide si lo borra o lo descontinúa, y el aviso dice cuál de las dos
+  hizo.
+  - **Un producto** que nunca se vendió y no está vinculado a UvoPOS se borra para siempre, con sus imágenes.
+  - **Un producto** que aparece en alguna orden, o que viene de UvoPOS, se **descontinúa**: deja de verse en la
+    tienda y en la lista del panel, pero conserva sus ventas, sus reportes, su SKU y su vínculo con el POS.
+  - **Una categoría vacía** se borra para siempre.
+  - **Una categoría** que solo tiene productos o subcategorías descontinuados se descontinúa. Los reportes siguen
+    mostrando su nombre.
+  - **Una categoría** con productos o subcategorías vigentes, aunque estén inactivos, no se puede eliminar. El aviso
+    dice cuántos quedan: muévelos a otra categoría o elimínalos primero.
+- **Descontinuado** no es lo mismo que inactivo:
+  - no se edita ni se activa; primero hay que restaurarlo;
+  - su SKU sigue ocupado: si creas otro producto con ese SKU, el panel te sugiere restaurar el descontinuado o usar
+    otro SKU. Un producto nuevo con el mismo nombre sí se puede crear;
+  - el nombre de una categoría descontinuada también sigue ocupado: el panel te sugiere restaurarla o usar otro;
+  - una categoría descontinuada no aparece en los selectores de categoría, y no recibe productos nuevos, tampoco
+    desde UvoPOS (el producto llega sin categoría).
+- **Restaurar:**
+  - **Productos:** en `Productos`, elige el filtro **Descontinuados** y pulsa **Restaurar**.
+  - **Categorías:** en `Categorías`, pulsa **Ver descontinuadas** y luego **Restaurar**.
+  - Vuelve a la lista **inactivo**: revísalo y actívalo cuando esté listo.
+  - Si su categoría (o, para una categoría, su categoría padre) también está descontinuada, el aviso te pide
+    restaurar esa primero.
 
 ## 7. Envíos
 

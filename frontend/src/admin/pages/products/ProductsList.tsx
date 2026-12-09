@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -28,11 +28,19 @@ import DataTablePagination from '@/admin/components/DataTablePagination'
 import { useAdminProductsStore } from '@/admin/stores/useAdminProductsStore'
 import type { ProductDto } from '@/admin/types/admin'
 
+// V40. «Descontinuados» no es un estado más de `active`: es otra vista. La lista normal no los muestra, y en esta
+// solo se pueden restaurar.
+const DISCONTINUED = 'discontinued'
 const ACTIVE_OPTIONS = [
   { value: 'all', label: 'Todos' },
   { value: 'true', label: 'Activos' },
   { value: 'false', label: 'Inactivos' },
+  { value: DISCONTINUED, label: 'Descontinuados' },
 ]
+
+function errorMessage(err: unknown): string | undefined {
+  return (err as { message?: string } | null)?.message
+}
 
 export default function ProductsList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -41,15 +49,18 @@ export default function ProductsList() {
   const fetch = useAdminProductsStore((state) => state.fetch)
   const toggleActive = useAdminProductsStore((state) => state.toggleActive)
   const remove = useAdminProductsStore((state) => state.remove)
+  const restore = useAdminProductsStore((state) => state.restore)
 
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('all')
   const [page, setPage] = useState(1)
+  const showingDiscontinued = activeFilter === DISCONTINUED
 
   useEffect(() => {
     fetch({
       search: search || undefined,
-      active: activeFilter === 'all' ? undefined : activeFilter === 'true',
+      active: activeFilter === 'true' || activeFilter === 'false' ? activeFilter === 'true' : undefined,
+      discontinued: activeFilter === DISCONTINUED ? true : undefined,
       page,
       perPage: 15,
     }).catch(() => toast.error('No se pudieron cargar los productos'))
@@ -58,20 +69,35 @@ export default function ProductsList() {
   async function handleToggleActive(product: ProductDto) {
     try {
       await toggleActive(product.id)
-    } catch {
-      toast.error('No se pudo cambiar el estado del producto')
+    } catch (err) {
+      toast.error(errorMessage(err) ?? 'No se pudo cambiar el estado del producto')
     }
   }
 
   async function handleDelete(product: ProductDto) {
     try {
-      await remove(product.id)
-      toast.success('Producto eliminado')
+      const outcome = await remove(product.id)
+      toast.success(
+        outcome === 'DISCONTINUED'
+          ? 'Producto descontinuado: lo encuentras en el filtro «Descontinuados»'
+          : 'Producto eliminado',
+      )
       // PROD-24b. La fila (y con ella el botón que abrió el diálogo) ya no existe: sin esto el foco cae al
       // principio de la página. Se lleva al título de la lista.
       headingRef.current?.focus()
-    } catch {
-      toast.error('No se pudo eliminar el producto')
+    } catch (err) {
+      toast.error(errorMessage(err) ?? 'No se pudo eliminar el producto')
+    }
+  }
+
+  async function handleRestore(product: ProductDto) {
+    try {
+      await restore(product.id)
+      toast.success('Producto restaurado: quedó inactivo, actívalo cuando esté listo')
+      headingRef.current?.focus()
+    } catch (err) {
+      // P. ej. su categoría también está descontinuada: el servidor dice cuál restaurar primero.
+      toast.error(errorMessage(err) ?? 'No se pudo restaurar el producto')
     }
   }
 
@@ -108,7 +134,7 @@ export default function ProductsList() {
             setActiveFilter(value)
           }}
         >
-          <SelectTrigger className="w-40" aria-label="Filtrar por estado">
+          <SelectTrigger className="w-44" aria-label="Filtrar por estado">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -144,7 +170,7 @@ export default function ProductsList() {
             {!loading && data?.content.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                  No hay productos.
+                  {showingDiscontinued ? 'No hay productos descontinuados.' : 'No hay productos.'}
                 </TableCell>
               </TableRow>
             )}
@@ -165,45 +191,66 @@ export default function ProductsList() {
                   <TableCell>{product.formattedPrice}</TableCell>
                   <TableCell>{product.productType === 'simple' ? product.stock : '—'}</TableCell>
                   <TableCell>
-                    {/* PROD-24b. Un <button> y no un <span> con onClick: el badge no se alcanzaba con el teclado. */}
-                    <Badge asChild variant={product.active ? 'default' : 'secondary'} className="cursor-pointer">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(product)}
-                        aria-pressed={product.active}
-                        aria-label={`Activo: ${product.name}`}
-                      >
-                        {product.active ? 'Activo' : 'Inactivo'}
-                      </button>
-                    </Badge>
+                    {showingDiscontinued ? (
+                      // Un descontinuado no se activa: primero se restaura.
+                      <Badge variant="outline">Descontinuado</Badge>
+                    ) : (
+                      // PROD-24b. Un <button> y no un <span> con onClick: el badge no se alcanzaba con el teclado.
+                      <Badge asChild variant={product.active ? 'default' : 'secondary'} className="cursor-pointer">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(product)}
+                          aria-pressed={product.active}
+                          aria-label={`Activo: ${product.name}`}
+                        >
+                          {product.active ? 'Activo' : 'Inactivo'}
+                        </button>
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="icon" asChild>
-                        <Link to={`/admin/products/${product.id}/edit`} aria-label={`Editar ${product.name}`}>
-                          <Pencil className="size-4" />
-                        </Link>
-                      </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label={`Eliminar ${product.name}`}>
-                            <Trash2 className="size-4 text-destructive" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>¿Eliminar producto?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Esta acción eliminará «{product.name}» permanentemente.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleDelete(product)}>Eliminar</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
+                    {showingDiscontinued ? (
+                      <div className="flex justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleRestore(product)}
+                          aria-label={`Restaurar ${product.name}`}
+                        >
+                          <RotateCcw className="size-4" />
+                          Restaurar
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="icon" asChild>
+                          <Link to={`/admin/products/${product.id}/edit`} aria-label={`Editar ${product.name}`}>
+                            <Pencil className="size-4" />
+                          </Link>
+                        </Button>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button variant="ghost" size="icon" aria-label={`Eliminar ${product.name}`}>
+                              <Trash2 className="size-4 text-destructive" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>¿Eliminar producto?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Si «{product.name}» tiene ventas o está vinculado al POS, se descontinuará en lugar de
+                                eliminarse: deja de verse en la tienda y en esta lista, y conserva su historial. Si no,
+                                se eliminará permanentemente.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => handleDelete(product)}>Eliminar</AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

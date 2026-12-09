@@ -3,7 +3,6 @@ package org.uvo.uvostore.controller.admin.catalog;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +17,7 @@ import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.service.catalog.AdminProductSearchCriteria;
 import org.uvo.uvostore.service.catalog.AdminProductStatsDto;
+import org.uvo.uvostore.service.catalog.DeletionResultDto;
 import org.uvo.uvostore.service.catalog.PosCatalogOwnership;
 import org.uvo.uvostore.service.catalog.PosOwnershipDto;
 import org.uvo.uvostore.service.catalog.ProductCreateCommand;
@@ -64,6 +64,8 @@ public class AdminProductController {
             @RequestParam(required = false) Boolean featured,
             @RequestParam(required = false) String stockStatus,
             @RequestParam(required = false) String priceRange,
+            // V40. Sin él, los vigentes; con true, solo los descontinuados.
+            @RequestParam(defaultValue = "false") boolean discontinued,
             @RequestParam(defaultValue = "createdAt") String sortField,
             @RequestParam(defaultValue = "desc") String sortDirection,
             @RequestParam(defaultValue = "15") int perPage,
@@ -71,7 +73,7 @@ public class AdminProductController {
     ) {
         ProductType productType = type == null || type.isBlank() ? null : ProductType.valueOf(type.toUpperCase());
         AdminProductSearchCriteria criteria = new AdminProductSearchCriteria(
-                search, productType, categoryId, active, featured, stockStatus, priceRange);
+                search, productType, categoryId, active, featured, stockStatus, priceRange, discontinued);
         String safeSort = ALLOWED_SORTS.contains(sortField) ? sortField : "createdAt";
         Sort.Direction direction = "asc".equalsIgnoreCase(sortDirection) ? Sort.Direction.ASC : Sort.Direction.DESC;
         return productQueryService.searchAdmin(criteria, PageRequest.of(Math.max(page - 1, 0), Math.min(perPage, 100), Sort.by(direction, safeSort)));
@@ -131,11 +133,19 @@ public class AdminProductController {
         return productQueryService.getById(id);
     }
 
+    // V40. 200 con lo que pasó, en vez de 204: con ventas o vínculo con el POS el producto se descontinúa, y el panel
+    // tiene que decirlo.
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('products.manage')")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        productService.deleteProduct(id);
-        return ResponseEntity.noContent().build();
+    public DeletionResultDto delete(@PathVariable Long id) {
+        return new DeletionResultDto(productService.deleteProduct(id));
+    }
+
+    @PostMapping("/{id}/restore")
+    @PreAuthorize("hasAuthority('products.manage')")
+    public ProductDto restore(@PathVariable Long id) {
+        Product product = productService.restoreProduct(id);
+        return productQueryService.getById(product.getId());
     }
 
     @PostMapping("/{id}/toggle-active")
