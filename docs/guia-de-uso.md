@@ -466,6 +466,9 @@ Las dos primeras piden el permiso de gestionar órdenes.
 ### Dashboard
 - Es la portada del panel, con un resumen de la actividad. Lo ven todos los roles.
 - Las tarjetas **«Órdenes sin stock»** y **«Envíos fallidos»** muestran lo que necesita que alguien lo revise.
+- **«Bajo stock»** cuenta los productos que conviene reponer: los simples con 1 a 5 unidades y los productos con
+  variantes que tienen alguna variante activa con 1 a 5 unidades. Cada producto suma una vez, aunque tenga varias
+  variantes en ese rango. Los productos sin «Gestionar stock» no cuentan.
 
 ## 11. Envíos fallidos (`Envíos fallidos`)
 
