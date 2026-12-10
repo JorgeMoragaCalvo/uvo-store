@@ -6,10 +6,23 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
 import type { StoreSettingsDto } from '@/admin/types/admin'
 import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
+import { BENEFIT_ICONS, benefitIconEmoji, isBenefitIcon } from '@/utils/benefitIcons'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 import HomeSectionsHelp from '@/admin/pages/settings/HomeSectionsHelp'
 
@@ -74,6 +87,92 @@ function NumberField({
   )
 }
 
+/**
+ * El ícono de un beneficio. Antes se escribía a mano: un nombre que no existía se guardaba sin aviso, y la tienda
+ * mostraba ✔️. Un valor vacío o desconocido se ve en blanco, con un texto que dice lo que dibuja la tienda (así se nota
+ * después de «Vaciar»), y se guarda igual hasta que se elija otro.
+ */
+function BenefitIconSelect({ n, value, onChange }: { n: number; value: string | null; onChange: (v: string) => void }) {
+  return (
+    <Select value={isBenefitIcon(value) ? value : ''} onValueChange={onChange}>
+      <SelectTrigger aria-label={`Beneficio ${n}: ícono`} className="w-full">
+        <SelectValue placeholder={`Sin elegir (se ve ${benefitIconEmoji(null)})`} />
+      </SelectTrigger>
+      <SelectContent>
+        {BENEFIT_ICONS.map((icon) => (
+          <SelectItem key={icon.key} value={icon.key}>
+            <span aria-hidden="true">{icon.emoji}</span>
+            {icon.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Los campos que se envían al guardar. Los usan el envío y la detección de cambios, para que no se desalineen. */
+const FORM_FIELDS = [
+  'storeName',
+  'storeDescription',
+  'primaryColor',
+  'secondaryColor',
+  'accentColor',
+  'darkColor',
+  'showHero',
+  'heroAutoplaySpeed',
+  'showCategories',
+  'categoriesTitle',
+  'categoriesLimit',
+  'showNewProducts',
+  'newProductsTitle',
+  'newProductsLimit',
+  'newProductsDays',
+  'showFeaturedProducts',
+  'featuredProductsTitle',
+  'featuredProductsLimit',
+  'showDeals',
+  'dealsTitle',
+  'dealsLimit',
+  'showBenefits',
+  'benefit1Icon',
+  'benefit1Title',
+  'benefit1Description',
+  'benefit2Icon',
+  'benefit2Title',
+  'benefit2Description',
+  'benefit3Icon',
+  'benefit3Title',
+  'benefit3Description',
+  'benefit4Icon',
+  'benefit4Title',
+  'benefit4Description',
+  'contactEmail',
+  'contactPhone',
+  'whatsappNumber',
+  'facebookUrl',
+  'instagramUrl',
+  'twitterUrl',
+  'tiktokUrl',
+  'metaTitle',
+  'metaDescription',
+  'metaKeywords',
+  'legalName',
+  'legalTaxId',
+  'legalAddress',
+  'withdrawalRightExcluded',
+] as const satisfies readonly (keyof StoreSettingsDto)[]
+
+/** Un valor tal como viaja al servidor: un campo vacío y uno en null son lo mismo. */
+function asSent(value: string | number | boolean | null): string {
+  return value === null ? '' : String(value)
+}
+
+function hasChanges(form: StoreSettingsDto, saved: StoreSettingsDto): boolean {
+  return FORM_FIELDS.some((key) => asSent(form[key]) !== asSent(saved[key]))
+}
+
+const BENEFITS = [1, 2, 3, 4] as const
+
 export default function StoreSettingsPage() {
   const settings = useAdminStoreSettingsStore((state) => state.settings)
   const loading = useAdminStoreSettingsStore((state) => state.loading)
@@ -94,13 +193,36 @@ export default function StoreSettingsPage() {
 
 function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
   const update = useAdminStoreSettingsStore((state) => state.update)
+  // Lo último guardado: es a lo que vuelve «Descartar cambios», y contra lo que se ve si hay cambios.
+  const [saved, setSaved] = useState<StoreSettingsDto>(initial)
   const [form, setForm] = useState<StoreSettingsDto>(initial)
   const [logo, setLogo] = useState<File | null>(null)
   const [favicon, setFavicon] = useState<File | null>(null)
+  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key.
+  const [fileInputsKey, setFileInputsKey] = useState(0)
   const [saving, setSaving] = useState(false)
+
+  const dirty = logo !== null || favicon !== null || hasChanges(form, saved)
 
   function set<K extends keyof StoreSettingsDto>(key: K, value: StoreSettingsDto[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function resetTo(values: StoreSettingsDto) {
+    setForm(values)
+    setLogo(null)
+    setFavicon(null)
+    setFileInputsKey((k) => k + 1)
+  }
+
+  function isBenefitEmpty(n: (typeof BENEFITS)[number]): boolean {
+    return !form[`benefit${n}Icon`] && !form[`benefit${n}Title`] && !form[`benefit${n}Description`]
+  }
+
+  function clearBenefit(n: (typeof BENEFITS)[number]) {
+    set(`benefit${n}Icon`, null)
+    set(`benefit${n}Title`, null)
+    set(`benefit${n}Description`, null)
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -108,59 +230,16 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
     setSaving(true)
     try {
       const data = new FormData()
-      const append = (key: string, value: string | number | boolean | null) => data.append(key, value === null ? '' : String(value))
-      append('storeName', form.storeName)
-      append('storeDescription', form.storeDescription)
-      append('primaryColor', form.primaryColor)
-      append('secondaryColor', form.secondaryColor)
-      append('accentColor', form.accentColor)
-      append('darkColor', form.darkColor)
-      append('showHero', form.showHero)
-      append('heroAutoplaySpeed', form.heroAutoplaySpeed)
-      append('showCategories', form.showCategories)
-      append('categoriesTitle', form.categoriesTitle)
-      append('categoriesLimit', form.categoriesLimit)
-      append('showNewProducts', form.showNewProducts)
-      append('newProductsTitle', form.newProductsTitle)
-      append('newProductsLimit', form.newProductsLimit)
-      append('newProductsDays', form.newProductsDays)
-      append('showFeaturedProducts', form.showFeaturedProducts)
-      append('featuredProductsTitle', form.featuredProductsTitle)
-      append('featuredProductsLimit', form.featuredProductsLimit)
-      append('showDeals', form.showDeals)
-      append('dealsTitle', form.dealsTitle)
-      append('dealsLimit', form.dealsLimit)
-      append('showBenefits', form.showBenefits)
-      append('benefit1Icon', form.benefit1Icon)
-      append('benefit1Title', form.benefit1Title)
-      append('benefit1Description', form.benefit1Description)
-      append('benefit2Icon', form.benefit2Icon)
-      append('benefit2Title', form.benefit2Title)
-      append('benefit2Description', form.benefit2Description)
-      append('benefit3Icon', form.benefit3Icon)
-      append('benefit3Title', form.benefit3Title)
-      append('benefit3Description', form.benefit3Description)
-      append('benefit4Icon', form.benefit4Icon)
-      append('benefit4Title', form.benefit4Title)
-      append('benefit4Description', form.benefit4Description)
-      append('contactEmail', form.contactEmail)
-      append('contactPhone', form.contactPhone)
-      append('whatsappNumber', form.whatsappNumber)
-      append('facebookUrl', form.facebookUrl)
-      append('instagramUrl', form.instagramUrl)
-      append('twitterUrl', form.twitterUrl)
-      append('tiktokUrl', form.tiktokUrl)
-      append('metaTitle', form.metaTitle)
-      append('metaDescription', form.metaDescription)
-      append('metaKeywords', form.metaKeywords)
-      append('legalName', form.legalName)
-      append('legalTaxId', form.legalTaxId)
-      append('legalAddress', form.legalAddress)
-      append('withdrawalRightExcluded', form.withdrawalRightExcluded)
+      for (const key of FORM_FIELDS) data.append(key, asSent(form[key]))
       if (logo) data.append('newLogo', logo)
       if (favicon) data.append('newFavicon', favicon)
 
       await update(data)
+      // update deja en el store la respuesta del servidor, con el logo y el favicon nuevos si se subieron: pasa a ser
+      // lo último guardado, y el formulario la toma (antes la vista previa seguía mostrando el logo anterior).
+      const updated = useAdminStoreSettingsStore.getState().settings ?? form
+      setSaved(updated)
+      resetTo(updated)
       toast.success('Configuración de tienda guardada')
     } catch (err) {
       const message = (err as { message?: string })?.message
@@ -201,6 +280,7 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
                   <ImageHelp label="Logo" kind="logo" />
                 </div>
                 <Input
+                  key={`logo-${fileInputsKey}`}
                   id="logo"
                   type="file"
                   accept="image/*"
@@ -216,6 +296,7 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
                   <ImageHelp label="Favicon" kind="favicon" />
                 </div>
                 <Input
+                  key={`favicon-${fileInputsKey}`}
                   id="favicon"
                   type="file"
                   accept="image/*"
@@ -344,17 +425,26 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
         <Card>
           <CardHeader>
             <CardTitle>Beneficios</CardTitle>
+            <CardDescription>Un beneficio sin título no aparece en la tienda.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {([1, 2, 3, 4] as const).map((n) => (
+            {BENEFITS.map((n) => (
               <div key={n} role="group" aria-labelledby={`benefit-${n}-label`} className="flex flex-col gap-2 rounded-md border p-3">
-                <Label id={`benefit-${n}-label`}>Beneficio {n}</Label>
-                <Input
-                  placeholder="Ícono (truck, shield-check, refresh, headset)"
-                  aria-label={`Beneficio ${n}: ícono`}
-                  value={form[`benefit${n}Icon`] ?? ''}
-                  onChange={(e) => set(`benefit${n}Icon`, e.target.value)}
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <Label id={`benefit-${n}-label`}>Beneficio {n}</Label>
+                  {/* Sin confirmación: no se aplica hasta «Guardar cambios», y «Descartar cambios» lo revierte. */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label={`Vaciar beneficio ${n}`}
+                    disabled={isBenefitEmpty(n)}
+                    onClick={() => clearBenefit(n)}
+                  >
+                    Vaciar
+                  </Button>
+                </div>
+                <BenefitIconSelect n={n} value={form[`benefit${n}Icon`]} onChange={(v) => set(`benefit${n}Icon`, v)} />
                 <Input
                   placeholder="Título"
                   aria-label={`Beneficio ${n}: título`}
@@ -440,7 +530,25 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
           </CardContent>
         </Card>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {/* No hay lista a la que volver, como en los otros formularios: «Cancelar» aquí es volver a lo último guardado. */}
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" disabled={!dirty || saving}>
+                Descartar cambios
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Descartar los cambios?</AlertDialogTitle>
+                <AlertDialogDescription>Lo que cambiaste desde la última vez que guardaste se pierde.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Seguir editando</AlertDialogCancel>
+                <AlertDialogAction onClick={() => resetTo(saved)}>Descartar</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <Button type="submit" disabled={saving}>
             {saving ? 'Guardando…' : 'Guardar cambios'}
           </Button>
