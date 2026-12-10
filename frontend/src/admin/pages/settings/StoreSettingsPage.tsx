@@ -11,6 +11,7 @@ import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettings
 import type { StoreSettingsDto } from '@/admin/types/admin'
 import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import HomeSectionsHelp from '@/admin/pages/settings/HomeSectionsHelp'
 
 type BrandColor = 'primaryColor' | 'secondaryColor' | 'accentColor' | 'darkColor'
 
@@ -35,6 +36,40 @@ function Toggle({ id, label, checked, onChange }: { id: string; label: string; c
     <div className="flex items-center justify-between rounded-md border px-3 py-2">
       <Label htmlFor={id}>{label}</Label>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
+  )
+}
+
+const SHOW_COUNT = 'Cantidad a mostrar'
+
+/**
+ * Un número de «Secciones del home», con su etiqueta visible: antes solo tenía un texto de ejemplo, que desaparece
+ * apenas el campo tiene valor, y se veían cifras sueltas. Cuando varias filas comparten la etiqueta, `section` las
+ * distingue para el lector de pantalla, y el nombre accesible empieza con el texto visible.
+ */
+function NumberField({
+  id,
+  label,
+  section,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  section?: string
+  value: number
+  onChange: (v: number) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        aria-label={section ? `${label}: ${section}` : undefined}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
     </div>
   )
 }
@@ -230,12 +265,16 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Secciones del home</CardTitle>
+            <div className="flex items-center gap-1">
+              <CardTitle>Secciones del home</CardTitle>
+              <HomeSectionsHelp />
+            </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Toggle id="showHero" label="Mostrar banner principal" checked={form.showHero} onChange={(v) => set('showHero', v)} />
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {/* Las filas se alinean abajo: los números llevan etiqueta encima, y el interruptor y el título no. */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
               <Toggle id="showCategories" label="Mostrar categorías" checked={form.showCategories} onChange={(v) => set('showCategories', v)} />
               <Input
                 placeholder="Título"
@@ -243,16 +282,16 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
                 value={form.categoriesTitle ?? ''}
                 onChange={(e) => set('categoriesTitle', e.target.value)}
               />
-              <Input
-                type="number"
-                placeholder="Límite"
-                aria-label="Cantidad de categorías a mostrar"
+              <NumberField
+                id="categoriesLimit"
+                label={SHOW_COUNT}
+                section="categorías"
                 value={form.categoriesLimit}
-                onChange={(e) => set('categoriesLimit', Number(e.target.value))}
+                onChange={(v) => set('categoriesLimit', v)}
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4 sm:items-end">
               <Toggle
                 id="showNewProducts"
                 label="Mostrar productos nuevos"
@@ -260,23 +299,17 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
                 onChange={(v) => set('showNewProducts', v)}
               />
               <Input placeholder="Título" aria-label="Título de la sección de productos nuevos" value={form.newProductsTitle ?? ''} onChange={(e) => set('newProductsTitle', e.target.value)} />
-              <Input
-                type="number"
-                placeholder="Límite"
-                aria-label="Cantidad de productos nuevos a mostrar"
+              <NumberField
+                id="newProductsLimit"
+                label={SHOW_COUNT}
+                section="productos nuevos"
                 value={form.newProductsLimit}
-                onChange={(e) => set('newProductsLimit', Number(e.target.value))}
+                onChange={(v) => set('newProductsLimit', v)}
               />
-              <Input
-                type="number"
-                placeholder="Días"
-                aria-label="Días que un producto cuenta como nuevo"
-                value={form.newProductsDays}
-                onChange={(e) => set('newProductsDays', Number(e.target.value))}
-              />
+              <NumberField id="newProductsDays" label="Días como nuevo" value={form.newProductsDays} onChange={(v) => set('newProductsDays', v)} />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
               <Toggle
                 id="showFeaturedProducts"
                 label="Mostrar destacados"
@@ -289,19 +322,19 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
                 value={form.featuredProductsTitle ?? ''}
                 onChange={(e) => set('featuredProductsTitle', e.target.value)}
               />
-              <Input
-                type="number"
-                placeholder="Límite"
-                aria-label="Cantidad de destacados a mostrar"
+              <NumberField
+                id="featuredProductsLimit"
+                label={SHOW_COUNT}
+                section="destacados"
                 value={form.featuredProductsLimit}
-                onChange={(e) => set('featuredProductsLimit', Number(e.target.value))}
+                onChange={(v) => set('featuredProductsLimit', v)}
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
               <Toggle id="showDeals" label="Mostrar ofertas" checked={form.showDeals} onChange={(v) => set('showDeals', v)} />
               <Input placeholder="Título" aria-label="Título de la sección de ofertas" value={form.dealsTitle ?? ''} onChange={(e) => set('dealsTitle', e.target.value)} />
-              <Input type="number" placeholder="Límite" aria-label="Cantidad de ofertas a mostrar" value={form.dealsLimit} onChange={(e) => set('dealsLimit', Number(e.target.value))} />
+              <NumberField id="dealsLimit" label={SHOW_COUNT} section="ofertas" value={form.dealsLimit} onChange={(v) => set('dealsLimit', v)} />
             </div>
 
             <Toggle id="showBenefits" label="Mostrar banda de beneficios" checked={form.showBenefits} onChange={(v) => set('showBenefits', v)} />

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import StoreSettingsPage from './StoreSettingsPage'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
 import type { StoreSettingsDto } from '@/admin/types/admin'
@@ -115,5 +115,35 @@ describe('StoreSettingsPage: medidas recomendadas del logo y el favicon', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Ayuda: Favicon' }))
 
     expect(await screen.findByText(/se ve a 16 o 32 px/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Los números de «Secciones del home» solo tenían un texto de ejemplo («Límite», «Días») que desaparece apenas el
+ * campo tiene valor: se veían cifras sueltas. Ahora llevan etiqueta, y el «?» del título explica cada uno.
+ */
+describe('StoreSettingsPage: secciones del home', () => {
+  it('labels every number, starting the accessible name with the visible label', () => {
+    renderWith(BASE)
+
+    expect(screen.getAllByText('Cantidad a mostrar')).toHaveLength(4)
+    expect(screen.getByLabelText('Cantidad a mostrar: categorías')).toHaveValue(6)
+    expect(screen.getByLabelText('Cantidad a mostrar: productos nuevos')).toHaveValue(8)
+    expect(screen.getByLabelText('Cantidad a mostrar: destacados')).toHaveValue(8)
+    expect(screen.getByLabelText('Cantidad a mostrar: ofertas')).toHaveValue(8)
+    expect(screen.getByLabelText('Días como nuevo')).toHaveValue(30)
+  })
+
+  it('opens a modal with «?» that explains the numbers, and closes it with «Cerrar»', async () => {
+    renderWith(BASE)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ayuda: Secciones del home' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Secciones del home' })
+    expect(dialog).toHaveTextContent(/Días como nuevo: cuántos días cuenta como nuevo un producto/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 })

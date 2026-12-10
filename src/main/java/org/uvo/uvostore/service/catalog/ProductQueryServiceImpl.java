@@ -12,11 +12,14 @@ import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
+import org.uvo.uvostore.entity.settings.StoreSettings;
 import org.uvo.uvostore.repository.ProductRepository;
+import org.uvo.uvostore.repository.StoreSettingsRepository;
 import org.uvo.uvostore.security.TenantContext;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -24,12 +27,18 @@ import java.util.NoSuchElementException;
 @Service
 public class ProductQueryServiceImpl implements ProductQueryService {
 
+    /** El mismo valor por defecto que {@link StoreSettings#getNewProductsDays()}, para una tienda sin ajustes guardados. */
+    private static final int DEFAULT_NEW_PRODUCTS_DAYS = 30;
+
     private final ProductRepository productRepository;
     private final FileStorageService fileStorageService;
+    private final StoreSettingsRepository storeSettingsRepository;
 
-    public ProductQueryServiceImpl(ProductRepository productRepository, FileStorageService fileStorageService) {
+    public ProductQueryServiceImpl(ProductRepository productRepository, FileStorageService fileStorageService,
+                                   StoreSettingsRepository storeSettingsRepository) {
         this.productRepository = productRepository;
         this.fileStorageService = fileStorageService;
+        this.storeSettingsRepository = storeSettingsRepository;
     }
 
     @Override
@@ -259,7 +268,7 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         }
 
         if (criteria.newOnly()) {
-            specs.add((root, query, cb) -> cb.isTrue(root.get("isNew")));
+            specs.add(createdWithinNewProductsDays(storeId, Instant.now()));
         }
 
         if (criteria.onSaleOnly()) {
@@ -275,6 +284,23 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         }
 
         return specs.stream().reduce(Specification::and).orElse(null);
+    }
+
+    /**
+     * «Productos nuevos» del home: los creados en los últimos «Días como nuevo» días de la tienda
+     * ({@code store_settings.new_products_days}). Antes se filtraba por la columna {@code is_new}, pero el formulario
+     * del panel siempre la guardaba en falso y UvoPOS no la marca, así que la sección no aparecía nunca. Las columnas
+     * {@code is_new} y {@code new_until} quedan sin uso. Con 0 días o menos, ningún producto es nuevo.
+     */
+    private Specification<Product> createdWithinNewProductsDays(Long storeId, Instant now) {
+        int days = storeSettingsRepository.findByStoreId(storeId)
+                .map(StoreSettings::getNewProductsDays)
+                .orElse(DEFAULT_NEW_PRODUCTS_DAYS);
+        if (days <= 0) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        Instant cutoff = now.minus(days, ChronoUnit.DAYS);
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.<Instant>get("createdAt"), cutoff);
     }
 
     /**
