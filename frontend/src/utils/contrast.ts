@@ -10,12 +10,19 @@ function channel(value: number): number {
   return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
 }
 
-/** Luminancia relativa de un color `#rgb` o `#rrggbb`; `null` si no es un hexadecimal válido. */
-export function relativeLuminance(hex: string): number | null {
+/** Los canales rojo, verde y azul (de 0 a 255) de un color `#rgb` o `#rrggbb`; `null` si no es un hexadecimal válido. */
+export function parseHex(hex: string): [number, number, number] | null {
   const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
   if (!match) return null
   const digits = match[1].length === 3 ? [...match[1]].map((d) => d + d).join('') : match[1]
-  const [r, g, b] = [0, 2, 4].map((i) => channel(parseInt(digits.slice(i, i + 2), 16)))
+  return [parseInt(digits.slice(0, 2), 16), parseInt(digits.slice(2, 4), 16), parseInt(digits.slice(4, 6), 16)]
+}
+
+/** Luminancia relativa de un color `#rgb` o `#rrggbb`; `null` si no es un hexadecimal válido. */
+export function relativeLuminance(hex: string): number | null {
+  const rgb = parseHex(hex)
+  if (!rgb) return null
+  const [r, g, b] = rgb.map(channel)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 

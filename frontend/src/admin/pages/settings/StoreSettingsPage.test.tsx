@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import StoreSettingsPage from './StoreSettingsPage'
 import { BENEFIT_ICONS } from '@/utils/benefitIcons'
+import { suggestPalettes } from '@/utils/brandPalette'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
 import type { StoreSettingsDto } from '@/admin/types/admin'
 
@@ -88,8 +89,9 @@ describe('StoreSettingsPage: contraste de los colores de marca', () => {
     renderWith(BASE)
     fireEvent.change(screen.getByLabelText('Oscuro'), { target: { value: '#999999' } })
 
-    expect(screen.getByLabelText('Acento')).toHaveAccessibleDescription(/Destacado/)
-    expect(screen.getByLabelText('Oscuro')).toHaveAccessibleDescription(/títulos y precios/)
+    // «Contraste bajo»: la línea de uso de cada color también nombra «Destacado» y los títulos.
+    expect(screen.getByLabelText('Acento')).toHaveAccessibleDescription(/Contraste bajo.*Destacado/)
+    expect(screen.getByLabelText('Oscuro')).toHaveAccessibleDescription(/Contraste bajo.*títulos y precios/)
   })
 
   it('removes the warning once the color is fixed', () => {
@@ -97,6 +99,51 @@ describe('StoreSettingsPage: contraste de los colores de marca', () => {
     fireEvent.change(screen.getByLabelText('Primario'), { target: { value: '#d81b60' } })
 
     expect(screen.queryByText(/Contraste bajo/)).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * El panel no decía para qué servía cada color. Ahora cada uno dice dónde lo usa la tienda, y bajo los colores se
+ * sugieren tres combinaciones de Secundario y Acento para el Primario elegido (el cálculo está en utils/brandPalette.ts).
+ */
+describe('StoreSettingsPage: combinaciones sugeridas de colores', () => {
+  it('says where the store uses each color', () => {
+    renderWith(BASE)
+
+    expect(screen.getByLabelText('Primario')).toHaveAccessibleDescription('Botones y enlaces.')
+    expect(screen.getByLabelText('Secundario')).toHaveAccessibleDescription('Textos de descripciones, categorías y menú.')
+    expect(screen.getByLabelText('Acento')).toHaveAccessibleDescription('Etiqueta «Destacado» y fondo de Ofertas.')
+    expect(screen.getByLabelText('Oscuro')).toHaveAccessibleDescription('Títulos, precios y el texto de «Destacado».')
+  })
+
+  it('fills Secundario and Acento with the combination picked, and marks it in use', async () => {
+    const user = userEvent.setup()
+    renderWith(BASE)
+    const [complementary] = suggestPalettes(BASE.primaryColor, BASE.darkColor)
+
+    const group = screen.getByRole('group', { name: 'Combinaciones sugeridas para tu primario' })
+    expect(within(group).getAllByRole('button', { name: /^Usar combinación / })).toHaveLength(3)
+
+    await user.click(screen.getByRole('button', { name: 'Usar combinación Complementaria' }))
+
+    expect(screen.getByLabelText('Secundario')).toHaveValue(complementary.secondary)
+    expect(screen.getByLabelText('Acento')).toHaveValue(complementary.accent)
+    expect(screen.getByLabelText('Primario')).toHaveValue(BASE.primaryColor)
+    expect(screen.getByLabelText('Oscuro')).toHaveValue(BASE.darkColor)
+    expect(screen.getByRole('button', { name: 'En uso: combinación Complementaria' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Descartar cambios' })).toBeEnabled()
+  })
+
+  it('recomputes the combinations when the primary changes', async () => {
+    const user = userEvent.setup()
+    renderWith(BASE)
+
+    fireEvent.change(screen.getByLabelText('Primario'), { target: { value: '#1e88e5' } })
+    await user.click(screen.getByRole('button', { name: 'Usar combinación Análoga' }))
+
+    const [, analogous] = suggestPalettes('#1e88e5', BASE.darkColor)
+    expect(screen.getByLabelText('Secundario')).toHaveValue(analogous.secondary)
+    expect(screen.getByLabelText('Acento')).toHaveValue(analogous.accent)
   })
 })
 
