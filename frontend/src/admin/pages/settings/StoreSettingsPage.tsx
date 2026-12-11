@@ -25,20 +25,38 @@ import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
 import { BENEFIT_ICONS, benefitIconEmoji, isBenefitIcon } from '@/utils/benefitIcons'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 import HomeSectionsHelp from '@/admin/pages/settings/HomeSectionsHelp'
+import PaletteSuggestions from '@/admin/pages/settings/PaletteSuggestions'
 
 type BrandColor = 'primaryColor' | 'secondaryColor' | 'accentColor' | 'darkColor'
 
 // GAP-19. Cómo usa la tienda cada color, y contra qué tiene que contrastar. Es un aviso y no un bloqueo: el
 // comerciante puede guardar su color de marca igual, sabiendo que esos textos no llegan al mínimo de WCAG AA.
-const CONTRAST_USES: Record<BrandColor, { against: (form: StoreSettingsDto) => string; use: string }> = {
-  primaryColor: { against: () => '#ffffff', use: 'el texto blanco de los botones y los enlaces sobre fondo blanco' },
-  secondaryColor: { against: () => '#ffffff', use: 'las descripciones y categorías sobre fondo blanco' },
-  accentColor: { against: (form) => form.darkColor, use: 'la etiqueta «Destacado», con texto en el color oscuro' },
-  darkColor: { against: () => '#ffffff', use: 'los títulos y precios sobre fondo blanco' },
+// `hint` va bajo cada color: sin él no se sabía para qué servía cada uno, ni por qué se sugieren esos tonos.
+const COLOR_ROLES: Record<BrandColor, { against: (form: StoreSettingsDto) => string; use: string; hint: string }> = {
+  primaryColor: {
+    against: () => '#ffffff',
+    use: 'el texto blanco de los botones y los enlaces sobre fondo blanco',
+    hint: 'Botones y enlaces.',
+  },
+  secondaryColor: {
+    against: () => '#ffffff',
+    use: 'las descripciones y categorías sobre fondo blanco',
+    hint: 'Textos de descripciones, categorías y menú.',
+  },
+  accentColor: {
+    against: (form) => form.darkColor,
+    use: 'la etiqueta «Destacado», con texto en el color oscuro',
+    hint: 'Etiqueta «Destacado» y fondo de Ofertas.',
+  },
+  darkColor: {
+    against: () => '#ffffff',
+    use: 'los títulos y precios sobre fondo blanco',
+    hint: 'Títulos, precios y el texto de «Destacado».',
+  },
 }
 
 function contrastWarning(key: BrandColor, form: StoreSettingsDto): string | null {
-  const { against, use } = CONTRAST_USES[key]
+  const { against, use } = COLOR_ROLES[key]
   const ratio = contrastRatio(form[key], against(form))
   if (ratio === null || ratio >= MIN_CONTRAST) return null
   return `Contraste bajo (${formatRatio(ratio)}; el mínimo es 4,5:1): cuesta leer ${use}.`
@@ -313,34 +331,49 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
           <CardHeader>
             <CardTitle>Colores de marca</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {(
-              [
-                ['primaryColor', 'Primario'],
-                ['secondaryColor', 'Secundario'],
-                ['accentColor', 'Acento'],
-                ['darkColor', 'Oscuro'],
-              ] as const
-            ).map(([key, label]) => {
-              const warning = contrastWarning(key, form)
-              return (
-                <div key={key} className="flex flex-col gap-2">
-                  <Label htmlFor={key}>{label}</Label>
-                  <Input
-                    id={key}
-                    type="color"
-                    value={form[key]}
-                    aria-describedby={warning ? `${key}-contrast` : undefined}
-                    onChange={(e) => set(key, e.target.value)}
-                  />
-                  {warning && (
-                    <p id={`${key}-contrast`} className="text-xs text-amber-800">
-                      {warning}
+          <CardContent className="flex flex-col gap-6">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {(
+                [
+                  ['primaryColor', 'Primario'],
+                  ['secondaryColor', 'Secundario'],
+                  ['accentColor', 'Acento'],
+                  ['darkColor', 'Oscuro'],
+                ] as const
+              ).map(([key, label]) => {
+                const warning = contrastWarning(key, form)
+                return (
+                  <div key={key} className="flex flex-col gap-2">
+                    <Label htmlFor={key}>{label}</Label>
+                    <Input
+                      id={key}
+                      type="color"
+                      value={form[key]}
+                      aria-describedby={warning ? `${key}-use ${key}-contrast` : `${key}-use`}
+                      onChange={(e) => set(key, e.target.value)}
+                    />
+                    <p id={`${key}-use`} className="text-xs text-muted-foreground">
+                      {COLOR_ROLES[key].hint}
                     </p>
-                  )}
-                </div>
-              )
-            })}
+                    {warning && (
+                      <p id={`${key}-contrast`} className="text-xs text-amber-800">
+                        {warning}
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <PaletteSuggestions
+              primary={form.primaryColor}
+              dark={form.darkColor}
+              secondary={form.secondaryColor}
+              accent={form.accentColor}
+              onUse={(secondary, accent) => {
+                set('secondaryColor', secondary)
+                set('accentColor', accent)
+              }}
+            />
           </CardContent>
         </Card>
 
