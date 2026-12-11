@@ -1687,6 +1687,11 @@ Mirrors what the React `frontend/` consumes: `products` (search/filter incl. `fe
 `create-checkout-session` + `verify-payment` (Stripe), `webpay/create` + `webpay/return`,
 `mercadopago/create-preference`, `store-settings`, `home-banners`, `orders/track`.
 
+`is_new=true` (the home's «Productos nuevos») means **created in the last `store_settings.new_products_days` days**
+(30 without saved settings; 0 or less = none), not the `products.is_new` column: the panel's product form always
+saved it false and UvoPOS never sets it, so the section never showed. `is_new`/`new_until` are now unused, with no
+migration (`NewProductsWindowTest`).
+
 Response DTOs are camelCase (Jackson serializes Java records as-is) — notably
 `Product.productType` serializes **lowercase** (`"simple"`/`"variable"`, from
 `.name().toLowerCase()`), which differs from the enum's own casing; don't assume uppercase when
