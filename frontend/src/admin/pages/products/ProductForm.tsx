@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
 import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
-import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
+import VariationsEditor from '@/admin/pages/products/VariationsEditor'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
 interface FormState {
@@ -107,9 +107,11 @@ export default function ProductForm() {
   // POS-2. Los campos que gestiona UvoPOS en este producto: se muestran bloqueados y no se envían. Un producto
   // nuevo no tiene mapeo, así que al crear no hay ninguno.
   const [posLocked, setPosLocked] = useState<ReadonlySet<PosOwnedField>>(NO_LOCKS)
-  // IMP-08. Las variantes de un producto con variantes, para vincularlas a sus Productos del POS.
+  // Las variantes de un producto con variantes: las edita VariationsEditor (Etapa 1 por rubro), que también las
+  // vincula a sus Productos del POS (IMP-08).
   const [variations, setVariations] = useState<ProductVariationDto[]>([])
-  // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante.
+  // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante. Al crear lo elige el
+  // comerciante; al editar no cambia (decisión 4 del plan por rubro: un simple no se convierte).
   const [isVariable, setIsVariable] = useState(false)
 
   useEffect(() => {
@@ -164,7 +166,7 @@ export default function ProductForm() {
     const appendUnlessLocked = (field: PosOwnedField, value: string) => {
       if (!posLocked.has(field)) data.append(field, value)
     }
-    data.append('productType', 'simple')
+    data.append('productType', isVariable ? 'variable' : 'simple')
     appendUnlessLocked('name', form.name)
     data.append('shortDescription', form.shortDescription)
     appendUnlessLocked('description', form.description)
@@ -179,10 +181,13 @@ export default function ProductForm() {
     if (form.salePrice) data.append('salePrice', form.salePrice)
     if (form.saleStartsAt) data.append('saleStartsAt', new Date(form.saleStartsAt).toISOString())
     if (form.saleEndsAt) data.append('saleEndsAt', new Date(form.saleEndsAt).toISOString())
-    appendUnlessLocked('sku', form.sku)
-    appendUnlessLocked('price', form.price || '0')
-    appendUnlessLocked('stock', form.stock || '0')
-    appendUnlessLocked('manageStock', String(form.manageStock))
+    // Un producto con variantes no tiene SKU, precio ni stock propios: el backend los resume de sus variantes.
+    if (!isVariable) {
+      appendUnlessLocked('sku', form.sku)
+      appendUnlessLocked('price', form.price || '0')
+      appendUnlessLocked('stock', form.stock || '0')
+      appendUnlessLocked('manageStock', String(form.manageStock))
+    }
     // Sent on both create and update: PUT /api/admin/products/{id} accepts them and
     // ProductServiceImpl.updateProduct persists them, so photos can be added or replaced after
     // creation. Empty inputs mean nothing is sent, and nothing changes.
@@ -205,7 +210,13 @@ export default function ProductForm() {
         await adminApi.products.update(Number(id), data)
         toast.success('Producto actualizado')
       } else {
-        await adminApi.products.create(data)
+        const created = await adminApi.products.create(data)
+        if (isVariable) {
+          // Las variantes se agregan en la edición: el producto tiene que existir antes.
+          toast.success('Producto creado. Ahora agrega sus variantes')
+          navigate(`/admin/products/${created.id}/edit`)
+          return
+        }
         toast.success('Producto creado')
       }
       navigate('/admin/products')
@@ -225,6 +236,8 @@ export default function ProductForm() {
       // promoted to featured after deleting the featured one) comes straight from the response.
       const product = await adminApi.products.removeImage(Number(id), imageId)
       setExistingImages(product.images)
+      // Las variantes que usaban esa foto quedan sin foto (el archivo ya no existe).
+      if (product.productType === 'variable') setVariations(product.variations)
       toast.success('Imagen eliminada')
     } catch {
       toast.error('No se pudo eliminar la imagen')
@@ -253,6 +266,40 @@ export default function ProductForm() {
             <CardTitle>Información general</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {!isEdit && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-sm font-medium">Tipo de producto</legend>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="productType"
+                    className="mt-1 size-4"
+                    checked={!isVariable}
+                    onChange={() => setIsVariable(false)}
+                  />
+                  <span>
+                    <span className="font-medium">Producto simple</span>
+                    <span className="block text-muted-foreground">Un solo precio y un solo stock.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="productType"
+                    className="mt-1 size-4"
+                    checked={isVariable}
+                    onChange={() => setIsVariable(true)}
+                  />
+                  <span>
+                    <span className="font-medium">Con variantes</span>
+                    <span className="block text-muted-foreground">
+                      Tallas, colores u otras opciones, cada una con su precio y su stock. El tipo no se puede cambiar
+                      después.
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+            )}
             <div className="flex flex-col gap-2">
               <Label htmlFor="name">Nombre</Label>
               <Input
@@ -310,6 +357,15 @@ export default function ProductForm() {
           <CardHeader>
             <CardTitle>Precio e inventario</CardTitle>
           </CardHeader>
+          {isVariable ? (
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                {isEdit
+                  ? 'El SKU, el precio y el stock van en cada variante, más abajo. El precio que muestra la tienda es el de la variante activa más barata, y el stock es la suma.'
+                  : 'El SKU, el precio y el stock van en cada variante. Después de guardar, agrega las variantes.'}
+              </p>
+            </CardContent>
+          ) : (
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="sku">SKU</Label>
@@ -364,6 +420,7 @@ export default function ProductForm() {
               {posLocked.has('manageStock') && <PosHint field="manageStock" />}
             </div>
           </CardContent>
+          )}
         </Card>
 
         <Card>
@@ -373,7 +430,8 @@ export default function ProductForm() {
           {isVariable ? (
             <CardContent>
               <p className="text-sm text-muted-foreground">
-                Este producto tiene variantes: la oferta de cada variante se define con su precio de comparación.
+                Este producto tiene variantes: para rebajar una variante, llena su «Precio normal» (el precio tachado)
+                en la tabla de variantes.
               </p>
             </CardContent>
           ) : (
@@ -518,7 +576,14 @@ export default function ProductForm() {
           </Button>
         </div>
       </form>
-      {isEdit && variations.length > 0 && <PosVariantLinks productId={Number(id)} variations={variations} />}
+      {isEdit && isVariable && (
+        <VariationsEditor
+          productId={Number(id)}
+          variations={variations}
+          images={existingImages}
+          onVariationsChange={setVariations}
+        />
+      )}
     </div>
   )
 }

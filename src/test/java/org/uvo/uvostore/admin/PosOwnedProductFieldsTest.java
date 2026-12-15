@@ -6,9 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
+import org.uvo.uvostore.entity.catalog.Attribute;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
+import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.pos.ProductSyncMapping;
 import org.uvo.uvostore.entity.pos.enums.SyncDirection;
 import org.uvo.uvostore.entity.pos.enums.SyncStatus;
@@ -393,13 +395,16 @@ class PosOwnedProductFieldsTest extends IntegrationTestSupport {
     @Test
     @DisplayName("Un producto sin mapeo sigue admitiendo variantes")
     void unmappedProductsStillAcceptVariations() throws Exception {
-        Product product = product();
+        // Etapa 1 por rubro: las variantes son de un producto con variantes, y cada una trae al menos un valor.
+        Product product = createVariableProduct(store, category, "Polera");
+        Attribute talla = createAttribute(store, "Talla", AttributeType.BUTTON, "M");
 
         mockMvc.perform(post("/api/admin/products/" + product.getId() + "/variations")
                         .header("Host", hostHeader(store))
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json")
-                        .content(variationJson("V-WEB", 1000, 2)))
+                        .content("{\"attributeValueIdsByAttributeId\":{\"" + talla.getId() + "\":"
+                                + valueOf(talla, "M").getId() + "},\"price\":1000,\"stock\":2,\"sku\":\"V-WEB\"}"))
                 .andExpect(status().isOk());
 
         assertThat(variationRepository.findByProductId(product.getId())).hasSize(1);

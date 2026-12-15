@@ -50,6 +50,19 @@ describe('AdminLayout permissions', () => {
     expect(screen.queryByRole('link', { name: /pasarelas/i })).not.toBeInTheDocument()
   })
 
+  // Etapa 1 por rubro. Los atributos son parte del catálogo: los ve quien ve los productos.
+  it('shows «Atributos» to whoever can see the products', () => {
+    renderAt('/admin', ['products.view'])
+
+    expect(screen.getByRole('link', { name: /atributos/i })).toHaveAttribute('href', '/admin/attributes')
+  })
+
+  it('hides «Atributos» without products.view', () => {
+    renderAt('/admin', ['orders.view'])
+
+    expect(screen.queryByRole('link', { name: /atributos/i })).not.toBeInTheDocument()
+  })
+
   it('always shows the dashboard, whatever the role', () => {
     renderAt('/admin', [])
 

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.ProductImage;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.entity.order.Order;
@@ -26,6 +27,7 @@ import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.repository.OrderRepository;
 import org.uvo.uvostore.repository.PosConnectionKeyRepository;
 import org.uvo.uvostore.repository.PosConnectionRepository;
+import org.uvo.uvostore.repository.ProductImageRepository;
 import org.uvo.uvostore.repository.ProductSyncMappingRepository;
 import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.repository.ProductVariationSyncMappingRepository;
@@ -85,6 +87,8 @@ class PosVariantsTest extends IntegrationTestSupport {
     private ProductVariationRepository variationRepository;
     @Autowired
     private OrderRepository orderRepository;
+    @Autowired
+    private ProductImageRepository productImageRepository;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -253,16 +257,47 @@ class PosVariantsTest extends IntegrationTestSupport {
     void aLinkedVariantKeepsItsPosFields() {
         linkService.link(product.getId(), m.getId(), nextSeq());
 
-        assertThatThrownBy(() -> variationService.updateVariation(m.getId(),
-                new VariationCommand(Map.of(), BigDecimal.valueOf(1), m.getStock(), m.getSku())))
+        assertThatThrownBy(() -> variationService.updateVariation(product.getId(), m.getId(),
+                new VariationCommand(Map.of(), BigDecimal.valueOf(1), m.getStock(), m.getSku(), null, null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("UvoPOS");
-        assertThatThrownBy(() -> variationService.deleteVariation(m.getId()))
+        assertThatThrownBy(() -> variationService.deleteVariation(product.getId(), m.getId()))
                 .isInstanceOf(BusinessException.class);
 
-        variationService.updateVariation(l.getId(), new VariationCommand(Map.of(), BigDecimal.valueOf(11990),
-                l.getStock(), l.getSku()));
+        variationService.updateVariation(product.getId(), l.getId(), new VariationCommand(Map.of(),
+                BigDecimal.valueOf(11990), l.getStock(), l.getSku(), null, null, null, null));
         assertThat(variationRepository.findById(l.getId()).orElseThrow().getPrice()).isEqualByComparingTo("11990");
+    }
+
+    @Test
+    @DisplayName("Etapa 1 por rubro: una variante vinculada acepta oferta, foto, peso y estado, pero no un precio nuevo")
+    void aLinkedVariantAcceptsTheStoreFields() {
+        linkService.link(product.getId(), m.getId(), nextSeq());
+        ProductImage photo = new ProductImage();
+        photo.setStore(store);
+        photo.setProduct(product);
+        photo.setImagePath("products/polera-roja-" + nextSeq() + ".png");
+        photo = productImageRepository.save(photo);
+
+        // Lo que envía el editor por una variante vinculada: SKU, precio y stock nulos (se conservan).
+        variationService.updateVariation(product.getId(), m.getId(), new VariationCommand(null, null, null, null,
+                BigDecimal.valueOf(12990), new BigDecimal("0.30"), photo.getId(), false));
+        fresh();
+
+        ProductVariation updated = variationRepository.findById(m.getId()).orElseThrow();
+        assertThat(updated.getCompareAtPrice()).isEqualByComparingTo("12990");
+        assertThat(updated.getWeight()).isEqualByComparingTo("0.30");
+        assertThat(updated.getImage()).isEqualTo(photo.getImagePath());
+        assertThat(updated.isActive()).isFalse();
+        assertThat(updated.getPrice()).as("el precio sigue siendo el del POS").isEqualByComparingTo("9990");
+        assertThat(updated.getStock()).isEqualTo(4);
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getStock())
+                .as("el padre suma solo las activas").isEqualTo(2);
+
+        assertThatThrownBy(() -> variationService.updateVariation(product.getId(), m.getId(),
+                new VariationCommand(null, BigDecimal.valueOf(8990), null, null, null, null, null, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("UvoPOS");
     }
 
     // --- venta ---------------------------------------------------------------------------------------

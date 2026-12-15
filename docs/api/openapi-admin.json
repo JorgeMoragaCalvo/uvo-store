@@ -1969,6 +1969,12 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "variantOptions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VariantOptionDto"
+            },
+            "type" : "array"
+          },
           "variations" : {
             "items" : {
               "$ref" : "#/components/schemas/ProductVariationDto"
@@ -3200,14 +3206,70 @@
         },
         "type" : "object"
       },
+      "VariantOptionDto" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VariantOptionValueDto"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "VariantOptionValueDto" : {
+        "properties" : {
+          "colorHex" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "VariationRequest" : {
         "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
           "attributeValueIdsByAttributeId" : {
             "additionalProperties" : {
               "format" : "int64",
               "type" : "integer"
             },
             "type" : "object"
+          },
+          "compareAtPrice" : {
+            "type" : "number"
+          },
+          "imageId" : {
+            "format" : "int64",
+            "type" : "integer"
           },
           "price" : {
             "type" : "number"
@@ -3218,6 +3280,9 @@
           "stock" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "weight" : {
+            "type" : "number"
           }
         },
         "type" : "object"

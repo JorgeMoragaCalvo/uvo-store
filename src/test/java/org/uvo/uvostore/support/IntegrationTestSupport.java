@@ -12,8 +12,13 @@ import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.uvo.uvostore.entity.catalog.Attribute;
+import org.uvo.uvostore.entity.catalog.AttributeValue;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.ProductVariation;
+import org.uvo.uvostore.entity.catalog.ProductVariationAttribute;
+import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.entity.customer.Customer;
 import org.uvo.uvostore.entity.customer.enums.AccountStatus;
@@ -23,11 +28,13 @@ import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.settings.Setting;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
+import org.uvo.uvostore.repository.AttributeRepository;
 import org.uvo.uvostore.repository.CategoryRepository;
 import org.uvo.uvostore.repository.CustomerRepository;
 import org.uvo.uvostore.repository.PermissionRepository;
 import org.uvo.uvostore.repository.RoleRepository;
 import org.uvo.uvostore.repository.ProductRepository;
+import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.repository.SettingRepository;
 import org.uvo.uvostore.repository.StoreRepository;
 import org.uvo.uvostore.repository.UserRepository;
@@ -39,6 +46,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -86,6 +94,10 @@ public abstract class IntegrationTestSupport {
     protected JwtService jwtService;
     @Autowired
     protected JdbcTemplate jdbcTemplate;
+    @Autowired
+    protected AttributeRepository attributeRepository;
+    @Autowired
+    protected ProductVariationRepository variationRepository;
 
     protected static final String TEST_PASSWORD = "password123";
 
@@ -230,6 +242,89 @@ public abstract class IntegrationTestSupport {
                 .isFeatured(true)
                 .build();
         return productRepository.save(product);
+    }
+
+    /**
+     * Etapa 1 por rubro. Un producto con variantes como lo deja {@code createVariableProduct}: SKU sintético, precio y
+     * stock en 0 (los resume de sus variantes) y sin «Gestionar stock».
+     */
+    protected Product createVariableProduct(Store store, Category category, String namePrefix) {
+        long seq = nextSeq();
+        Product product = Product.builder()
+                .store(store)
+                .category(category)
+                .name(namePrefix + " " + seq)
+                .slug("prod-" + seq)
+                .sku("VAR-" + seq)
+                .productType(ProductType.VARIABLE)
+                .price(BigDecimal.ZERO)
+                .stock(0)
+                .manageStock(false)
+                .active(true)
+                .build();
+        return productRepository.save(product);
+    }
+
+    /**
+     * Etapa 1 por rubro. Un atributo con sus valores, en ese orden ({@code sortOrder} 1, 2…). Un valor puede traer su
+     * color: {@code "Rojo=#d32f2f"}.
+     */
+    protected Attribute createAttribute(Store store, String name, AttributeType type, String... values) {
+        Attribute attribute = new Attribute();
+        attribute.setStore(store);
+        attribute.setName(name);
+        attribute.setSlug(slug(name));
+        attribute.setType(type);
+        int order = 1;
+        for (String spec : values) {
+            String[] parts = spec.split("=", 2);
+            AttributeValue value = new AttributeValue();
+            value.setStore(store);
+            value.setAttribute(attribute);
+            value.setValue(parts[0]);
+            value.setSlug(slug(parts[0]));
+            value.setColorHex(parts.length > 1 ? parts[1] : null);
+            value.setSortOrder(order++);
+            attribute.getValues().add(value);
+        }
+        return attributeRepository.save(attribute);
+    }
+
+    /** El valor {@code value} del atributo, por su texto. */
+    protected static AttributeValue valueOf(Attribute attribute, String value) {
+        return attribute.getValues().stream().filter(v -> v.getValue().equals(value)).findFirst().orElseThrow();
+    }
+
+    /**
+     * Etapa 1 por rubro. Una variante activa con sus valores, guardada como la deja el panel: los vínculos también en la
+     * colección de la variante, y la variante en la del producto, para que la respuesta de la misma transacción las vea.
+     */
+    protected ProductVariation createVariation(Product product, String sku, BigDecimal price, int stock,
+                                               AttributeValue... values) {
+        ProductVariation variation = new ProductVariation();
+        variation.setStore(product.getStore());
+        variation.setProduct(product);
+        variation.setSku(sku);
+        variation.setPrice(price);
+        variation.setStock(stock);
+        variation.setActive(true);
+        for (AttributeValue value : values) {
+            ProductVariationAttribute link = new ProductVariationAttribute();
+            link.setStore(product.getStore());
+            link.setVariation(variation);
+            link.setAttribute(value.getAttribute());
+            link.setAttributeValue(value);
+            variation.getAttributeAssignments().add(link);
+        }
+        ProductVariation saved = variationRepository.save(variation);
+        product.getVariations().add(saved);
+        return saved;
+    }
+
+    // «Tamaño» → «tamano», como AttributeServiceImpl.slugOf.
+    private static String slug(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim().toLowerCase()
+                .replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
     }
 
     /**

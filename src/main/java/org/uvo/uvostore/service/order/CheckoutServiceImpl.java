@@ -24,6 +24,7 @@ import org.uvo.uvostore.repository.SettingRepository;
 import org.uvo.uvostore.repository.ShippingMethodRepository;
 import org.uvo.uvostore.repository.ShippingRateRepository;
 import org.uvo.uvostore.security.TenantContext;
+import org.uvo.uvostore.service.catalog.VariantOptions;
 import org.uvo.uvostore.service.customer.CustomerService;
 import org.uvo.uvostore.service.geo.GeoCatalog;
 import org.uvo.uvostore.service.payment.PaymentPlatformPolicy;
@@ -480,7 +481,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         item.setOrder(order);
         item.setProduct(product);
         item.setVariation(variation);
-        item.setProductName(product.getName());
+        // Etapa 1 por rubro: «Polera (Color: Rojo, Talla: M)». Es lo que leen el detalle de la orden en el panel y los
+        // correos; con solo el nombre del producto, el comerciante no sabía qué talla ni qué color enviar.
+        item.setProductName(variation != null ? VariantOptions.nameWithVariant(product.getName(), variation)
+                : product.getName());
         item.setProductSku(sku);
         item.setQuantity(line.quantity());
         // F11: el snapshot del OrderItem es lo que se cobra y lo que va al documento del POS, así que tiene que

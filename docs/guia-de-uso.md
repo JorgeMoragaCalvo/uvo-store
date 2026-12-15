@@ -187,11 +187,16 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 ### Crear un producto (`Productos → Nuevo`)
 
 1. **Información general:**
+   - **Tipo de producto:** «Producto simple» (un precio y un stock) o «Con variantes» (tallas, colores u otras
+     opciones, cada una con su precio y su stock). Se elige solo al crear y no se cambia después: para pasar un
+     producto simple a variantes, crea uno nuevo con variantes y desactiva el anterior. Ver «Productos con variantes
+     y atributos», más abajo.
    - **Nombre:** obligatorio.
    - **Descripción corta:** el resumen que aparece cerca del precio.
    - **Descripción.**
    - **Categoría.**
-2. **Precio e inventario:**
+2. **Precio e inventario** (en un producto con variantes este bloque no tiene campos: el SKU, el precio y el
+   stock van en cada variante):
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
      impuesto».
@@ -210,8 +215,9 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - Si apagas «En oferta», el precio y las fechas quedan guardados para volver a encenderla.
    - Si el precio de oferta no es menor que el normal, o «Hasta» es anterior a «Desde», no se guarda y se avisa
      por qué.
-   - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su precio de comparación
-     (el precio tachado), y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor que su precio.
+   - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su «Precio normal» (el precio
+     tachado) en la tabla de variantes, y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor
+     que su precio.
 4. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
@@ -219,7 +225,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-6. Pulsa **Guardar**.
+6. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**
 - Busca por nombre o SKU.
@@ -231,6 +237,67 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
 - Las imágenes, la descripción corta, la categoría y la visibilidad se siguen editando en la tienda.
+
+### Productos con variantes y atributos
+
+Sirven cuando un mismo producto se vende en varias opciones: una polera en tallas S, M y L y en colores Rojo y Azul,
+un labial en varios tonos o un tornillo en varias medidas. Cada combinación (por ejemplo, Rojo / M) es una
+**variante**, con su propio SKU, precio, stock, peso y foto.
+
+**1. Crea los atributos (`Atributos`)**
+- Un atributo es la opción que elige el comprador: Talla, Color, Tono, Medida. Cada uno tiene sus **valores**: S, M y
+  L; Rojo y Azul.
+- **Nuevo atributo:** nombre y cómo se elige en la tienda:
+  - **Botones:** para pocos valores cortos, como tallas;
+  - **Color:** círculos de color en la ficha. Cada valor lleva su color, que eliges con el selector;
+  - **Lista:** una lista desplegable, para muchos valores (por ejemplo, medidas).
+- **Agregar valor:** escribe el valor (y su color, en un atributo Color) y pulsa «Agregar valor».
+- Las flechas **subir** y **bajar** fijan el orden de los valores en la tienda (S, M, L y no L, M, S).
+- Al **editar** un valor, las variantes que lo usan cambian solas.
+- Un valor que usa alguna variante no se puede eliminar: el aviso dice cuántas lo usan. Si ya no lo vendes, desactiva
+  esas variantes. Un atributo solo se elimina sin valores.
+- Ver la página requiere `products.view`; cambiar algo, `products.manage`.
+
+**2. Crea el producto con variantes**
+- En `Productos → Nuevo`, elige **«Con variantes»**, completa nombre, descripción, categoría y fotos, y pulsa
+  **Guardar**. El producto se abre de nuevo, con la sección **Variantes** al final.
+
+**3. Elige los valores y genera las combinaciones**
+- Marca los valores que vendes de cada atributo. Si falta uno, agrégalo ahí mismo con «Nuevo valor de…».
+- Escribe el **precio de las variantes nuevas** y pulsa **Generar N combinaciones**. Se crean solo las que faltan,
+  con stock 0 y un SKU automático (el del producto más los valores, como `VAR-K3J9Q2ZD-ROJO-M`). Máximo 100 por
+  producto.
+- Si una falla, se detiene y el aviso dice cuántas alcanzó a crear y por qué.
+- Todas las variantes de un producto usan los mismos atributos. Una vez creadas, no puedes agregar ni quitar
+  atributos (por ejemplo, sumar Material): solo valores nuevos. Para cambiar los atributos, elimina las variantes.
+
+**4. Ajusta cada variante en la tabla**
+- **SKU, Precio, Stock** y **Peso (kg):** el peso se usa en las tarifas de envío «Por peso».
+- **Precio normal:** llénalo solo si la variante está rebajada; la tienda lo muestra tachado junto al precio. Tiene
+  que ser mayor que el precio.
+- **Foto:** una de las fotos del producto. Al elegir esa variante en la tienda, la ficha muestra su foto. Si quitas
+  la foto de la galería, la variante queda sin foto.
+- **Activa:** una variante inactiva no se vende ni aparece en la tienda.
+- **Guardar** se habilita cuando cambias algo en la fila. **Eliminar** pide confirmación; una variante con ventas no se
+  elimina: desactívala.
+- El precio que muestra la tienda antes de elegir es el de la variante activa más barata, y el stock del producto es la
+  suma de sus variantes activas.
+
+**Lo que ve el comprador**
+- Elige cada opción con botones, círculos de color o una lista, según el tipo del atributo.
+- Un valor sin stock se ve tachado y dice «agotado»; uno que no existe con lo ya elegido dice «no disponible». No se
+  pueden elegir.
+- El carrito muestra la variante elegida, y en la orden y los correos el producto aparece con ella: «Polera (Color:
+  Rojo, Talla: M)».
+
+**Con UvoPOS conectado**
+- En el POS cada variante es un producto aparte. El producto con variantes se crea en el panel, como arriba, y cada
+  variante se vincula a su Producto del POS en **Variantes en UvoPOS**, debajo de la tabla, con el id del Producto
+  del POS.
+- Una variante vinculada tiene el SKU, el precio y el stock bloqueados («los gestiona UvoPOS»). El precio normal, el
+  peso, la foto y si está activa se siguen editando en la tienda.
+- Una variante sin vincular aparece en la tienda pero no se puede comprar, igual que un producto que no viene del POS
+  (sección 12). Para eliminar una variante vinculada, primero desvincúlala.
 
 ### Desactivar, eliminar o descontinuar
 
@@ -539,7 +606,9 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
   - «Este producto no está disponible para la venta en línea»: el producto no está asociado a ninguna empresa del
     POS, o está asociado a más de una.
   - «Este producto se compra en un pedido aparte»: es de otra empresa.
-- Las variantes, como talla o color, llegan desde el POS como variantes del mismo producto.
+- Las variantes, como talla o color: en el POS cada una es un producto aparte. El producto con variantes se crea en el
+  panel y cada variante se vincula a su Producto del POS (sección 6, «Productos con variantes y atributos»). Una
+  variante sin vincular no se puede comprar.
 
 ## 13. Lo que ve el comprador
 
@@ -559,24 +628,23 @@ revisión del código, no de pruebas en producción.
    tarifa, y tampoco se aplica el envío gratis de toda la tienda. Para no cobrar despacho, usa tarifas «Gratis»
    o desactiva las zonas.
 2. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
-3. **El producto no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
-   calcular; usa tarifas de monto fijo.
+3. **El producto simple no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
+   calcular sus productos; usa tarifas de monto fijo. Las variantes sí tienen peso («Peso (kg)» en la tabla de
+   variantes).
 4. **El formulario de producto no edita «Nuevo», el orden ni los datos SEO,** y al guardar los deja en su valor
    por defecto: sin «Nuevo», orden 0 y sin título ni descripción SEO. Si se pusieron por otra vía, se pierden
    en el siguiente guardado.
-5. **No hay variantes desde el panel,** como talla o color. Sin el POS, cada variante se carga como un
-   producto aparte. Con el POS conectado, las variantes llegan desde él (sección 12).
-6. **No hay consola para el operador.** Listar y buscar tiendas, suspenderlas, reactivarlas, cerrarlas o
+5. **No hay consola para el operador.** Listar y buscar tiendas, suspenderlas, reactivarlas, cerrarlas o
    verificar su dominio solo se puede hacer llamando a la API de plataforma (`/api/platform/stores`). La
    única pantalla es la de alta.
-7. **Un reembolso pendiente aparece recién al recargar la página.** Cuando la pasarela no responde, el panel
+6. **Un reembolso pendiente aparece recién al recargar la página.** Cuando la pasarela no responde, el panel
     muestra el aviso pero no actualiza la tarjeta de Reembolsos hasta que recargas.
-8. **El historial de la orden no se ve en el panel.** Las notas que la tienda agrega (cambios de estado,
+7. **El historial de la orden no se ve en el panel.** Las notas que la tienda agrega (cambios de estado,
     reembolsos resueltos, envíos reintentados, stock faltante) se guardan, pero el detalle de la orden no las muestra.
-9. **Un cobro que llega sobre una orden ya cancelada no se ve ni se puede reembolsar desde el panel.** Pasa
+8. **Un cobro que llega sobre una orden ya cancelada no se ve ni se puede reembolsar desde el panel.** Pasa
     cuando cancelas una orden con el pago pendiente y la pasarela confirma el cobro después. La orden sigue
     cancelada, el aviso queda en el historial (que no se ve) y lo recibe el operador. El pago queda en FAILED,
     así que el panel no deja reembolsarlo: la devolución se hace directamente en el panel de la pasarela.
-10. **El texto fijo de las páginas legales espera la revisión de asesoría legal,** y no se puede cambiar desde el
+9. **El texto fijo de las páginas legales espera la revisión de asesoría legal,** y no se puede cambiar desde el
     panel. Una política propia (cambios por talla, productos que no se aceptan de vuelta, plazos de preparación)
     hoy no tiene dónde escribirse.

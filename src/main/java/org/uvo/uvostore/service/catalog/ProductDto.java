@@ -30,6 +30,9 @@ public record ProductDto(
         CategoryRefDto category,
         List<ProductVariationDto> variations,
         Integer variationsCount,
+        // Etapa 1 por rubro: los grupos de opciones de la ficha (Color, Talla) con los valores de las variantes activas,
+        // ya ordenados. Vacía en un producto simple. `variations[].attributes` y `attributeIds` siguen igual.
+        List<VariantOptionDto> variantOptions,
         Instant createdAt,
         Instant updatedAt
 ) {

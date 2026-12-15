@@ -123,6 +123,81 @@ export async function createProduct(page: Page, slug: string, product: PanelProd
   await expect(page).toHaveURL(/\/admin\/products$/)
 }
 
+/** Etapa 1 por rubro. Cómo se elige un atributo en la tienda: el radio del diálogo «Nuevo atributo». */
+export type PanelAttributeType = 'Botones' | 'Color' | 'Lista'
+
+export interface PanelAttributeValue {
+  value: string
+  /** `#rrggbb`, solo en un atributo de tipo Color. */
+  color?: string
+}
+
+/** Etapa 1 por rubro. Un atributo con sus valores, en `Atributos`. */
+export async function createAttribute(
+  page: Page,
+  slug: string,
+  name: string,
+  type: PanelAttributeType,
+  values: PanelAttributeValue[],
+): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/attributes'))
+  await page.getByRole('button', { name: 'Nuevo atributo' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nuevo atributo' })
+  await dialog.getByLabel('Nombre').fill(name)
+  // Cada radio se llama con su tipo y su explicación («Color Círculos de color…»).
+  await dialog.getByRole('radio', { name: new RegExp(`^${type}`) }).check()
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(`Atributo «${name}» creado: ahora agrégale valores`)).toBeVisible()
+
+  const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  for (const { value, color } of values) {
+    await card.getByLabel(`Nuevo valor de ${name}`).fill(value)
+    if (color) await card.getByLabel('Color', { exact: true }).fill(color)
+    await card.getByRole('button', { name: 'Agregar valor' }).click()
+    await expect(card.getByText(value, { exact: true })).toBeVisible()
+  }
+}
+
+/**
+ * Etapa 1 por rubro. Crea un producto «Con variantes» (sin SKU, precio ni stock: van en cada variante). El panel lo
+ * abre de nuevo para agregarle las variantes; devuelve su id.
+ */
+export async function createVariableProduct(page: Page, slug: string, name: string): Promise<number> {
+  await page.goto(storeUrl(slug, '/admin/products/new'))
+  await page.getByRole('radio', { name: /^Con variantes/ }).check()
+  await page.getByLabel('Nombre', { exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Producto creado. Ahora agrega sus variantes')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/products\/\d+\/edit$/)
+  return Number(/\/products\/(\d+)\/edit/.exec(page.url())?.[1])
+}
+
+/** Etapa 1 por rubro. En la edición abierta: marca los valores y genera las combinaciones que falten, con un precio. */
+export async function generateVariants(page: Page, values: string[], price: number, expected: number): Promise<void> {
+  for (const value of values) await page.getByRole('checkbox', { name: value, exact: true }).check()
+  await page.getByLabel('Precio de las variantes nuevas').fill(String(price))
+  await page.getByRole('button', { name: `Generar ${expected} combinaciones` }).click()
+  await expect(page.getByText(`Se crearon ${expected} variantes`)).toBeVisible()
+}
+
+/** Etapa 1 por rubro. Cambia y guarda una fila de la tabla de variantes («Rojo / M»). */
+export async function updateVariant(
+  page: Page,
+  label: string,
+  fields: { price?: number; compareAtPrice?: number; stock?: number },
+): Promise<void> {
+  if (fields.price !== undefined) await page.getByLabel(`Precio de ${label}`, { exact: true }).fill(String(fields.price))
+  if (fields.compareAtPrice !== undefined) {
+    await page.getByLabel(`Precio normal de ${label}`, { exact: true }).fill(String(fields.compareAtPrice))
+  }
+  if (fields.stock !== undefined) await page.getByLabel(`Stock de ${label}`, { exact: true }).fill(String(fields.stock))
+  const save = page.getByRole('button', { name: `Guardar ${label}`, exact: true })
+  await save.click()
+  // Guardada, la fila vuelve a no tener cambios y «Guardar» se deshabilita; si falla, sigue habilitado.
+  await expect(save).toBeDisabled()
+  await expect(page.getByText('Variante guardada').first()).toBeVisible()
+}
+
 /** PNG de 1×1: el backend reconoce la imagen por su firma, no por el nombre ni el tipo declarado. */
 export const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

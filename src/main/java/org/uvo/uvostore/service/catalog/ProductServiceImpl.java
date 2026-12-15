@@ -45,6 +45,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductSyncMappingRepository mappingRepository;
     private final FileStorageService fileStorageService;
     private final ProductSlugs productSlugs;
+    private final SkuGuard skuGuard;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -55,7 +56,8 @@ public class ProductServiceImpl implements ProductService {
             OrderItemRepository orderItemRepository,
             ProductSyncMappingRepository mappingRepository,
             FileStorageService fileStorageService,
-            ProductSlugs productSlugs) {
+            ProductSlugs productSlugs,
+            SkuGuard skuGuard) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageService = productImageService;
@@ -65,6 +67,7 @@ public class ProductServiceImpl implements ProductService {
         this.mappingRepository = mappingRepository;
         this.fileStorageService = fileStorageService;
         this.productSlugs = productSlugs;
+        this.skuGuard = skuGuard;
     }
 
     @Override
@@ -360,20 +363,11 @@ public class ProductServiceImpl implements ProductService {
 
     /**
      * V40. Un SKU repetido como 400 con el producto que lo usa, en vez del 500 de {@code UNIQUE(store_id, sku)}. Pasa
-     * más ahora que un producto descontinuado conserva el suyo: en ese caso se sugiere restaurarlo.
+     * más ahora que un producto descontinuado conserva el suyo: en ese caso se sugiere restaurarlo. Desde la Etapa 1 por
+     * rubro tampoco puede ser el de una variante ({@link SkuGuard}).
      */
     private void requireFreeSku(String sku, Long selfId) {
-        if (sku == null || sku.isBlank()) {
-            return;
-        }
-        productRepository.findByStoreIdAndSku(TenantContext.requireStoreId(), sku)
-                .filter(other -> !other.getId().equals(selfId))
-                .ifPresent(other -> {
-                    throw new BusinessException(other.isDiscontinued()
-                            ? "El SKU " + sku + " lo usa el producto descontinuado «" + other.getName()
-                                    + "». Restáuralo desde el filtro «Descontinuados» o usa otro SKU."
-                            : "El SKU " + sku + " ya lo usa el producto «" + other.getName() + "».");
-                });
+        skuGuard.requireFree(TenantContext.requireStoreId(), sku, selfId, null);
     }
 
     // Str::slug($value) equivalent: lowercase, non-alphanumeric runs collapsed to single hyphens,

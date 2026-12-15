@@ -68,8 +68,31 @@ export interface Product {
   category: CategoryRef | null
   variations: ProductVariation[]
   variationsCount: number | null
+  // Etapa 1 por rubro: los grupos de la ficha (Color, Talla) con los valores de las variantes activas, ya ordenados
+  // por el backend (VariantOptions). Vacío en un producto simple.
+  variantOptions: VariantOption[]
   createdAt: string
   updatedAt: string
+}
+
+// Etapa 1 por rubro. `type` decide cómo se dibuja: círculos de color, botones o una lista desplegable.
+export type AttributeType = 'select' | 'button' | 'swatch'
+
+export interface VariantOptionValue {
+  id: number
+  value: string
+  slug: string
+  colorHex: string | null
+  sortOrder: number
+}
+
+export interface VariantOption {
+  id: number
+  name: string
+  // La clave de `ProductVariation.attributeIds`.
+  slug: string
+  type: AttributeType
+  values: VariantOptionValue[]
 }
 
 export interface Page<T> {
@@ -108,7 +131,7 @@ export interface Attribute {
   id: number
   name: string
   slug: string
-  type: string
+  type: AttributeType
   values: AttributeValue[]
 }
 
