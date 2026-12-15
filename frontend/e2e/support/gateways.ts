@@ -35,6 +35,13 @@ async function enableGateway(page: Page, gateway: 'WEBPAY' | 'MERCADOPAGO', fiel
   await expect(page.getByText(`${title} actualizado`)).toBeVisible()
 }
 
+/** Etapa 1 por rubro. Solo Webpay, con su doble: para las specs que compran con una pasarela y no prueban las demás. */
+export async function enableWebpay(page: Page, slug: string): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/payment-gateways'))
+  await expect(page.getByRole('heading', { name: 'Pasarelas de pago' })).toBeVisible()
+  await enableGateway(page, 'WEBPAY', { childCommerceCode: WEBPAY_CHILD_COMMERCE_CODE }, 'Webpay Plus (Transbank)')
+}
+
 /** Webpay y MercadoPago en «Pasarelas de pago»; Stripe en la pestaña Stripe de «Config. general». */
 export async function configureGateways(page: Page, slug: string, mercadoPago: MercadoPagoCredentials): Promise<void> {
   await page.goto(storeUrl(slug, '/admin/payment-gateways'))

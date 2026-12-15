@@ -7,10 +7,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
+import org.uvo.uvostore.entity.catalog.Attribute;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductImage;
-import org.uvo.uvostore.entity.catalog.ProductVariation;
+import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.support.IntegrationTestSupport;
@@ -55,12 +56,19 @@ class ProductListingQueryCountTest extends IntegrationTestSupport {
         User admin = createAdmin(store, "nplus1-" + productCount);
         String token = loginAdmin(store, admin);
 
+        // Etapa 1 por rubro: variantes con valores, como las crea el panel, y valores propios de cada producto. Así el
+        // atributo y el valor de cada vínculo (y los grupos de variantOptions) también tienen que cargarse en lote.
+        String[] values = new String[productCount * 2];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = "T" + (i + 1);
+        }
+        Attribute talla = createAttribute(store, "Talla", AttributeType.BUTTON, values);
         for (int i = 0; i < productCount; i++) {
-            Product product = createProduct(store, category, "Producto", BigDecimal.valueOf(1000));
+            Product product = createVariableProduct(store, category, "Producto");
             addImage(store, product);
             addImage(store, product);
-            addVariation(store, product);
-            addVariation(store, product);
+            createVariation(product, "VAR-" + nextSeq(), BigDecimal.valueOf(1200), 5, valueOf(talla, values[2 * i]));
+            createVariation(product, "VAR-" + nextSeq(), BigDecimal.valueOf(1200), 5, valueOf(talla, values[2 * i + 1]));
             productRepository.save(product);
         }
 
@@ -87,15 +95,5 @@ class ProductListingQueryCountTest extends IntegrationTestSupport {
         image.setProduct(product);
         image.setImagePath("productos/" + nextSeq() + ".png");
         product.getProductImages().add(image);
-    }
-
-    private void addVariation(Store store, Product product) {
-        ProductVariation variation = new ProductVariation();
-        variation.setStore(store);
-        variation.setProduct(product);
-        variation.setSku("VAR-" + nextSeq());
-        variation.setPrice(BigDecimal.valueOf(1200));
-        variation.setStock(5);
-        product.getVariations().add(variation);
     }
 }

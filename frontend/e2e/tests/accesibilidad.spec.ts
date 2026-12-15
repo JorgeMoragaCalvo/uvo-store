@@ -16,11 +16,15 @@ import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  createAttribute,
   createBanner,
   createProduct,
   createShippingZone,
+  createVariableProduct,
   disableShipping,
   enableBankTransfer,
+  generateVariants,
+  updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
 import { fillCheckoutForms, openProduct, trackOrder, type Buyer } from '../support/storefront.ts'
@@ -32,6 +36,8 @@ const PASSWORD = 'Clave-E2e-Accesibilidad-2026'
 const REGION = 'Metropolitana de Santiago'
 // Destacado: así la tarjeta muestra la etiqueta sobre el color de acento, y axe revisa su contraste.
 const PRODUCT = { name: 'Té accesible', sku: 'ACC-TE-01', price: 4990, stock: 20, featured: true }
+// Etapa 1 por rubro. Una ficha con círculos de color, tallas agotadas tachadas y una oferta por variante.
+const VARIABLE_PRODUCT = 'Polera accesible'
 const BUYER: Buyer = {
   email: `comprador-${SLUG}@e2e.test`,
   firstName: 'Valentina',
@@ -71,7 +77,7 @@ async function expectAccessible(page: Page, testInfo: TestInfo, label: string): 
 // La tienda se prepara una vez. Si un escaneo falla, Playwright reinicia el worker y vuelve a correr el beforeAll:
 // la tienda ya existe y no se repite. Así una página con violaciones no impide revisar las demás.
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const [existing] = await queryE2e<{ id: number }>('SELECT id FROM stores WHERE slug = $1', [SLUG])
   if (existing) return
 
@@ -87,6 +93,14 @@ test.beforeAll(async ({ browser }) => {
     await disableShipping(page, SLUG)
     await enableBankTransfer(page, SLUG)
     await createProduct(page, SLUG, PRODUCT)
+    await createAttribute(page, SLUG, 'Talla', 'Botones', [{ value: 'S' }, { value: 'M' }])
+    await createAttribute(page, SLUG, 'Color', 'Color', [
+      { value: 'Rojo', color: '#d32f2f' },
+      { value: 'Azul', color: '#1565c0' },
+    ])
+    await createVariableProduct(page, SLUG, VARIABLE_PRODUCT)
+    await generateVariants(page, ['Rojo', 'Azul', 'S', 'M'], 7990, 4)
+    await updateVariant(page, 'Rojo / M', { stock: 4, compareAtPrice: 9990 })
     // Dos banners: con uno solo no hay flechas, puntos ni botón de pausa.
     await createBanner(page, SLUG, 'Temporada de té', 0)
     await createBanner(page, SLUG, 'Envíos a todo Chile', 1)
@@ -107,6 +121,16 @@ test('portada, tienda y producto', async ({ page }, testInfo) => {
 
   await openProduct(page, SLUG, PRODUCT.name)
   await expectAccessible(page, testInfo, 'producto')
+})
+
+// Etapa 1 por rubro. Elegido el rojo, la S queda tachada («agotado») y la M muestra la oferta.
+test('producto con variantes', async ({ page }, testInfo) => {
+  await openProduct(page, SLUG, VARIABLE_PRODUCT)
+  await page.getByRole('button', { name: 'Rojo', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'S (agotado)' })).toBeVisible()
+  await page.getByRole('button', { name: 'M', exact: true }).click()
+  await expect(page.getByText('Precio anterior:')).toBeAttached()
+  await expectAccessible(page, testInfo, 'producto-variantes')
 })
 
 test('carrito: diálogo y página', async ({ page }, testInfo) => {

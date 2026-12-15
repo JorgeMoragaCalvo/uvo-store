@@ -1,4 +1,4 @@
-import type { BankAccountType } from '@/types/api'
+import type { AttributeType, BankAccountType } from '@/types/api'
 
 export interface AdminLoginResponse {
   token: string
@@ -47,7 +47,37 @@ export type {
   Product as ProductDto,
   ProductImage as ProductImageDto,
   ProductVariation as ProductVariationDto,
+  Attribute,
+  AttributeValue,
+  AttributeType,
 } from '@/types/api'
+
+// Etapa 1 por rubro. Mirrors AttributeRequest: sin slug, el backend lo genera del nombre (y al editar lo conserva).
+export interface AttributeRequest {
+  name: string
+  type: AttributeType
+}
+
+// Mirrors AttributeValueRequest. Sin sortOrder, un valor nuevo va al final y uno editado conserva su lugar.
+export interface AttributeValueRequest {
+  value: string
+  colorHex?: string | null
+  sortOrder?: number
+}
+
+// Mirrors VariationRequest (VariationCommand explica cada nulo). Al editar: sku, price y stock nulos se conservan
+// (así se envían los de una variante vinculada a UvoPOS); compareAtPrice, weight e imageId se reemplazan; active
+// nulo se conserva. attributeValueIdsByAttributeId vacío o nulo conserva los valores.
+export interface VariationRequest {
+  attributeValueIdsByAttributeId?: Record<number, number> | null
+  price?: number | null
+  stock?: number | null
+  sku?: string | null
+  compareAtPrice?: number | null
+  weight?: number | null
+  imageId?: number | null
+  active?: boolean | null
+}
 
 export interface AdminProductStats {
   total: number

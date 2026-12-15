@@ -16,6 +16,13 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+// El editor de variantes tiene sus propias pruebas (VariationsEditor.test.tsx): aquí solo importa si aparece.
+vi.mock('./VariationsEditor', () => ({
+  default: ({ variations }: { variations: unknown[] }) => (
+    <section aria-label="Editor de variantes">{variations.length} variantes</section>
+  ),
+}))
+
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
     products: {
@@ -67,6 +74,7 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     category: null,
     variations: [],
     variationsCount: 0,
+    variantOptions: [],
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -424,10 +432,81 @@ describe('ProductForm sale', () => {
     const user = userEvent.setup()
     renderForm('/admin/products/7/edit')
 
-    expect(await screen.findByText(/la oferta de cada variante se define con su precio de comparación/i)).toBeInTheDocument()
+    expect(await screen.findByText(/para rebajar una variante, llena su «precio normal»/i)).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: /en oferta/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^guardar$/i }))
 
     expect(vi.mocked(adminApi.products.update).mock.calls[0][1].get('isOnSale')).toBe('false')
+  })
+})
+
+// Etapa 1 por rubro. El tipo se elige al crear y no cambia después (decisión 4: un simple no se convierte).
+describe('ProductForm type', () => {
+  beforeEach(() => {
+    navigateMock.mockClear()
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
+  })
+
+  it('creates a simple product by default, with its price and stock', async () => {
+    vi.mocked(adminApi.products.create).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    expect(screen.getByRole('radio', { name: /producto simple/i })).toBeChecked()
+    expect(screen.getByLabelText(/^sku$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^stock$/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Taza')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect(formData.get('productType')).toBe('simple')
+    expect(formData.has('price')).toBe(true)
+    expect(navigateMock).toHaveBeenCalledWith('/admin/products')
+  })
+
+  it('with variants hides SKU, price and stock, sends «variable» and goes on to add the variants', async () => {
+    vi.mocked(adminApi.products.create).mockResolvedValue(product({ id: 42, productType: 'variable' }))
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.click(screen.getByRole('radio', { name: /con variantes/i }))
+
+    expect(screen.queryByLabelText(/^sku$/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^stock$/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/el sku, el precio y el stock van en cada variante/i)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Polera')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect(formData.get('productType')).toBe('variable')
+    expect(formData.has('sku')).toBe(false)
+    expect(formData.has('price')).toBe(false)
+    expect(formData.has('stock')).toBe(false)
+    expect(toast.success).toHaveBeenCalledWith('Producto creado. Ahora agrega sus variantes')
+    expect(navigateMock).toHaveBeenCalledWith('/admin/products/42/edit')
+  })
+
+  it('does not offer to change the type when editing', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByDisplayValue('Producto con foto')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /con variantes/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /editor de variantes/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the variants editor when editing a product with variants', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(
+      product({ productType: 'variable', price: null, variations: [], variationsCount: 0 }),
+    )
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing({ regularPrice: 0 }))
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByRole('region', { name: /editor de variantes/i })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^sku$/i)).not.toBeInTheDocument()
   })
 })

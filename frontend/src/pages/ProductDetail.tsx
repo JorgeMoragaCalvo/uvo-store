@@ -11,25 +11,50 @@ import { availability, availabilityLabel } from '../utils/stock'
 import type { Availability } from '../utils/stock'
 import { friendlyError } from '../services/errors'
 import type { ApiFailure } from '../services/errors'
-import type { Product, ProductVariation } from '../types/api'
+import type { Product, ProductVariation, VariantOption } from '../types/api'
 
-function buildAttributeGroups(variations: ProductVariation[]): Record<string, string[]> {
-  const groups: Record<string, string[]> = {}
-  for (const variation of variations) {
-    for (const [name, value] of Object.entries(variation.attributes)) {
-      if (!groups[name]) groups[name] = []
-      if (!groups[name].includes(value)) groups[name].push(value)
-    }
-  }
-  return groups
+/** Lo elegido: slug del atributo → id del valor (la clave de `ProductVariation.attributeIds`). */
+type Selection = Record<string, number>
+
+/** available: se puede elegir. soldOut: existe, pero sin stock. unavailable: no hay variante con lo ya elegido. */
+type ValueState = 'available' | 'soldOut' | 'unavailable'
+
+function matchesSelection(variation: ProductVariation, selection: Selection): boolean {
+  return Object.entries(selection).every(([slug, valueId]) => variation.attributeIds?.[slug] === valueId)
 }
 
-function findMatchingVariation(variations: ProductVariation[], selected: Record<string, string>): ProductVariation | null {
-  return (
-    variations.find((variation) =>
-      Object.entries(variation.attributes).every(([name, value]) => selected[name] === value),
-    ) ?? null
-  )
+// Etapa 1 por rubro. En cascada: un valor se mira con lo elegido en los atributos ANTERIORES (Color antes que
+// Talla, el orden de `variantOptions`). Mirarlo con todo lo elegido dejaba al comprador sin salida: con Rojo / M
+// elegido, Azul salía tachado aunque existiera Azul / S, y no había cómo cambiar de color.
+function valueState(
+  options: VariantOption[],
+  optionIndex: number,
+  valueId: number,
+  selection: Selection,
+  variations: ProductVariation[],
+): ValueState {
+  const constraint: Selection = { [options[optionIndex].slug]: valueId }
+  for (const option of options.slice(0, optionIndex)) {
+    if (selection[option.slug] != null) constraint[option.slug] = selection[option.slug]
+  }
+  const candidates = variations.filter((variation) => matchesSelection(variation, constraint))
+  if (candidates.length === 0) return 'unavailable'
+  return candidates.some((variation) => variation.inStock) ? 'available' : 'soldOut'
+}
+
+/** Lo elegido en los atributos posteriores a `fromIndex` que ya no combina se borra. */
+function pruneSelection(
+  options: VariantOption[],
+  fromIndex: number,
+  selection: Selection,
+  variations: ProductVariation[],
+): Selection {
+  const next = { ...selection }
+  options.forEach((option, index) => {
+    if (index <= fromIndex || next[option.slug] == null) return
+    if (valueState(options, index, next[option.slug], next, variations) !== 'available') delete next[option.slug]
+  })
+  return next
 }
 
 export default function ProductDetail() {
@@ -45,7 +70,7 @@ export default function ProductDetail() {
   const [notFound, setNotFound] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeImage, setActiveImage] = useState<string | null>(null)
-  const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({})
+  const [selected, setSelected] = useState<Selection>({})
   const [quantity, setQuantity] = useState(1)
   useStoreTitle(notFound ? 'Producto no encontrado' : product?.name)
 
@@ -57,7 +82,7 @@ export default function ProductDetail() {
       setLoading(true)
       setNotFound(false)
       setLoadError(null)
-      setSelectedAttributes({})
+      setSelected({})
       setQuantity(1)
 
       try {
@@ -92,17 +117,29 @@ export default function ProductDetail() {
     }
   }, [slug])
 
-  const attributeGroups = useMemo(() => (product ? buildAttributeGroups(product.variations) : {}), [product])
   const isVariable = product?.productType === 'variable'
+  // Etapa 1 por rubro. Los grupos y su orden vienen del servidor (`variantOptions`, solo con las variantes activas),
+  // y una variante inactiva no se puede elegir aunque venga en `variations`.
+  const options = useMemo(() => (isVariable ? product?.variantOptions ?? [] : []), [product, isVariable])
+  const activeVariations = useMemo(() => (product ? product.variations.filter((v) => v.active) : []), [product])
+  const allAttributesSelected = options.length > 0 && options.every((option) => selected[option.slug] != null)
   const selectedVariation = useMemo(
-    () => (product && isVariable ? findMatchingVariation(product.variations, selectedAttributes) : null),
-    [product, isVariable, selectedAttributes],
+    () =>
+      allAttributesSelected
+        ? activeVariations.find((variation) =>
+            options.every((option) => variation.attributeIds?.[option.slug] === selected[option.slug]),
+          ) ?? null
+        : null,
+    [allAttributesSelected, activeVariations, options, selected],
   )
-  const allAttributesSelected = product ? Object.keys(attributeGroups).length === Object.keys(selectedAttributes).length : false
 
   const displayPrice = selectedVariation?.formattedPrice ?? product?.formattedPrice
-  // El precio tachado de la variante elegida o, en un simple, el habitual mientras rige la oferta.
-  const compareAtPrice = isVariable ? selectedVariation?.compareAtPrice ?? null : product?.compareAtPrice ?? null
+  // El precio tachado de la variante elegida o, en un simple, el habitual mientras rige la oferta. Solo si es mayor:
+  // un «precio anterior» igual o menor no es una rebaja.
+  const shownPrice = isVariable ? selectedVariation?.price ?? null : product?.price ?? null
+  const compareCandidate = isVariable ? selectedVariation?.compareAtPrice ?? null : product?.compareAtPrice ?? null
+  const compareAtPrice =
+    compareCandidate != null && shownPrice != null && compareCandidate > shownPrice ? compareCandidate : null
   // Lo que se le dice al comprador. Un variable sin elegir no da cifra: su stock es la suma de todas las variantes, y
   // «12 disponibles» engañaba si la talla que busca tiene una.
   let shownAvailability: Availability | null = null
@@ -125,8 +162,27 @@ export default function ProductDetail() {
     shownAvailability?.kind !== 'out' &&
     (!isVariable || (allAttributesSelected && selectedVariation && selectedVariation.inStock))
 
-  function handleSelectAttribute(name: string, value: string) {
-    setSelectedAttributes((prev) => ({ ...prev, [name]: value }))
+  function applySelection(next: Selection) {
+    setSelected(next)
+    // La foto cambia en cuanto lo elegido apunta a una sola: elegir Rojo ya muestra la polera roja, sin la talla.
+    const images = new Set(
+      activeVariations
+        .filter((variation) => matchesSelection(variation, next))
+        .map((variation) => variation.image)
+        .filter((image): image is string => Boolean(image)),
+    )
+    if (images.size === 1) setActiveImage([...images][0])
+  }
+
+  function handleSelect(optionIndex: number, valueId: number) {
+    const next = { ...selected, [options[optionIndex].slug]: valueId }
+    applySelection(pruneSelection(options, optionIndex, next, activeVariations))
+  }
+
+  function handleClear(optionIndex: number) {
+    const next = { ...selected }
+    delete next[options[optionIndex].slug]
+    applySelection(pruneSelection(options, optionIndex, next, activeVariations))
   }
 
   function handleAddToCart() {
@@ -169,6 +225,7 @@ export default function ProductDetail() {
     )
   }
 
+  const shownSku = isVariable ? selectedVariation?.sku : product.sku
   const gallery = product.images.length > 0 ? product.images.map((image) => image.url) : product.featuredImage ? [product.featuredImage] : []
 
   return (
@@ -212,26 +269,103 @@ export default function ProductDetail() {
 
           {product.shortDescription && <p className="mb-4 text-sm text-secondary">{product.shortDescription}</p>}
 
-          {Object.entries(attributeGroups).map(([name, values]) => (
-            <div key={name} className="mb-4">
-              <h3 id={`attribute-${name}`} className="mb-1.5 text-sm font-medium text-dark">{name}</h3>
-              <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`attribute-${name}`}>
-                {values.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => handleSelectAttribute(name, value)}
-                    aria-pressed={selectedAttributes[name] === value}
-                    className={`rounded border px-3 py-1.5 text-sm ${
-                      selectedAttributes[name] === value ? 'border-primary bg-primary text-white' : 'border-gray-300 text-dark'
-                    }`}
+          {options.map((option, optionIndex) => {
+            const chosen = option.values.find((value) => value.id === selected[option.slug])
+            if (option.type === 'select') {
+              const selectId = `option-${option.slug}`
+              return (
+                <div key={option.id} className="mb-4">
+                  <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-dark">
+                    {option.name}
+                  </label>
+                  <select
+                    id={selectId}
+                    value={selected[option.slug] ?? ''}
+                    onChange={(event) =>
+                      event.target.value ? handleSelect(optionIndex, Number(event.target.value)) : handleClear(optionIndex)
+                    }
+                    className="w-full max-w-xs rounded border border-gray-400 bg-white px-3 py-2 text-sm text-dark"
                   >
-                    {value}
-                  </button>
-                ))}
+                    <option value="">Elige una opción</option>
+                    {option.values.map((value) => {
+                      const state = valueState(options, optionIndex, value.id, selected, activeVariations)
+                      return (
+                        <option key={value.id} value={value.id} disabled={state !== 'available'}>
+                          {value.value}
+                          {state === 'soldOut' ? ' (agotado)' : state === 'unavailable' ? ' (no disponible)' : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </div>
+              )
+            }
+            const headingId = `option-${option.slug}`
+            return (
+              <div key={option.id} className="mb-4">
+                <h2 id={headingId} className="mb-1.5 text-sm font-medium text-dark">
+                  {option.name}
+                  {chosen && <span className="font-normal text-secondary">: {chosen.value}</span>}
+                </h2>
+                <div className="flex flex-wrap gap-2" role="group" aria-labelledby={headingId}>
+                  {option.values.map((value) => {
+                    const state = valueState(options, optionIndex, value.id, selected, activeVariations)
+                    const blocked = state !== 'available'
+                    const reason = state === 'soldOut' ? 'agotado' : 'no disponible'
+                    const pressed = selected[option.slug] === value.id
+                    // aria-disabled y no disabled: el valor sigue en el orden del teclado y el lector dice por qué no.
+                    const onClick = () => {
+                      if (!blocked) handleSelect(optionIndex, value.id)
+                    }
+                    if (option.type === 'swatch' && value.colorHex) {
+                      return (
+                        <button
+                          key={value.id}
+                          type="button"
+                          onClick={onClick}
+                          title={`${option.name}: ${value.value}`}
+                          aria-label={blocked ? `${value.value} (${reason})` : value.value}
+                          aria-pressed={pressed}
+                          aria-disabled={blocked || undefined}
+                          className={`relative size-9 overflow-hidden rounded-full border border-gray-400 ${
+                            pressed ? 'ring-2 ring-primary ring-offset-2' : ''
+                          } ${blocked ? 'cursor-not-allowed opacity-40' : ''}`}
+                          style={{ backgroundColor: value.colorHex }}
+                        >
+                          {blocked && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-1/2 top-1/2 h-0.5 w-12 -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-gray-800"
+                            />
+                          )}
+                        </button>
+                      )
+                    }
+                    return (
+                      <button
+                        key={value.id}
+                        type="button"
+                        onClick={onClick}
+                        // El nombre visible sigue al principio («S (agotado)»): quien dicta por voz lo encuentra igual.
+                        aria-label={blocked ? `${value.value} (${reason})` : undefined}
+                        aria-pressed={pressed}
+                        aria-disabled={blocked || undefined}
+                        className={`rounded border px-3 py-1.5 text-sm ${
+                          pressed
+                            ? 'border-primary bg-primary text-white'
+                            : blocked
+                              ? 'cursor-not-allowed border-dashed border-gray-300 text-gray-500 line-through'
+                              : 'border-gray-300 text-dark'
+                        }`}
+                      >
+                        {value.value}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
 
           <div role="status">
             {isVariable && allAttributesSelected && !selectedVariation && (
@@ -292,7 +426,8 @@ export default function ProductDetail() {
             </button>
           </div>
 
-          {product.sku && <p className="mt-4 text-xs text-secondary">SKU: {product.sku}</p>}
+          {/* En un producto con variantes, el SKU de la elegida: el del padre es interno y no identifica nada. */}
+          {shownSku && <p className="mt-4 text-xs text-secondary">SKU: {shownSku}</p>}
         </div>
       </div>
 

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import ProductDetail from './ProductDetail'
 import { useCartStore } from '@/stores/useCartStore'
-import type { Product, ProductVariation } from '@/types/api'
+import type { Product, ProductVariation, VariantOption } from '@/types/api'
 
 const navigateMock = vi.fn()
 
@@ -59,6 +59,7 @@ const simpleProduct: Product = {
   category: null,
   variations: [],
   variationsCount: null,
+  variantOptions: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -76,8 +77,20 @@ const variation: ProductVariation = {
   image: null,
   active: true,
   attributes: { Color: 'Rojo' },
-  attributeIds: { Color: 1 },
+  attributeIds: { color: 1 },
   createdAt: '2026-01-01T00:00:00Z',
+}
+
+// Lo que arma el servidor con las variantes activas: los grupos y su orden.
+const colorButtons: VariantOption = {
+  id: 1,
+  name: 'Color',
+  slug: 'color',
+  type: 'button',
+  values: [
+    { id: 1, value: 'Rojo', slug: 'rojo', colorHex: null, sortOrder: 1 },
+    { id: 2, value: 'Azul', slug: 'azul', colorHex: null, sortOrder: 2 },
+  ],
 }
 
 const variableProduct: Product = {
@@ -87,6 +100,7 @@ const variableProduct: Product = {
   name: 'Producto variable',
   productType: 'variable',
   variations: [variation],
+  variantOptions: [{ ...colorButtons, values: [colorButtons.values[0]] }],
 }
 
 function renderAt(slug: string) {
@@ -342,8 +356,15 @@ describe('ProductDetail: disponibilidad', () => {
 
   it('al cambiar a una variante con menos unidades, la cantidad baja a su tope', async () => {
     const user = userEvent.setup()
-    const blue: ProductVariation = { ...variation, id: 11, sku: 'SKU-2-AZUL', stock: 2, attributes: { Color: 'Azul' } }
-    await show({ ...variableProduct, variations: [variation, blue] })
+    const blue: ProductVariation = {
+      ...variation,
+      id: 11,
+      sku: 'SKU-2-AZUL',
+      stock: 2,
+      attributes: { Color: 'Azul' },
+      attributeIds: { color: 2 },
+    }
+    await show({ ...variableProduct, variations: [variation, blue], variantOptions: [colorButtons] })
 
     await user.click(screen.getByRole('button', { name: 'Rojo' }))
     const increase = screen.getByRole('button', { name: 'Aumentar cantidad' })
@@ -356,5 +377,211 @@ describe('ProductDetail: disponibilidad', () => {
     expect(shownQuantity()).toBe('2')
     await user.click(screen.getByRole('button', { name: /agregar al carrito/i }))
     expect(useCartStore.getState().items[0]).toMatchObject({ quantity: 2, variation: { id: 11 } })
+  })
+})
+
+/**
+ * Etapa 1 por rubro. La ficha arma los grupos con `variantOptions`: el Color con círculos, la Talla con botones o una
+ * lista. Un valor agotado o sin combinación se ve tachado y no se elige; y una variante inactiva no se vende.
+ */
+describe('ProductDetail: variantes por rubro', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useCartStore.setState({ items: [], totals: useCartStore.getInitialState().totals })
+  })
+
+  const image = (id: number, url: string, isFeatured = false) => ({ id, url, thumbnail: url, alt: null, isFeatured })
+
+  function polera(name: string, attributeIds: Record<string, number>, overrides: Partial<ProductVariation> = {}) {
+    return { ...variation, sku: `POLERA-${name}`, attributes: {}, attributeIds, ...overrides }
+  }
+
+  const color: VariantOption = {
+    id: 1,
+    name: 'Color',
+    slug: 'color',
+    type: 'swatch',
+    values: [
+      { id: 1, value: 'Rojo', slug: 'rojo', colorHex: '#d32f2f', sortOrder: 1 },
+      { id: 2, value: 'Azul', slug: 'azul', colorHex: '#1565c0', sortOrder: 2 },
+    ],
+  }
+  const talla: VariantOption = {
+    id: 2,
+    name: 'Talla',
+    slug: 'talla',
+    type: 'button',
+    values: [
+      { id: 3, value: 'S', slug: 's', colorHex: null, sortOrder: 1 },
+      { id: 4, value: 'M', slug: 'm', colorHex: null, sortOrder: 2 },
+    ],
+  }
+
+  // Rojo / S agotada, Rojo / M en oferta y con foto, Azul / S con foto, Azul / M inactiva.
+  const poleraProduct: Product = {
+    ...variableProduct,
+    id: 3,
+    slug: 'polera',
+    name: 'Polera',
+    featuredImage: 'http://demo.localhost/uploads/portada.png',
+    images: [
+      image(20, 'http://demo.localhost/uploads/portada.png', true),
+      image(21, 'http://demo.localhost/uploads/rojo.png'),
+      image(22, 'http://demo.localhost/uploads/azul.png'),
+    ],
+    variations: [
+      polera('ROJO-S', { color: 1, talla: 3 }, { id: 30, stock: 0, inStock: false, image: 'http://demo.localhost/uploads/rojo.png' }),
+      polera('ROJO-M', { color: 1, talla: 4 }, {
+        id: 31,
+        price: 6000,
+        formattedPrice: '$6.000',
+        compareAtPrice: 9000,
+        stock: 5,
+        image: 'http://demo.localhost/uploads/rojo.png',
+      }),
+      polera('AZUL-S', { color: 2, talla: 3 }, { id: 32, stock: 3, image: 'http://demo.localhost/uploads/azul.png' }),
+      polera('AZUL-M', { color: 2, talla: 4 }, { id: 33, stock: 4, inStock: false, active: false }),
+    ],
+    variantOptions: [color, talla],
+  }
+
+  async function show(product: Product) {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getBySlug).mockResolvedValue(product)
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+    renderAt(product.slug)
+    await screen.findByRole('heading', { name: product.name })
+  }
+
+  it('muestra el color en círculos que dicen qué color son y si están elegidos', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+
+    const rojo = screen.getByRole('button', { name: 'Rojo' })
+    expect(rojo).toHaveAttribute('title', 'Color: Rojo')
+    expect(rojo).toHaveStyle({ backgroundColor: '#d32f2f' })
+    expect(rojo).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(rojo)
+
+    expect(rojo).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Color: Rojo' })).toBeInTheDocument()
+  })
+
+  it('tacha la talla agotada en el color elegido y no deja elegirla', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    const agotada = screen.getByRole('button', { name: 'S (agotado)' })
+    expect(agotada).toHaveAttribute('aria-disabled', 'true')
+
+    await user.click(agotada)
+
+    expect(agotada).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /agregar al carrito/i })).toBeDisabled()
+  })
+
+  it('una variante inactiva no se puede elegir', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+
+    await user.click(screen.getByRole('button', { name: 'Azul' }))
+
+    expect(screen.getByRole('button', { name: 'M (no disponible)' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'S' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('al cambiar de color se borra la talla que ya no combina, sin bloquear la elección', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    await user.click(screen.getByRole('button', { name: 'M' }))
+    expect(screen.getByRole('button', { name: /agregar al carrito/i })).toBeEnabled()
+
+    // Azul / M está inactiva: Azul se puede elegir igual, y la M deja de estar elegida.
+    await user.click(screen.getByRole('button', { name: 'Azul' }))
+
+    expect(screen.getByRole('button', { name: 'Azul' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'M (no disponible)' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /agregar al carrito/i })).toBeDisabled()
+  })
+
+  it('cambia la foto principal a la del color elegido', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+    const main = screen.getByRole('img', { name: 'Polera' })
+    expect(main).toHaveAttribute('src', 'http://demo.localhost/uploads/portada.png')
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+
+    expect(main).toHaveAttribute('src', 'http://demo.localhost/uploads/rojo.png')
+  })
+
+  it('muestra el precio normal tachado de la variante rebajada y la agrega al carrito', async () => {
+    const user = userEvent.setup()
+    await show(poleraProduct)
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    await user.click(screen.getByRole('button', { name: 'M' }))
+
+    expect(screen.getByText('$6.000')).toBeInTheDocument()
+    expect(screen.getByText('Precio anterior:').parentElement).toHaveTextContent('$9.000')
+    await user.click(screen.getByRole('button', { name: /agregar al carrito/i }))
+    expect(useCartStore.getState().items[0].variation?.id).toBe(31)
+  })
+
+  it('no tacha un precio normal que no es mayor que el precio', async () => {
+    const user = userEvent.setup()
+    const sinRebaja: Product = {
+      ...poleraProduct,
+      variations: poleraProduct.variations.map((v) => (v.id === 31 ? { ...v, compareAtPrice: 6000 } : v)),
+    }
+    await show(sinRebaja)
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    await user.click(screen.getByRole('button', { name: 'M' }))
+
+    expect(screen.queryByText('Precio anterior:')).not.toBeInTheDocument()
+  })
+
+  it('un atributo de tipo lista se elige en un desplegable, con las opciones agotadas deshabilitadas', async () => {
+    const user = userEvent.setup()
+    await show({ ...poleraProduct, variantOptions: [color, { ...talla, type: 'select' }] })
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    const select = screen.getByRole('combobox', { name: 'Talla' })
+    expect(within(select).getByRole('option', { name: 'S (agotado)' })).toBeDisabled()
+
+    await user.selectOptions(select, 'M')
+
+    expect(screen.getByRole('button', { name: /agregar al carrito/i })).toBeEnabled()
+  })
+
+  it('un color sin código se muestra como botón con su nombre', async () => {
+    await show({
+      ...poleraProduct,
+      variantOptions: [{ ...color, values: [{ ...color.values[0], colorHex: null }, color.values[1]] }, talla],
+    })
+
+    expect(screen.getByRole('button', { name: 'Rojo' })).toHaveTextContent('Rojo')
+    expect(screen.getByRole('button', { name: 'Azul' })).toHaveTextContent('')
+  })
+})
+
+describe('ProductDetail: SKU', () => {
+  it('en un producto con variantes muestra el SKU de la elegida, y ninguno antes de elegir', async () => {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getBySlug).mockResolvedValue({ ...variableProduct, sku: 'VAR-PADRE' })
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderAt(variableProduct.slug)
+    await screen.findByRole('heading', { name: variableProduct.name })
+
+    expect(screen.queryByText(/^SKU:/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+
+    expect(screen.getByText('SKU: SKU-2-ROJO')).toBeInTheDocument()
   })
 })

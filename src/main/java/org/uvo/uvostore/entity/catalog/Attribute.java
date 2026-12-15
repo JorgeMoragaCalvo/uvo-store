@@ -23,13 +23,16 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.tenant.Store;
 
+// Etapa 1 por rubro: la ficha y el listado leen el atributo de cada vínculo de variante. Sin esto, uno por consulta.
 @Entity
 @Table(name = "attributes")
+@BatchSize(size = 100)
 @Getter
 @Setter
 @NoArgsConstructor

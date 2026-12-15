@@ -3,6 +3,10 @@ import type { BankTransfer, Page } from '@/types/api'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
 import type {
+  Attribute,
+  AttributeRequest,
+  AttributeValueRequest,
+  VariationRequest,
   BankTransferUpdate,
   TransferInstitutionGroup,
   AdminCustomerDetailDto,
@@ -175,6 +179,27 @@ export const adminApi = {
       client.delete(`/products/${id}/images/${imageId}`),
     toggleActive: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-active`),
     toggleFeatured: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-featured`),
+    // Etapa 1 por rubro. Las variantes de un producto con variantes; crear y editar devuelven el producto entero.
+    variations: {
+      create: (productId: number, request: VariationRequest): Promise<ProductDto> =>
+        client.post(`/products/${productId}/variations`, request),
+      update: (productId: number, variationId: number, request: VariationRequest): Promise<ProductDto> =>
+        client.put(`/products/${productId}/variations/${variationId}`, request),
+      delete: (productId: number, variationId: number): Promise<void> =>
+        client.delete(`/products/${productId}/variations/${variationId}`),
+    },
+  },
+  // Etapa 1 por rubro. Los atributos de la tienda (Talla, Color) y sus valores; las escrituras devuelven el atributo.
+  attributes: {
+    list: (): Promise<Attribute[]> => client.get('/attributes'),
+    create: (request: AttributeRequest): Promise<Attribute> => client.post('/attributes', request),
+    update: (id: number, request: AttributeRequest): Promise<Attribute> => client.put(`/attributes/${id}`, request),
+    delete: (id: number): Promise<void> => client.delete(`/attributes/${id}`),
+    createValue: (attributeId: number, request: AttributeValueRequest): Promise<Attribute> =>
+      client.post(`/attributes/${attributeId}/values`, request),
+    updateValue: (valueId: number, request: AttributeValueRequest): Promise<Attribute> =>
+      client.put(`/attributes/values/${valueId}`, request),
+    deleteValue: (valueId: number): Promise<Attribute> => client.delete(`/attributes/values/${valueId}`),
   },
   categories: {
     // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que

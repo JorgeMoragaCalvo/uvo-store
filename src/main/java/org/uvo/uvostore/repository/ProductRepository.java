@@ -88,10 +88,13 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     // Stock-only version of ProductVariationServiceImpl.recalculateParentAggregate, for the payment
     // listener. That one also recomputes minPrice and needs TenantContext, neither of which belongs
     // in an AFTER_COMMIT listener — and a stock decrement can't change a variation's price anyway.
+    // Etapa 1 por rubro: solo las variantes activas, como las otras dos. Sin el filtro, cada venta volvía a sumar el
+    // stock de las desactivadas.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Product p
-        SET p.stock = (SELECT COALESCE(SUM(v.stock), 0) FROM ProductVariation v WHERE v.product.id = p.id)
+        SET p.stock = (SELECT COALESCE(SUM(v.stock), 0) FROM ProductVariation v
+                       WHERE v.product.id = p.id AND v.active = true)
         WHERE p.id = :id
         """)
     int recalculateStockFromVariations(@Param("id") Long id);

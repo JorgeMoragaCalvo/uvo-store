@@ -3,8 +3,10 @@ package org.uvo.uvostore.order;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.uvo.uvostore.entity.catalog.Attribute;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
+import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.repository.OrderRepository;
@@ -129,6 +131,38 @@ class VariableProductPurchaseTest extends IntegrationTestSupport {
                                 """.formatted(variation.getId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(19990));
+    }
+
+    @Test
+    @DisplayName("Etapa 1 por rubro: la línea de la orden dice qué talla y qué color se compró")
+    void theOrderLineNamesTheVariant() throws Exception {
+        Store store = createStore("variable-line");
+        disableShipping(store);
+        setSetting(store, "tax_rate", "0");
+        Product polera = createVariableProduct(store, createCategory(store, "Ropa"), "Polera");
+        Attribute talla = createAttribute(store, "Talla", AttributeType.BUTTON, "S", "M");
+        Attribute color = createAttribute(store, "Color", AttributeType.SWATCH, "Rojo=#d32f2f");
+        // Los valores llegan en otro orden: la línea los ordena como la ficha, por el nombre del atributo.
+        ProductVariation rojoM = createVariation(polera, "POL-" + nextSeq(), BigDecimal.valueOf(9990), 5,
+                valueOf(talla, "M"), valueOf(color, "Rojo"));
+
+        mockMvc.perform(post("/api/v1/checkout")
+                        .header("Host", hostHeader(store))
+                        .contentType("application/json")
+                        .content("""
+                                {
+                                  "customer": {"email":"a@test.local","firstName":"A","lastName":"B","phone":"+56911111111"},
+                                  "shippingAddress": {"addressLine1":"Calle 1","city":"Santiago","state":"RM","postalCode":"8320000","country":"CL"},
+                                  "region": "RM", "commune": "Santiago",
+                                  "items": [{"id":%d,"type":"variation","quantity":1}],
+                                  "paymentMethod": "manual"
+                                }
+                                """.formatted(rojoM.getId())))
+                .andExpect(status().isOk());
+
+        String line = jdbcTemplate.queryForObject(
+                "SELECT product_name FROM order_items WHERE product_variation_id = ?", String.class, rojoM.getId());
+        assertThat(line).isEqualTo(polera.getName() + " (Color: Rojo, Talla: M)");
     }
 
     // --- fixtures ----------------------------------------------------------------------------------

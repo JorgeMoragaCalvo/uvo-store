@@ -58,6 +58,7 @@ final class ProductDtoMapper {
                 category,
                 product.getVariations().stream().map(variation -> toVariationDto(variation, fileStorageService)).toList(),
                 product.getVariations().size(),
+                product.getProductType() == ProductType.VARIABLE ? VariantOptions.of(activeVariations) : List.of(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );

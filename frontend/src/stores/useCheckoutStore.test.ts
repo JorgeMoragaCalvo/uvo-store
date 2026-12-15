@@ -51,6 +51,7 @@ const product: Product = {
   category: null,
   variations: [],
   variationsCount: null,
+  variantOptions: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
