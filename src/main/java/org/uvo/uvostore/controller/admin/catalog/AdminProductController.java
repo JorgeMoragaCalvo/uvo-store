@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
+import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.catalog.AdminProductSearchCriteria;
 import org.uvo.uvostore.service.catalog.AdminProductStatsDto;
 import org.uvo.uvostore.service.catalog.DeletionResultDto;
@@ -26,7 +27,11 @@ import org.uvo.uvostore.service.catalog.ProductImageService;
 import org.uvo.uvostore.service.catalog.ProductPricingDto;
 import org.uvo.uvostore.service.catalog.ProductQueryService;
 import org.uvo.uvostore.service.catalog.ProductService;
+import org.uvo.uvostore.service.catalog.ProductSpecCommand;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.Arrays;
 import java.util.List;
 
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Productos (admin)", description = "CRUD de productos, JWT bearer con rol ADMIN")
@@ -45,13 +50,16 @@ public class AdminProductController {
     private final ProductQueryService productQueryService;
     private final ProductImageService productImageService;
     private final PosCatalogOwnership posCatalogOwnership;
+    private final ObjectMapper objectMapper;
 
     public AdminProductController(ProductService productService, ProductQueryService productQueryService,
-                                  ProductImageService productImageService, PosCatalogOwnership posCatalogOwnership) {
+                                  ProductImageService productImageService, PosCatalogOwnership posCatalogOwnership,
+                                  ObjectMapper objectMapper) {
         this.productService = productService;
         this.productQueryService = productQueryService;
         this.productImageService = productImageService;
         this.posCatalogOwnership = posCatalogOwnership;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping
@@ -83,6 +91,13 @@ public class AdminProductController {
     @PreAuthorize("hasAuthority('products.view')")
     public AdminProductStatsDto stats() {
         return productQueryService.getStats();
+    }
+
+    // Etapa 2 por rubro. Los nombres de características ya usados en la tienda, para autocompletar.
+    @GetMapping("/spec-names")
+    @PreAuthorize("hasAuthority('products.view')")
+    public List<String> specNames() {
+        return productQueryService.specNames();
     }
 
     @GetMapping("/{id}")
@@ -164,10 +179,23 @@ public class AdminProductController {
 
     private ProductCreateCommand toCommand(ProductRequest r) {
         return new ProductCreateCommand(
-                r.name(), r.shortDescription(), r.description(), r.categoryId(), r.posProductId(),
+                r.name(), r.shortDescription(), r.description(), r.categoryId(), r.brandId(), r.posProductId(),
                 r.active(), r.isFeatured(), r.metaTitle(), r.metaDescription(), r.isNew(), r.newUntil(),
                 r.sortOrder(), r.isOnSale(), r.salePrice(), r.discountPercentage(), r.saleStartsAt(), r.saleEndsAt(),
-                r.sku(), r.price(), r.stock(), r.manageStock(), r.featuredImage(), r.images()
+                r.sku(), r.price(), r.stock(), r.manageStock(), parseSpecs(r.specs()),
+                r.featuredImage(), r.images()
         );
+    }
+
+    private List<ProductSpecCommand> parseSpecs(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            ProductSpecCommand[] specs = objectMapper.readValue(json, ProductSpecCommand[].class);
+            return specs == null ? null : Arrays.asList(specs);
+        } catch (JacksonException e) {
+            throw new BusinessException("No se pudieron leer las características del producto.");
+        }
     }
 }

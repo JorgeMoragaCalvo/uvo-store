@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useProductsStore } from '../stores/useProductsStore'
 import { useStoreSettingsStore } from '../stores/useStoreSettingsStore'
@@ -24,8 +24,10 @@ export default function Shop() {
   const search = useProductsStore((state) => state.search)
   const categories = useStoreSettingsStore((state) => state.categories)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
 
   const category = slug ?? searchParams.get('category') ?? ''
+  const brand = searchParams.get('brand') ?? ''
   const searchTerm = searchParams.get('search') ?? ''
   const minPrice = searchParams.get('min_price') ?? ''
   const maxPrice = searchParams.get('max_price') ?? ''
@@ -36,10 +38,18 @@ export default function Shop() {
   const sortOrder = (searchParams.get('sort_order') as ProductSearchParams['sort_order']) ?? 'desc'
   const currentPage = Number(searchParams.get('page') ?? '1')
 
+  // Etapa 2 por rubro. La URL trae el slug («nike»); el nombre («Nike») viene en los productos. Se recuerda, para que no
+  // cambie si otro filtro deja la lista vacía.
+  const foundBrand = products.find((product) => product.brand?.slug === brand)?.brand ?? null
+  const [knownBrand, setKnownBrand] = useState(foundBrand)
+  if (foundBrand && foundBrand.slug !== knownBrand?.slug) setKnownBrand(foundBrand)
+  const brandName = knownBrand?.slug === brand ? knownBrand.name : brand
+
   useEffect(() => {
     search({
       search: searchTerm || undefined,
       category: category || undefined,
+      brand: brand || undefined,
       type: type || undefined,
       in_stock: inStock || undefined,
       on_sale: onSale || undefined,
@@ -51,7 +61,7 @@ export default function Shop() {
       page: currentPage,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, searchTerm, type, inStock, onSale, minPrice, maxPrice, sortBy, sortOrder, currentPage])
+  }, [category, brand, searchTerm, type, inStock, onSale, minPrice, maxPrice, sortBy, sortOrder, currentPage])
 
   function updateParam(key: string, value: string | null, resetPage = true) {
     const next = new URLSearchParams(searchParams)
@@ -65,12 +75,18 @@ export default function Shop() {
     setSearchParams({})
   }
 
+  function clearBrand() {
+    updateParam('brand', null)
+    // El botón que se pulsó desaparece con el filtro.
+    headingRef.current?.focus()
+  }
+
   const title = slug ? categories.find((c) => c.slug === slug)?.name ?? 'Categoría' : 'Todos los Productos'
   useStoreTitle(searchTerm ? `Resultados para «${searchTerm}»` : title)
 
   return (
     <div className="mx-auto max-w-6xl p-4 py-8">
-      <h1 className="mb-6 text-2xl font-semibold text-dark">{title}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="mb-6 text-2xl font-semibold text-dark outline-none">{title}</h1>
 
       {/* Bajo lg los filtros van encima de los productos; abiertos por defecto empujaban el catálogo
           más de una pantalla hacia abajo en el celular. */}
@@ -177,7 +193,22 @@ export default function Shop() {
         </aside>
 
         <div className="lg:col-span-3">
-          <div className="mb-4 flex items-center justify-end gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            {/* Aquí y no entre los filtros, que en el celular están plegados: se llega desde la ficha, y hay que ver por
+                qué no están todos los productos. */}
+            {brand && (
+              <p className="mr-auto flex items-center gap-1 rounded-full border border-gray-400 py-0.5 pl-3 pr-1 text-sm text-dark">
+                <span>Marca: {brandName}</span>
+                <button
+                  type="button"
+                  onClick={clearBrand}
+                  aria-label={`Quitar el filtro de marca ${brandName}`}
+                  className="size-7 rounded-full text-lg leading-none text-secondary hover:text-dark"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </p>
+            )}
             <label htmlFor="shop-sort" className="text-sm text-secondary">Ordenar por</label>
             <select
               id="shop-sort"

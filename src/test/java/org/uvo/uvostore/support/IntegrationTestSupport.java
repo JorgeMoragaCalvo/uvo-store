@@ -14,8 +14,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.catalog.Attribute;
 import org.uvo.uvostore.entity.catalog.AttributeValue;
+import org.uvo.uvostore.entity.catalog.Brand;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.ProductSpec;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.ProductVariationAttribute;
 import org.uvo.uvostore.entity.catalog.enums.AttributeType;
@@ -29,6 +31,7 @@ import org.uvo.uvostore.entity.settings.Setting;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 import org.uvo.uvostore.repository.AttributeRepository;
+import org.uvo.uvostore.repository.BrandRepository;
 import org.uvo.uvostore.repository.CategoryRepository;
 import org.uvo.uvostore.repository.CustomerRepository;
 import org.uvo.uvostore.repository.PermissionRepository;
@@ -96,6 +99,8 @@ public abstract class IntegrationTestSupport {
     protected JdbcTemplate jdbcTemplate;
     @Autowired
     protected AttributeRepository attributeRepository;
+    @Autowired
+    protected BrandRepository brandRepository;
     @Autowired
     protected ProductVariationRepository variationRepository;
 
@@ -319,6 +324,23 @@ public abstract class IntegrationTestSupport {
         ProductVariation saved = variationRepository.save(variation);
         product.getVariations().add(saved);
         return saved;
+    }
+
+    /** Etapa 2 por rubro. Una marca de la tienda, con el slug que le daría el panel. */
+    protected Brand createBrand(Store store, String name) {
+        return brandRepository.save(Brand.builder().store(store).name(name).slug(slug(name)).build());
+    }
+
+    /** Etapa 2 por rubro. Agrega una característica al final de las del producto, y lo guarda. */
+    protected void addSpec(Product product, String name, String value) {
+        product.getSpecs().add(ProductSpec.builder()
+                .store(product.getStore())
+                .product(product)
+                .name(name)
+                .value(value)
+                .sortOrder(product.getSpecs().size() + 1)
+                .build());
+        productRepository.saveAndFlush(product);
     }
 
     // «Tamaño» → «tamano», como AttributeServiceImpl.slugOf.

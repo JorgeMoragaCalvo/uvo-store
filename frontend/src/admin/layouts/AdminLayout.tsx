@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import {
+  Award,
   Banknote,
   BarChart3,
   CreditCard,
@@ -37,6 +38,7 @@ const NAV_ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean; p
   { to: '/admin/products', permission: 'products.view', label: 'Productos', icon: Package },
   { to: '/admin/categories', permission: 'categories.view', label: 'Categorías', icon: Tags },
   { to: '/admin/attributes', permission: 'products.view', label: 'Atributos', icon: SlidersHorizontal },
+  { to: '/admin/brands', permission: 'products.view', label: 'Marcas', icon: Award },
   { to: '/admin/orders', permission: 'orders.view', label: 'Órdenes', icon: Receipt },
   { to: '/admin/outbox', permission: 'orders.view', label: 'Envíos fallidos', icon: SendHorizontal },
   { to: '/admin/customers', permission: 'customers.view', label: 'Clientes', icon: Users },

@@ -285,6 +285,11 @@ class ClosedStorePurgeProcedureTest {
                 + "manage_stock, active, featured, is_featured, is_new, is_on_sale, sort_order, views_count, sales_count, featured_image) "
                 + "VALUES (?, ?, 'Prod', ?, ?, 'VARIABLE', 1000, 5, true, true, false, false, false, false, 0, 0, 0, 'products/p.png') "
                 + "RETURNING id", id, categoryId, "prod-" + seq, "SKU-" + seq);
+        // V41. La marca y una característica.
+        long brandId = insert("INSERT INTO brands (store_id, name, slug) VALUES (?, 'Marca', ?) RETURNING id", id, "marca-" + seq);
+        jdbc.update("UPDATE products SET brand_id = ? WHERE id = ?", brandId, productId);
+        jdbc.update("INSERT INTO product_specs (store_id, product_id, name, value, sort_order) VALUES (?, ?, 'Material', 'Algodón', 1)",
+                id, productId);
         jdbc.update("INSERT INTO product_images (store_id, product_id, image_path, sort_order, is_featured, type) "
                 + "VALUES (?, ?, 'products/gallery.png', 0, false, 'GALLERY')", id, productId);
         long attributeId = insert("INSERT INTO attributes (store_id, name, slug, type) VALUES (?, 'Talla', ?, 'SELECT') RETURNING id",

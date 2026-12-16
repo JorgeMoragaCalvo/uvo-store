@@ -58,6 +58,20 @@ export interface AttributeRequest {
   type: AttributeType
 }
 
+// Etapa 2 por rubro. Una marca en la página «Marcas». productsCount cuenta todos sus productos, también los
+// descontinuados: son los que impiden eliminarla.
+export interface BrandDto {
+  id: number
+  name: string
+  slug: string
+  productsCount: number
+}
+
+// Mirrors BrandRequest: sin slug, el backend lo genera del nombre.
+export interface BrandRequest {
+  name: string
+}
+
 // Mirrors AttributeValueRequest. Sin sortOrder, un valor nuevo va al final y uno editado conserva su lugar.
 export interface AttributeValueRequest {
   value: string

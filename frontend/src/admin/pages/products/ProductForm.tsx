@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -8,9 +8,21 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
 import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
+import type { BrandRef } from '@/types/api'
+import SpecsEditor from '@/admin/pages/products/SpecsEditor'
+import { filledSpecs, specsError, toRows } from '@/admin/pages/products/specs'
+import type { SpecRow } from '@/admin/pages/products/specs'
 import VariationsEditor from '@/admin/pages/products/VariationsEditor'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
@@ -19,6 +31,7 @@ interface FormState {
   shortDescription: string
   description: string
   categoryId: string
+  brandId: string
   sku: string
   price: string
   stock: string
@@ -37,6 +50,7 @@ const EMPTY_FORM: FormState = {
   shortDescription: '',
   description: '',
   categoryId: '',
+  brandId: '',
   sku: '',
   price: '',
   stock: '0',
@@ -50,6 +64,14 @@ const EMPTY_FORM: FormState = {
 }
 
 const NO_LOCKS: ReadonlySet<PosOwnedField> = new Set()
+
+// Radix no acepta una opción con valor vacío.
+const NO_BRAND = 'none'
+
+function addBrand(brands: BrandRef[], brand: BrandRef): BrandRef[] {
+  if (brands.some((b) => b.id === brand.id)) return brands
+  return [...brands, brand].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
 
 // ISO del backend → valor de datetime-local en la hora del navegador, sin segundos.
 function toLocalInput(iso: string | null): string {
@@ -113,9 +135,24 @@ export default function ProductForm() {
   // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante. Al crear lo elige el
   // comerciante; al editar no cambia (decisión 4 del plan por rubro: un simple no se convierte).
   const [isVariable, setIsVariable] = useState(false)
+  // Etapa 2 por rubro. La marca y las características son de la tienda: también se editan en un producto del POS.
+  const [brands, setBrands] = useState<BrandRef[]>([])
+  const [brandDialogOpen, setBrandDialogOpen] = useState(false)
+  const [newBrandName, setNewBrandName] = useState('')
+  const [creatingBrand, setCreatingBrand] = useState(false)
+  const createBrandRef = useRef<HTMLButtonElement>(null)
+  const [specRows, setSpecRows] = useState<SpecRow[]>([])
+  const [specNames, setSpecNames] = useState<string[]>([])
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
+    adminApi.brands
+      .list()
+      // Se suman a la del producto, que pudo llegar antes.
+      .then((list) => setBrands((prev) => prev.reduce(addBrand, list)))
+      .catch(() => toast.error('No se pudieron cargar las marcas'))
+    // Solo son sugerencias: sin ellas se escribe igual.
+    adminApi.products.specNames().then(setSpecNames).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -137,6 +174,7 @@ export default function ProductForm() {
           shortDescription: product.shortDescription ?? '',
           description: product.description ?? '',
           categoryId: product.category ? String(product.category.id) : '',
+          brandId: product.brand ? String(product.brand.id) : '',
           sku: product.sku ?? '',
           // El precio normal sale de /pricing: product.price es el vigente, con la oferta ya aplicada, y
           // guardarlo como precio normal dejaría el de oferta en su lugar.
@@ -150,6 +188,9 @@ export default function ProductForm() {
           saleStartsAt: toLocalInput(pricing.saleStartsAt),
           saleEndsAt: toLocalInput(pricing.saleEndsAt),
         })
+        const brand = product.brand
+        if (brand) setBrands((prev) => addBrand(prev, brand))
+        setSpecRows(toRows(product.specs))
         setExistingImages(product.images)
         setIsVariable(product.productType === 'variable')
         setVariations(product.productType === 'variable' ? product.variations : [])
@@ -171,6 +212,11 @@ export default function ProductForm() {
     data.append('shortDescription', form.shortDescription)
     appendUnlessLocked('description', form.description)
     if (form.categoryId) data.append('categoryId', form.categoryId)
+    // Sin brandId, el producto queda sin marca.
+    if (form.brandId) data.append('brandId', form.brandId)
+    // Todas en un solo campo: Tomcat rechaza un formulario de más de 50 partes, y con dos por característica bastarían
+    // unas quince para no poder guardar.
+    data.append('specs', JSON.stringify(filledSpecs(specRows)))
     data.append('active', String(form.active))
     data.append('isFeatured', String(form.isFeatured))
     data.append('isNew', 'false')
@@ -203,6 +249,11 @@ export default function ProductForm() {
       toast.error(invalidSale)
       return
     }
+    const invalidSpecs = specsError(specRows)
+    if (invalidSpecs) {
+      toast.error(invalidSpecs)
+      return
+    }
     setSaving(true)
     try {
       const data = buildFormData()
@@ -225,6 +276,27 @@ export default function ProductForm() {
       toast.error(message ?? 'No se pudo guardar el producto')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleCreateBrand(event: FormEvent) {
+    event.preventDefault()
+    const name = newBrandName.trim()
+    if (!name) {
+      toast.error('Escribe el nombre de la marca')
+      return
+    }
+    setCreatingBrand(true)
+    try {
+      const created = await adminApi.brands.create({ name })
+      setBrands((prev) => addBrand(prev, created))
+      setForm((prev) => ({ ...prev, brandId: String(created.id) }))
+      setBrandDialogOpen(false)
+      toast.success(`Marca «${created.name}» creada. Guarda el producto para asignársela`)
+    } catch (err) {
+      toast.error((err as { message?: string } | null)?.message ?? 'No se pudo crear la marca')
+    } finally {
+      setCreatingBrand(false)
     }
   }
 
@@ -350,6 +422,52 @@ export default function ProductForm() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="brand">Marca</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={form.brandId || NO_BRAND}
+                  onValueChange={(value) => {
+                    // Al elegir una marca recién creada, Radix avisa un valor vacío antes de conocer la opción nueva:
+                    // sin esto, la marca se borraba sola. «Sin marca» llega como NO_BRAND, nunca vacío.
+                    if (!value) return
+                    setForm((prev) => ({ ...prev, brandId: value === NO_BRAND ? '' : value }))
+                  }}
+                >
+                  <SelectTrigger id="brand">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_BRAND}>Sin marca</SelectItem>
+                    {brands.map((brand) => (
+                      <SelectItem key={brand.id} value={String(brand.id)}>
+                        {brand.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  ref={createBrandRef}
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setNewBrandName('')
+                    setBrandDialogOpen(true)
+                  }}
+                >
+                  Crear marca
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Características</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SpecsEditor rows={specRows} names={specNames} onChange={setSpecRows} />
           </CardContent>
         </Card>
 
@@ -584,6 +702,41 @@ export default function ProductForm() {
           onVariationsChange={setVariations}
         />
       )}
+
+      {/* Fuera del formulario del producto: adentro, crear la marca también guardaría el producto. */}
+      <Dialog open={brandDialogOpen} onOpenChange={setBrandDialogOpen}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            createBrandRef.current?.focus()
+          }}
+        >
+          <form className="flex flex-col gap-4" onSubmit={handleCreateBrand}>
+            <DialogHeader>
+              <DialogTitle>Crear marca</DialogTitle>
+              <DialogDescription>Queda elegida en este producto y disponible para los demás.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-brand-name">Nombre de la marca</Label>
+              <Input
+                id="new-brand-name"
+                required
+                maxLength={80}
+                value={newBrandName}
+                onChange={(event) => setNewBrandName(event.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBrandDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creatingBrand}>
+                {creatingBrand ? 'Creando…' : 'Crear'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

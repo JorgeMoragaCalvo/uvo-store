@@ -34,6 +34,8 @@ public class ProductController {
     public Page<ProductDto> index(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
+            // Etapa 2 por rubro: el slug de una marca. Los filtros con varias marcas y conteos son la Etapa 3.
+            @RequestParam(required = false) String brand,
             @RequestParam(required = false) String type,
             @RequestParam(required = false, defaultValue = "false") boolean featured,
             @RequestParam(name = "in_stock", required = false, defaultValue = "false") boolean inStock,
@@ -47,7 +49,7 @@ public class ProductController {
             @RequestParam(required = false, defaultValue = "1") int page
     ) {
         ProductType productType = type == null ? null : ProductType.valueOf(type.toUpperCase());
-        ProductSearchCriteria criteria = new ProductSearchCriteria(search, category, productType, featured, inStock, isNew, onSale, minPrice, maxPrice);
+        ProductSearchCriteria criteria = new ProductSearchCriteria(search, category, brand, productType, featured, inStock, isNew, onSale, minPrice, maxPrice);
 
         String sortField = ALLOWED_SORTS.contains(sortBy) ? sortBy : "createdAt";
         Sort.Direction direction = "asc".equalsIgnoreCase(sortOrder) ? Sort.Direction.ASC : Sort.Direction.DESC;

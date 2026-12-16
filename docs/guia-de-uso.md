@@ -1,6 +1,6 @@
 # Guía de uso de UvoStore
 
-Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 9 de noviembre de 2026): las
+Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 15 de diciembre de 2026): las
 pantallas de `frontend/src/admin` y lo que hace el backend detrás de ellas. Al final hay una lista de
 limitaciones que conviene conocer antes de abrir una tienda.
 
@@ -195,7 +195,11 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Descripción corta:** el resumen que aparece cerca del precio.
    - **Descripción.**
    - **Categoría.**
-2. **Precio e inventario** (en un producto con variantes este bloque no tiene campos: el SKU, el precio y el
+   - **Marca:** opcional. Si no está en la lista, créala ahí mismo con **Crear marca**. Ver «Marca y
+     características», más abajo.
+2. **Características:** opcional. Los datos que el comprador lee en la ficha, como «Material: Algodón». Ver «Marca y
+   características», más abajo.
+3. **Precio e inventario** (en un producto con variantes este bloque no tiene campos: el SKU, el precio y el
    stock van en cada variante):
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
@@ -206,7 +210,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
      las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
      muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
      la tarjeta «Bajo stock» del Dashboard.
-3. **Oferta:**
+4. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.
    - **Desde / Hasta:** opcionales, en tu hora local. Sin fechas, la oferta rige mientras esté encendida.
@@ -218,17 +222,17 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su «Precio normal» (el precio
      tachado) en la tabla de variantes, y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor
      que su precio.
-4. **Visibilidad:**
+5. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
-5. **Imágenes:**
+6. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-6. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
+7. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**
-- Busca por nombre o SKU.
+- Busca por nombre, SKU, marca o SKU de una variante. La marca se ve bajo el nombre del producto.
 - Filtra por estado: **Todos**, **Activos**, **Inactivos** o **Descontinuados**.
 - Activa o desactiva un producto sin entrar a editarlo.
 - Elimina productos. Los que tienen historial se descontinúan en lugar de borrarse (ver más abajo).
@@ -236,7 +240,56 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
-- Las imágenes, la descripción corta, la categoría y la visibilidad se siguen editando en la tienda.
+- Las imágenes, la descripción corta, la categoría, la marca, las características y la visibilidad se siguen editando en
+  la tienda. Una actualización del POS no las cambia.
+
+### Marca y características
+
+La **marca** dice quién fabrica el producto (Nike, Bosch). Las **características** son datos que el comprador lee: Material,
+Voltaje, Ingredientes. Lo que el comprador **elige**, como la talla o el color, no va aquí: va en las variantes.
+
+**Ponerle marca a un producto**
+1. En el menú, pulsa **Productos**.
+2. En la fila del producto, pulsa el lápiz (**Editar**).
+3. Busca el campo **Marca**, bajo **Categoría**, y ábrelo.
+4. Elige la marca. Si no está en la lista:
+   1. cierra la lista y pulsa **Crear marca**, al lado;
+   2. escribe el nombre en **Nombre de la marca**;
+   3. pulsa **Crear**. La marca queda elegida.
+5. Pulsa **Guardar**, al final de la página. Hasta entonces el producto no cambia.
+
+Para quitarla, elige **Sin marca** en el mismo campo y pulsa **Guardar**.
+
+**Agregar características**
+1. En la edición del producto, busca la tarjeta **Características**.
+2. Pulsa **Agregar característica**.
+3. En **Característica 1** escribe el nombre, por ejemplo `Material`. Mientras escribes, aparecen los nombres que ya usaste
+   en otros productos: elígelos para no tener «Material» y «Materiales» a la vez.
+4. En **Valor 1** escribe el dato, por ejemplo `Algodón`. Puede tener varias líneas, como una lista de ingredientes.
+5. Repite desde el paso 2 por cada dato.
+6. Con las flechas **Subir** y **Bajar** de cada fila fija el orden en que las verá el comprador. Con el basurero, quita una.
+7. Pulsa **Guardar**.
+
+- Hasta 30 características por producto, con nombres de hasta 60 caracteres y valores de hasta 2000.
+- Un nombre puede repetirse con otro valor («Tipo de piel: Seca» y «Tipo de piel: Mixta»): la ficha los muestra juntos.
+- Una fila vacía se ignora. Si falta el nombre o el valor, el panel avisa cuál y no guarda.
+
+**Administrar las marcas (`Marcas`)**
+- La lista dice cuántos productos tiene cada una, contando los descontinuados.
+- **Nueva marca** crea una; el lápiz la renombra. El cambio se ve en todos sus productos.
+- Al renombrarla también cambia su dirección en la tienda (`/shop?brand=nike`): un enlace que hayas compartido con el nombre
+  anterior deja de encontrar productos.
+- El basurero la elimina, solo si ningún producto la usa. El aviso dice cuántos la usan, también los descontinuados:
+  primero quítala de esos productos. Uno descontinuado no se edita: en **Productos**, filtra por **Descontinuados**,
+  pulsa **Restaurar**, quítale la marca y elimínalo otra vez.
+- Ver la página requiere `products.view`; cambiar algo, `products.manage`.
+
+**Lo que ve el comprador**
+- La marca, sobre el nombre del producto, en las tarjetas y en la ficha. En la ficha es un enlace: al pulsarlo se ven
+  todos los productos de esa marca, con el aviso «Marca: Nike» y una **×** para quitar el filtro.
+- Las características, en la ficha, después de la descripción.
+- El buscador de la tienda encuentra un producto por su nombre, descripción, SKU, marca, características y el SKU de
+  cualquiera de sus variantes activas. Las tildes cuentan: «algodon» no encuentra «Algodón».
 
 ### Productos con variantes y atributos
 

@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 public record ProductSearchCriteria(
         String search,
         String categorySlug,
+        String brandSlug,
         ProductType type,
         boolean featuredOnly,
         boolean inStockOnly,

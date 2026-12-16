@@ -117,7 +117,7 @@ export default function ProductsList() {
         <div className="relative w-full max-w-sm">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar por nombre, SKU…"
+            placeholder="Buscar por nombre, SKU o marca…"
             aria-label="Buscar productos"
             className="pl-8"
             value={search}
@@ -184,7 +184,10 @@ export default function ProductsList() {
                       ) : (
                         <div className="size-10 rounded bg-muted" />
                       )}
-                      <span className="font-medium">{product.name}</span>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{product.name}</span>
+                        {product.brand && <span className="text-xs text-muted-foreground">{product.brand.name}</span>}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{product.sku ?? '—'}</TableCell>

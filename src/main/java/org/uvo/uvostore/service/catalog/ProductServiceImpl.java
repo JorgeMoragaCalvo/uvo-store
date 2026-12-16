@@ -5,11 +5,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.uvo.uvostore.entity.audit.enums.AuditAction;
 import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
+import org.uvo.uvostore.entity.catalog.Brand;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductImage;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
+import org.uvo.uvostore.repository.BrandRepository;
 import org.uvo.uvostore.repository.CategoryRepository;
 import org.uvo.uvostore.repository.OrderItemRepository;
 import org.uvo.uvostore.repository.ProductRepository;
@@ -46,6 +48,7 @@ public class ProductServiceImpl implements ProductService {
     private final FileStorageService fileStorageService;
     private final ProductSlugs productSlugs;
     private final SkuGuard skuGuard;
+    private final BrandRepository brandRepository;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -57,7 +60,8 @@ public class ProductServiceImpl implements ProductService {
             ProductSyncMappingRepository mappingRepository,
             FileStorageService fileStorageService,
             ProductSlugs productSlugs,
-            SkuGuard skuGuard) {
+            SkuGuard skuGuard,
+            BrandRepository brandRepository) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageService = productImageService;
@@ -68,6 +72,7 @@ public class ProductServiceImpl implements ProductService {
         this.fileStorageService = fileStorageService;
         this.productSlugs = productSlugs;
         this.skuGuard = skuGuard;
+        this.brandRepository = brandRepository;
     }
 
     @Override
@@ -315,7 +320,12 @@ public class ProductServiceImpl implements ProductService {
     // V40: el slug solo se calcula al crear o al cambiar el nombre, y libre (ProductSlugs: "-2", "-3"…). Antes era
     // slugify(nombre) en cada guardado, y un nombre repetido —por ejemplo el de un producto descontinuado, que
     // conserva su slug— chocaba con UNIQUE(store_id, slug) como un 500.
+    //
+    // Etapa 2 por rubro: la marca y las características son de la tienda, también en un producto del POS. Se validan antes
+    // de escribir nada: un rechazo deja el producto como estaba.
     private void applyCommonFields(Product product, ProductCreateCommand command, Set<PosOwnedField> posOwned) {
+        List<ProductSpecCommand> specs = ProductSpecs.validated(command.specs());
+        Brand brand = command.brandId() == null ? null : findBrand(command.brandId());
         if (!posOwned.contains(PosOwnedField.NAME)) {
             boolean renamed = product.getSlug() == null || !Objects.equals(product.getName(), command.name());
             product.setName(command.name());
@@ -346,6 +356,8 @@ public class ProductServiceImpl implements ProductService {
         product.setSalePrice(command.salePrice());
         product.setSaleStartsAt(command.saleStartsAt());
         product.setSaleEndsAt(command.saleEndsAt());
+        ProductSpecs.apply(product, specs);
+        product.setBrand(brand);
 
         if (command.categoryId() != null) {
             Category category = categoryRepository.findById(command.categoryId())
@@ -359,6 +371,12 @@ public class ProductServiceImpl implements ProductService {
         } else {
             product.setCategory(null);
         }
+    }
+
+    private Brand findBrand(Long brandId) {
+        return brandRepository.findById(brandId)
+                .filter(brand -> brand.getStore().getId().equals(TenantContext.requireStoreId()))
+                .orElseThrow(() -> new NoSuchElementException("Brand " + brandId + " not found"));
     }
 
     /**

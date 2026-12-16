@@ -11,7 +11,7 @@ import { availability, availabilityLabel } from '../utils/stock'
 import type { Availability } from '../utils/stock'
 import { friendlyError } from '../services/errors'
 import type { ApiFailure } from '../services/errors'
-import type { Product, ProductVariation, VariantOption } from '../types/api'
+import type { Product, ProductSpec, ProductVariation, VariantOption } from '../types/api'
 
 /** Lo elegido: slug del atributo → id del valor (la clave de `ProductVariation.attributeIds`). */
 type Selection = Record<string, number>
@@ -55,6 +55,18 @@ function pruneSelection(
     if (valueState(options, index, next[option.slug], next, variations) !== 'available') delete next[option.slug]
   })
   return next
+}
+
+/** Etapa 2 por rubro. Los valores de un mismo nombre van juntos, donde apareció el primero. */
+function groupSpecs(specs: ProductSpec[]): { name: string; values: string[] }[] {
+  const groups = new Map<string, { name: string; values: string[] }>()
+  for (const { name, value } of specs) {
+    const key = name.toLowerCase()
+    const group = groups.get(key)
+    if (group) group.values.push(value)
+    else groups.set(key, { name, values: [value] })
+  }
+  return [...groups.values()]
 }
 
 export default function ProductDetail() {
@@ -255,6 +267,17 @@ export default function ProductDetail() {
 
         <div>
           {product.category && <p className="mb-1 text-sm text-secondary">{product.category.name}</p>}
+          {product.brand && (
+            <p className="mb-1 text-sm">
+              <Link
+                to={`/shop?brand=${encodeURIComponent(product.brand.slug)}`}
+                // inline-block: el área que se pulsa es una sola, de 24 px de alto.
+                className="inline-block py-0.5 font-medium text-primary underline"
+              >
+                <span className="sr-only">Marca:</span> {product.brand.name}
+              </Link>
+            </p>
+          )}
           <h1 className="mb-2 text-2xl font-semibold text-dark">{product.name}</h1>
 
           <div className="mb-3 flex items-center gap-2">
@@ -435,6 +458,24 @@ export default function ProductDetail() {
         <div className="mt-10 border-t border-gray-100 pt-6">
           <h2 className="mb-2 text-lg font-semibold text-dark">Descripción</h2>
           <p className="whitespace-pre-line text-sm text-secondary">{product.description}</p>
+        </div>
+      )}
+
+      {product.specs.length > 0 && (
+        <div className="mt-10 border-t border-gray-100 pt-6">
+          <h2 className="mb-2 text-lg font-semibold text-dark">Características</h2>
+          <dl className="divide-y divide-gray-100 text-sm">
+            {groupSpecs(product.specs).map(({ name, values }) => (
+              <div key={name} className="grid gap-x-6 gap-y-1 py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                <dt className="break-words font-medium text-dark">{name}</dt>
+                {values.map((value) => (
+                  <dd key={value} className="whitespace-pre-line break-words text-secondary sm:col-start-2">
+                    {value}
+                  </dd>
+                ))}
+              </div>
+            ))}
+          </dl>
         </div>
       )}
 

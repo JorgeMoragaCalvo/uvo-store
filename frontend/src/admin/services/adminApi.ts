@@ -6,6 +6,8 @@ import type {
   Attribute,
   AttributeRequest,
   AttributeValueRequest,
+  BrandDto,
+  BrandRequest,
   VariationRequest,
   BankTransferUpdate,
   TransferInstitutionGroup,
@@ -179,6 +181,8 @@ export const adminApi = {
       client.delete(`/products/${id}/images/${imageId}`),
     toggleActive: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-active`),
     toggleFeatured: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-featured`),
+    // Etapa 2 por rubro. Los nombres de características que la tienda ya usó, para sugerirlos al escribir.
+    specNames: (): Promise<string[]> => client.get('/products/spec-names'),
     // Etapa 1 por rubro. Las variantes de un producto con variantes; crear y editar devuelven el producto entero.
     variations: {
       create: (productId: number, request: VariationRequest): Promise<ProductDto> =>
@@ -200,6 +204,13 @@ export const adminApi = {
     updateValue: (valueId: number, request: AttributeValueRequest): Promise<Attribute> =>
       client.put(`/attributes/values/${valueId}`, request),
     deleteValue: (valueId: number): Promise<Attribute> => client.delete(`/attributes/values/${valueId}`),
+  },
+  // Etapa 2 por rubro. Las marcas de la tienda. Una en uso no se elimina: 400 con cuántos productos la usan.
+  brands: {
+    list: (): Promise<BrandDto[]> => client.get('/brands'),
+    create: (request: BrandRequest): Promise<BrandDto> => client.post('/brands', request),
+    update: (id: number, request: BrandRequest): Promise<BrandDto> => client.put(`/brands/${id}`, request),
+    delete: (id: number): Promise<void> => client.delete(`/brands/${id}`),
   },
   categories: {
     // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que

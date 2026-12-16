@@ -35,6 +35,9 @@ final class ProductDtoMapper {
         CategoryRefDto category = product.getCategory() == null ? null
                 : new CategoryRefDto(product.getCategory().getId(), product.getCategory().getName(), product.getCategory().getSlug());
 
+        BrandRefDto brand = product.getBrand() == null ? null
+                : new BrandRefDto(product.getBrand().getId(), product.getBrand().getName(), product.getBrand().getSlug());
+
         return new ProductDto(
                 product.getId(),
                 product.getName(),
@@ -56,9 +59,11 @@ final class ProductDtoMapper {
                 product.getMetaTitle(),
                 product.getMetaDescription(),
                 category,
+                brand,
                 product.getVariations().stream().map(variation -> toVariationDto(variation, fileStorageService)).toList(),
                 product.getVariations().size(),
                 product.getProductType() == ProductType.VARIABLE ? VariantOptions.of(activeVariations) : List.of(),
+                ProductSpecs.toDtos(product),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );

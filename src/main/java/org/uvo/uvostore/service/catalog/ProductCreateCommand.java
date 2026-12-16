@@ -17,6 +17,8 @@ public record ProductCreateCommand(
         String shortDescription,
         String description,
         Long categoryId,
+        // Etapa 2 por rubro. Como la categoría: null deja el producto sin marca.
+        Long brandId,
         String posProductId,
         boolean active,
         boolean isFeatured,
@@ -35,6 +37,8 @@ public record ProductCreateCommand(
         Integer stock,
         // null: al crear cuenta como true (el valor por defecto); al actualizar conserva el guardado.
         Boolean manageStock,
+        // Etapa 2 por rubro. null conserva las características guardadas; una lista vacía las borra.
+        List<ProductSpecCommand> specs,
         MultipartFile featuredImage,
         List<MultipartFile> images
 ) {

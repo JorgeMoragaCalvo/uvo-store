@@ -2,6 +2,9 @@
 // color, pone en oferta una variante, y un comprador lo compra eligiendo el color en un círculo. Después, el panel
 // muestra la línea con la variante y su stock descontado.
 //
+// Etapa 2 (§5.1). El mismo producto lleva marca y características: se ven en la ficha, la marca lleva a los demás
+// productos de esa marca, y el buscador lo encuentra por cualquiera de ellas o por el SKU de una variante.
+//
 // Una tienda sin POS: con el POS conectado solo se venden las variantes vinculadas, y eso ya lo cubren las pruebas
 // del backend (PosVariantsTest). Solo en escritorio (playwright.config.ts).
 
@@ -11,6 +14,7 @@ import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
   createAttribute,
+  createProduct,
   createShippingZone,
   createVariableProduct,
   disableShipping,
@@ -18,6 +22,7 @@ import {
   openOrder,
   panelSession,
   restorePanelSession,
+  setBrandAndSpecs,
   updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
@@ -32,6 +37,8 @@ const OWNER_EMAIL = `duena-${SLUG}@e2e.test`
 const PASSWORD = 'Clave-E2e-Variantes-2026'
 const REGION = 'Metropolitana de Santiago'
 const PRODUCT = 'Polera variantes'
+/** Sin marca ni características: lo que el filtro por marca tiene que dejar fuera. */
+const OTHER_PRODUCT = { name: 'Taza sin marca', sku: 'VAR-TAZA-01', price: 4990, stock: 8 }
 const BUYER: Buyer = {
   email: `comprador-${SLUG}@e2e.test`,
   firstName: 'Josefa',
@@ -83,6 +90,64 @@ test('panel: atributos, producto con variantes y una variante en oferta', async 
 
   // Con los atributos fijos, no se puede sumar otro al producto.
   await expect(page.getByText(/Las variantes de este producto usan Color y Talla/)).toBeVisible()
+})
+
+test('panel: crea la marca desde el producto, agrega características y lo encuentra por ambas', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+
+  await createProduct(page, SLUG, OTHER_PRODUCT)
+  await setBrandAndSpecs(page, SLUG, shop.productId, 'Andes Sur', [
+    { name: 'Material', value: 'Algodón orgánico' },
+    { name: 'Cuidados', value: 'Lavar a 30°.\nNo planchar.' },
+  ])
+
+  // La lista muestra la marca, y se busca por ella o por el SKU de una variante.
+  const search = page.getByPlaceholder('Buscar por nombre, SKU o marca…')
+  for (const term of ['andes', 'rojo-m']) {
+    await search.fill(term)
+    await expect(page.getByRole('row').filter({ hasText: PRODUCT })).toContainText('Andes Sur')
+    await expect(page.getByRole('row').filter({ hasText: OTHER_PRODUCT.name })).toHaveCount(0)
+  }
+
+  // Lo guardado vuelve al formulario.
+  await page.goto(storeUrl(SLUG, `/admin/products/${shop.productId}/edit`))
+  await expect(page.getByRole('combobox', { name: 'Marca' })).toHaveText('Andes Sur')
+  await expect(page.getByLabel('Característica 2', { exact: true })).toHaveValue('Cuidados')
+  await expect(page.getByLabel('Valor 2', { exact: true })).toHaveValue('Lavar a 30°.\nNo planchar.')
+
+  // En uso no se elimina, y el aviso dice por qué.
+  await page.goto(storeUrl(SLUG, '/admin/brands'))
+  await page.getByRole('button', { name: 'Eliminar Andes Sur' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click()
+  await expect(page.getByText(/La marca «Andes Sur» la usa 1 producto/)).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Andes Sur', exact: true })).toBeVisible()
+})
+
+test('tienda: la ficha muestra marca y características, y la marca lleva a sus productos', async ({ page }) => {
+  const polera = page.getByRole('link', { name: PRODUCT, exact: true })
+  const taza = page.getByRole('link', { name: OTHER_PRODUCT.name, exact: true })
+
+  for (const term of ['andes sur', 'algodón', 'rojo-m']) {
+    await page.goto(storeUrl(SLUG, `/shop?search=${encodeURIComponent(term)}`))
+    await expect(polera).toHaveCount(1)
+    await expect(taza).toHaveCount(0)
+  }
+  await polera.click()
+
+  await expect(page.getByRole('heading', { name: 'Características' })).toBeVisible()
+  await expect(page.getByRole('term')).toHaveText(['Material', 'Cuidados'])
+  await expect(page.getByRole('definition').first()).toHaveText('Algodón orgánico')
+
+  await page.getByRole('link', { name: 'Marca: Andes Sur' }).click()
+  await expect(page).toHaveURL(/\/shop\?brand=andes-sur$/)
+  await expect(page.getByText('Marca: Andes Sur', { exact: true })).toBeVisible()
+  await expect(polera).toBeVisible()
+  await expect(taza).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Quitar el filtro de marca Andes Sur' }).click()
+  await expect(taza).toBeVisible()
+  await expect(polera).toBeVisible()
+  await expect(page).toHaveURL(/\/shop$/)
 })
 
 test('tienda: elige el color en un círculo, ve la oferta y compra con Webpay', async ({ page }) => {

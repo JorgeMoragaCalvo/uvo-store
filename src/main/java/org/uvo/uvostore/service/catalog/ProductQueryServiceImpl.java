@@ -1,8 +1,12 @@
 package org.uvo.uvostore.service.catalog;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -10,10 +14,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.ProductSpec;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.entity.settings.StoreSettings;
 import org.uvo.uvostore.repository.ProductRepository;
+import org.uvo.uvostore.repository.ProductSpecRepository;
 import org.uvo.uvostore.repository.StoreSettingsRepository;
 import org.uvo.uvostore.security.TenantContext;
 
@@ -30,13 +36,19 @@ public class ProductQueryServiceImpl implements ProductQueryService {
     /** El mismo valor por defecto que {@link StoreSettings#getNewProductsDays()}, para una tienda sin ajustes guardados. */
     private static final int DEFAULT_NEW_PRODUCTS_DAYS = 30;
 
+    /** Cuántos nombres de características se sugieren en el formulario. */
+    private static final int MAX_SPEC_NAMES = 200;
+
     private final ProductRepository productRepository;
+    private final ProductSpecRepository productSpecRepository;
     private final FileStorageService fileStorageService;
     private final StoreSettingsRepository storeSettingsRepository;
 
-    public ProductQueryServiceImpl(ProductRepository productRepository, FileStorageService fileStorageService,
+    public ProductQueryServiceImpl(ProductRepository productRepository, ProductSpecRepository productSpecRepository,
+                                   FileStorageService fileStorageService,
                                    StoreSettingsRepository storeSettingsRepository) {
         this.productRepository = productRepository;
+        this.productSpecRepository = productSpecRepository;
         this.fileStorageService = fileStorageService;
         this.storeSettingsRepository = storeSettingsRepository;
     }
@@ -127,6 +139,12 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         return new AdminProductStatsDto(total, active, outOfStock, lowStock);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> specNames() {
+        return productSpecRepository.findNamesByStoreId(TenantContext.requireStoreId(), Limit.of(MAX_SPEC_NAMES));
+    }
+
     // «Sin stock» y «bajo stock» del panel: las cifras del Dashboard y el filtro stockStatus de la lista usan estas
     // dos, para que no digan cosas distintas. Cuentan productos, no variantes:
     // - Un simple, solo si gestiona stock: con «Gestionar stock» apagado (un servicio, algo a pedido) se vende sin
@@ -190,7 +208,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
             specs.add((root, query, cb) -> cb.or(
                     cb.like(cb.lower(root.get("name")), term),
                     cb.like(cb.lower(root.get("sku")), term),
-                    cb.like(cb.lower(root.get("shortDescription")), term)
+                    cb.like(cb.lower(root.get("shortDescription")), term),
+                    brandNameLike(root, cb, term),
+                    // Cualquier variante, también las inactivas: en el panel se buscan para editarlas.
+                    variationSkuLike(root, query, cb, term, false)
             ));
         }
         if (criteria.type() != null) {
@@ -240,7 +261,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
             specs.add((root, query, cb) -> cb.or(
                     cb.like(cb.lower(root.get("name")), term),
                     cb.like(cb.lower(root.get("description")), term),
-                    cb.like(cb.lower(root.get("sku")), term)
+                    cb.like(cb.lower(root.get("sku")), term),
+                    brandNameLike(root, cb, term),
+                    specValueLike(root, query, cb, term),
+                    variationSkuLike(root, query, cb, term, true)
             ));
         }
 
@@ -249,6 +273,10 @@ public class ProductQueryServiceImpl implements ProductQueryService {
                 var categoryJoin = root.<Product, Category>join("category");
                 return cb.equal(categoryJoin.get("slug"), criteria.categorySlug());
             });
+        }
+
+        if (criteria.brandSlug() != null && !criteria.brandSlug().isBlank()) {
+            specs.add((root, query, cb) -> cb.equal(root.join("brand").get("slug"), criteria.brandSlug()));
         }
 
         if (criteria.type() != null) {
@@ -284,6 +312,35 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         }
 
         return specs.stream().reduce(Specification::and).orElse(null);
+    }
+
+    // Etapa 2 por rubro. LEFT JOIN explícito: root.get("brand").get("name") sería un join interno, y buscar por nombre
+    // dejaría fuera a todo producto sin marca.
+    private static Predicate brandNameLike(Root<Product> root, CriteriaBuilder cb, String term) {
+        return cb.like(cb.lower(root.join("brand", JoinType.LEFT).get("name")), term);
+    }
+
+    // Con exists y no con un join, como onSaleNow: un producto con varias características o variantes que coinciden
+    // saldría repetido y descuadraría la paginación.
+    private static Predicate specValueLike(Root<Product> root, CriteriaQuery<?> query, CriteriaBuilder cb, String term) {
+        Subquery<Long> matching = query.subquery(Long.class);
+        Root<ProductSpec> spec = matching.from(ProductSpec.class);
+        matching.select(spec.get("id")).where(
+                cb.equal(spec.get("product"), root), cb.like(cb.lower(spec.get("value")), term));
+        return cb.exists(matching);
+    }
+
+    private static Predicate variationSkuLike(Root<Product> root, CriteriaQuery<?> query, CriteriaBuilder cb, String term,
+                                              boolean activeOnly) {
+        Subquery<Long> matching = query.subquery(Long.class);
+        Root<ProductVariation> variation = matching.from(ProductVariation.class);
+        List<Predicate> conditions = new ArrayList<>(List.of(
+                cb.equal(variation.get("product"), root), cb.like(cb.lower(variation.get("sku")), term)));
+        if (activeOnly) {
+            conditions.add(cb.isTrue(variation.get("active")));
+        }
+        matching.select(variation.get("id")).where(conditions.toArray(Predicate[]::new));
+        return cb.exists(matching);
     }
 
     /**

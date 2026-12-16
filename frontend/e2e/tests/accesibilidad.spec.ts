@@ -24,6 +24,7 @@ import {
   disableShipping,
   enableBankTransfer,
   generateVariants,
+  setBrandAndSpecs,
   updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
@@ -98,9 +99,14 @@ test.beforeAll(async ({ browser }) => {
       { value: 'Rojo', color: '#d32f2f' },
       { value: 'Azul', color: '#1565c0' },
     ])
-    await createVariableProduct(page, SLUG, VARIABLE_PRODUCT)
+    const variableId = await createVariableProduct(page, SLUG, VARIABLE_PRODUCT)
     await generateVariants(page, ['Rojo', 'Azul', 'S', 'M'], 7990, 4)
     await updateVariant(page, 'Rojo / M', { stock: 4, compareAtPrice: 9990 })
+    // Etapa 2 por rubro. Marca en la tarjeta y en la ficha, y la lista de características.
+    await setBrandAndSpecs(page, SLUG, variableId, 'Andes Sur', [
+      { name: 'Material', value: 'Algodón' },
+      { name: 'Origen', value: 'Chile' },
+    ])
     // Dos banners: con uno solo no hay flechas, puntos ni botón de pausa.
     await createBanner(page, SLUG, 'Temporada de té', 0)
     await createBanner(page, SLUG, 'Envíos a todo Chile', 1)
@@ -119,6 +125,10 @@ test('portada, tienda y producto', async ({ page }, testInfo) => {
   await expect(page.getByText('Destacado', { exact: true }).first()).toBeVisible()
   await expectAccessible(page, testInfo, 'tienda')
 
+  await page.goto(storeUrl(SLUG, '/shop?brand=andes-sur'))
+  await expect(page.getByRole('button', { name: 'Quitar el filtro de marca Andes Sur' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'tienda-marca')
+
   await openProduct(page, SLUG, PRODUCT.name)
   await expectAccessible(page, testInfo, 'producto')
 })
@@ -130,6 +140,7 @@ test('producto con variantes', async ({ page }, testInfo) => {
   await expect(page.getByRole('button', { name: 'S (agotado)' })).toBeVisible()
   await page.getByRole('button', { name: 'M', exact: true }).click()
   await expect(page.getByText('Precio anterior:')).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Características' })).toBeVisible()
   await expectAccessible(page, testInfo, 'producto-variantes')
 })
 

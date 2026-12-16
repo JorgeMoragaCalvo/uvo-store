@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -32,9 +32,14 @@ vi.mock('@/admin/services/adminApi', () => ({
       create: vi.fn(),
       update: vi.fn(),
       removeImage: vi.fn(),
+      specNames: vi.fn(() => Promise.resolve(['Material', 'Origen'])),
     },
     categories: {
       list: vi.fn(),
+    },
+    brands: {
+      list: vi.fn(() => Promise.resolve([{ id: 4, name: 'Adidas', slug: 'adidas', productsCount: 1 }])),
+      create: vi.fn(),
     },
   },
 }))
@@ -75,6 +80,8 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     variations: [],
     variationsCount: 0,
     variantOptions: [],
+    brand: null,
+    specs: [],
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -437,6 +444,111 @@ describe('ProductForm sale', () => {
     await user.click(screen.getByRole('button', { name: /^guardar$/i }))
 
     expect(vi.mocked(adminApi.products.update).mock.calls[0][1].get('isOnSale')).toBe('false')
+  })
+})
+
+// Etapa 2 por rubro. La marca y las características.
+describe('ProductForm brand and specs', () => {
+  const nike = { id: 5, name: 'Nike', slug: 'nike' }
+
+  beforeAll(() => {
+    // El Select de Radix usa estas APIs del puntero y del scroll, que jsdom no implementa.
+    Element.prototype.hasPointerCapture ??= () => false
+    Element.prototype.releasePointerCapture ??= () => {}
+    Element.prototype.scrollIntoView ??= () => {}
+  })
+
+  beforeEach(() => {
+    navigateMock.mockClear()
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+  })
+
+  async function sentForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+    return vi.mocked(adminApi.products.update).mock.calls[0][1]
+  }
+
+  it('loads both and sends them back, the specs in a single field', async () => {
+    const specs = Array.from({ length: 30 }, (_, i) => ({ name: `Dato ${i}`, value: `Valor ${i}` }))
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ brand: nike, specs }))
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    // Nike no viene en la lista de marcas de esta prueba: igual se muestra.
+    expect(await screen.findByRole('combobox', { name: 'Marca' })).toHaveTextContent('Nike')
+    expect(screen.getByLabelText('Característica 30')).toHaveValue('Dato 29')
+
+    const formData = await sentForm(user)
+    expect(formData.get('brandId')).toBe('5')
+    // Tomcat rechaza un formulario de más de 50 partes.
+    expect(formData.getAll('specs')).toHaveLength(1)
+    expect(JSON.parse(formData.get('specs') as string)).toEqual(specs)
+    expect([...formData.keys()].length).toBeLessThan(30)
+  })
+
+  it('removes the brand with «Sin marca», and the last spec with its button', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(
+      product({ brand: nike, specs: [{ name: 'Material', value: 'Algodón' }] }),
+    )
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('combobox', { name: 'Marca' }))
+    await user.click(await screen.findByRole('option', { name: 'Sin marca' }))
+    await user.click(screen.getByRole('button', { name: 'Quitar Material' }))
+
+    const formData = await sentForm(user)
+    expect(formData.has('brandId')).toBe(false)
+    expect(formData.get('specs')).toBe('[]')
+  })
+
+  it('creates a brand without leaving the form nor saving the product, and leaves it chosen', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.brands.create).mockResolvedValue({ ...nike, productsCount: 0 })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Crear marca' }))
+    const dialog = screen.getByRole('dialog', { name: 'Crear marca' })
+    await user.type(within(dialog).getByLabelText('Nombre de la marca'), 'Nike{Enter}')
+
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(adminApi.brands.create).toHaveBeenCalledWith({ name: 'Nike' })
+    expect(adminApi.products.update).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Marca' })).toHaveTextContent('Nike')
+    expect(screen.getByRole('button', { name: 'Crear marca' })).toHaveFocus()
+
+    expect((await sentForm(user)).get('brandId')).toBe('5')
+  })
+
+  it('keeps the dialog open when the brand already exists', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.brands.create).mockRejectedValue({ message: 'Ya existe la marca «Adidas».' })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Crear marca' }))
+    await user.type(screen.getByLabelText('Nombre de la marca'), 'adidas{Enter}')
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Ya existe la marca «Adidas».'))
+    expect(screen.getByRole('dialog', { name: 'Crear marca' })).toBeInTheDocument()
+  })
+
+  it('warns about a spec left halfway before saving', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar característica' }))
+    await user.type(screen.getByLabelText('Característica 1'), 'Voltaje')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(toast.error).toHaveBeenCalledWith('Indica el valor de la característica «Voltaje».')
+    expect(adminApi.products.update).not.toHaveBeenCalled()
   })
 })
 

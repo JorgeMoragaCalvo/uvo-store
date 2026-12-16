@@ -60,6 +60,8 @@ const simpleProduct: Product = {
   variations: [],
   variationsCount: null,
   variantOptions: [],
+  brand: null,
+  specs: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -141,6 +143,40 @@ describe('ProductDetail page', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/no pudimos conectar/i)
     expect(screen.queryByText('Producto no encontrado.')).not.toBeInTheDocument()
+  })
+
+  // Etapa 2 por rubro.
+  it('links the brand to its products and lists the specs, with the values of a name together', async () => {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getBySlug).mockResolvedValue({
+      ...simpleProduct,
+      brand: { id: 5, name: 'Nike', slug: 'nike' },
+      specs: [
+        { name: 'Tipo de piel', value: 'Seca' },
+        { name: 'Origen', value: 'Chile' },
+        { name: 'tipo de piel', value: 'Mixta' },
+      ],
+    })
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+
+    renderAt(simpleProduct.slug)
+
+    expect(await screen.findByRole('link', { name: 'Marca: Nike' })).toHaveAttribute('href', '/shop?brand=nike')
+    expect(screen.getByRole('heading', { name: 'Características' })).toBeInTheDocument()
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Tipo de piel', 'Origen'])
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['Seca', 'Mixta', 'Chile'])
+  })
+
+  it('shows neither without data', async () => {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getBySlug).mockResolvedValue(simpleProduct)
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+
+    renderAt(simpleProduct.slug)
+
+    await screen.findByText(simpleProduct.name)
+    expect(screen.queryByRole('link', { name: /marca/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Características' })).not.toBeInTheDocument()
   })
 
   it('adds a simple product to the cart with the selected quantity', async () => {

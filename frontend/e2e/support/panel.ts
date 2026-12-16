@@ -198,6 +198,35 @@ export async function updateVariant(
   await expect(page.getByText('Variante guardada').first()).toBeVisible()
 }
 
+/**
+ * Etapa 2 por rubro. En la edición de un producto: crea una marca sin salir del formulario, que queda elegida, agrega
+ * las características en orden y guarda. Termina en la lista de productos.
+ */
+export async function setBrandAndSpecs(
+  page: Page,
+  slug: string,
+  productId: number,
+  brand: string,
+  specs: { name: string; value: string }[],
+): Promise<void> {
+  await page.goto(storeUrl(slug, `/admin/products/${productId}/edit`))
+  await page.getByRole('button', { name: 'Crear marca' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Crear marca' })
+  await dialog.getByLabel('Nombre de la marca').fill(brand)
+  await dialog.getByRole('button', { name: 'Crear', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('combobox', { name: 'Marca' })).toHaveText(brand)
+
+  for (const [index, spec] of specs.entries()) {
+    await page.getByRole('button', { name: 'Agregar característica' }).click()
+    await page.getByLabel(`Característica ${index + 1}`, { exact: true }).fill(spec.name)
+    await page.getByLabel(`Valor ${index + 1}`, { exact: true }).fill(spec.value)
+  }
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Producto actualizado')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/products$/)
+}
+
 /** PNG de 1×1: el backend reconoce la imagen por su firma, no por el nombre ni el tipo declarado. */
 export const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

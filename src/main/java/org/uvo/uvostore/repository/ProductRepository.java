@@ -34,6 +34,20 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
             + "group by p.category.id")
     List<CategoryProductCount> countByCategory(@Param("storeId") Long storeId, @Param("activeOnly") boolean activeOnly);
 
+    /** V41. Cuántos productos tiene una marca, contando los descontinuados. */
+    interface BrandProductCount {
+        Long getBrandId();
+
+        long getTotal();
+    }
+
+    @Query("select p.brand.id as brandId, count(p) as total from Product p "
+            + "where p.store.id = :storeId and p.brand is not null group by p.brand.id")
+    List<BrandProductCount> countByBrand(@Param("storeId") Long storeId);
+
+    long countByBrandId(Long brandId);
+    long countByBrandIdAndDiscontinuedAtIsNotNull(Long brandId);
+
     // Tenant-scoped lookups — the storefront and admin panel always operate within one store.
     // PROD-17b: las versiones sin tienda (findBySlug, findBySku, existsBySku, findByActive…,
     // findByProductType, findByIsNew/IsOnSale…, findByPosProductId y search) no tenían llamadores y se

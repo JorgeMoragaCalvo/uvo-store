@@ -57,10 +57,17 @@ describe('AdminLayout permissions', () => {
     expect(screen.getByRole('link', { name: /atributos/i })).toHaveAttribute('href', '/admin/attributes')
   })
 
-  it('hides «Atributos» without products.view', () => {
+  it('shows «Marcas» to whoever can see the products', () => {
+    renderAt('/admin', ['products.view'])
+
+    expect(screen.getByRole('link', { name: /marcas/i })).toHaveAttribute('href', '/admin/brands')
+  })
+
+  it('hides «Atributos» and «Marcas» without products.view', () => {
     renderAt('/admin', ['orders.view'])
 
     expect(screen.queryByRole('link', { name: /atributos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /marcas/i })).not.toBeInTheDocument()
   })
 
   it('always shows the dashboard, whatever the role', () => {

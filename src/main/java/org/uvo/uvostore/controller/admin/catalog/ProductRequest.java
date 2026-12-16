@@ -13,6 +13,7 @@ public record ProductRequest(
         String shortDescription,
         String description,
         Long categoryId,
+        Long brandId,
         String posProductId,
         boolean active,
         boolean isFeatured,
@@ -32,6 +33,10 @@ public record ProductRequest(
         // POS-2: Boolean y no boolean. El formulario no envía los campos que gestiona UvoPOS, y un primitivo
         // ausente no se enlaza: el multipart entero respondía 400 antes de llegar al servicio.
         Boolean manageStock,
+        // Etapa 2 por rubro. Las características en un solo campo, como JSON: [{"name":"Material","value":"Algodón"}].
+        // Con un campo por dato (specs[0].name…) el formulario pasaba de las 50 partes que acepta Tomcat
+        // (server.tomcat.max-part-count) y se rechazaba entero. Si no llega, se conservan; "[]" las borra.
+        String specs,
         MultipartFile featuredImage,
         List<MultipartFile> images
 ) {

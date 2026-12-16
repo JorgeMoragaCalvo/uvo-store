@@ -13,6 +13,19 @@ export interface CategoryRef {
   slug: string
 }
 
+// Etapa 2 por rubro. La marca de un producto: solo su nombre, y el slug con que la tienda filtra (`/shop?brand=nike`).
+export interface BrandRef {
+  id: number
+  name: string
+  slug: string
+}
+
+// Etapa 2 por rubro. Un dato que el comprador lee («Material: Algodón»). Un nombre puede venir varias veces, con otro valor.
+export interface ProductSpec {
+  name: string
+  value: string
+}
+
 export interface ProductImage {
   id: number
   url: string
@@ -66,11 +79,14 @@ export interface Product {
   metaTitle: string | null
   metaDescription: string | null
   category: CategoryRef | null
+  brand: BrandRef | null
   variations: ProductVariation[]
   variationsCount: number | null
   // Etapa 1 por rubro: los grupos de la ficha (Color, Talla) con los valores de las variantes activas, ya ordenados
   // por el backend (VariantOptions). Vacío en un producto simple.
   variantOptions: VariantOption[]
+  // Las características, en el orden que eligió el comerciante.
+  specs: ProductSpec[]
   createdAt: string
   updatedAt: string
 }
@@ -138,6 +154,8 @@ export interface Attribute {
 export interface ProductSearchParams {
   search?: string
   category?: string
+  // El slug de la marca.
+  brand?: string
   type?: 'SIMPLE' | 'VARIABLE'
   featured?: boolean
   in_stock?: boolean

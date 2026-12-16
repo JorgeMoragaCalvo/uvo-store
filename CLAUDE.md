@@ -1485,8 +1485,10 @@ UPDATE stores SET owner_user_id = NULL WHERE id IN (SELECT id FROM purge_store);
 -- Before products (order_items.product_id is RESTRICT) and before users (order_status_history.user_id).
 DELETE FROM orders WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from products: product_images, product_variations, product_variation_attributes, product_sync_mapping,
--- product_variation_sync_mapping.
+-- product_variation_sync_mapping, product_specs.
 DELETE FROM products WHERE store_id IN (SELECT id FROM purge_store);
+-- After products: products.brand_id has no cascade (V41).
+DELETE FROM brands WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM categories WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from attributes: attribute_values.
 DELETE FROM attributes WHERE store_id IN (SELECT id FROM purge_store);

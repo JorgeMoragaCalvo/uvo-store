@@ -88,6 +88,21 @@
         },
         "type" : "object"
       },
+      "BrandRefDto" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CartCalculateRequest" : {
         "properties" : {
           "commune" : {
@@ -697,6 +712,9 @@
           "active" : {
             "type" : "boolean"
           },
+          "brand" : {
+            "$ref" : "#/components/schemas/BrandRefDto"
+          },
           "category" : {
             "$ref" : "#/components/schemas/CategoryRefDto"
           },
@@ -759,6 +777,12 @@
           "slug" : {
             "type" : "string"
           },
+          "specs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductSpecDto"
+            },
+            "type" : "array"
+          },
           "stock" : {
             "format" : "int32",
             "type" : "integer"
@@ -802,6 +826,17 @@
             "type" : "string"
           },
           "url" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProductSpecDto" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "value" : {
             "type" : "string"
           }
         },
@@ -1541,6 +1576,13 @@
         }, {
           "in" : "query",
           "name" : "category",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "brand",
           "required" : false,
           "schema" : {
             "type" : "string"
