@@ -2814,6 +2814,39 @@
         },
         "type" : "object"
       },
+      "SpecFilterDto" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "productsCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "valuesCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "SpecFiltersRequest" : {
+        "properties" : {
+          "filters" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "StatusRequest" : {
         "properties" : {
           "status" : {
@@ -3381,7 +3414,7 @@
   "paths" : {
     "/api/admin/attributes" : {
       "get" : {
-        "operationId" : "index_10",
+        "operationId" : "index_11",
         "responses" : {
           "200" : {
             "content" : {
@@ -3712,7 +3745,7 @@
     },
     "/api/admin/brands" : {
       "get" : {
-        "operationId" : "index_9",
+        "operationId" : "index_10",
         "responses" : {
           "200" : {
             "content" : {
@@ -3826,7 +3859,7 @@
     },
     "/api/admin/categories" : {
       "get" : {
-        "operationId" : "index_8",
+        "operationId" : "index_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "discontinued",
@@ -4042,7 +4075,7 @@
     },
     "/api/admin/coupons" : {
       "get" : {
-        "operationId" : "index_7",
+        "operationId" : "index_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4236,7 +4269,7 @@
     },
     "/api/admin/customers" : {
       "get" : {
-        "operationId" : "index_13",
+        "operationId" : "index_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4470,7 +4503,7 @@
     },
     "/api/admin/home/banners" : {
       "get" : {
-        "operationId" : "index_6",
+        "operationId" : "index_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4672,7 +4705,7 @@
     },
     "/api/admin/orders" : {
       "get" : {
-        "operationId" : "index_12",
+        "operationId" : "index_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "tab",
@@ -5327,7 +5360,7 @@
     },
     "/api/admin/payment-gateways" : {
       "get" : {
-        "operationId" : "index_11",
+        "operationId" : "index_12",
         "responses" : {
           "200" : {
             "content" : {
@@ -5568,7 +5601,7 @@
     },
     "/api/admin/products" : {
       "get" : {
-        "operationId" : "index_5",
+        "operationId" : "index_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -6980,7 +7013,7 @@
     },
     "/api/admin/roles" : {
       "get" : {
-        "operationId" : "index_4",
+        "operationId" : "index_5",
         "responses" : {
           "200" : {
             "content" : {
@@ -7272,7 +7305,7 @@
     },
     "/api/admin/shipping/methods" : {
       "get" : {
-        "operationId" : "index_3",
+        "operationId" : "index_4",
         "responses" : {
           "200" : {
             "content" : {
@@ -7487,7 +7520,7 @@
     },
     "/api/admin/shipping/rates" : {
       "get" : {
-        "operationId" : "index_2",
+        "operationId" : "index_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "methodId",
@@ -7676,7 +7709,7 @@
     },
     "/api/admin/shipping/zones" : {
       "get" : {
-        "operationId" : "index_1",
+        "operationId" : "index_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -7854,9 +7887,65 @@
         "tags" : [ "Zonas de envío (admin)" ]
       }
     },
-    "/api/admin/users" : {
+    "/api/admin/spec-filters" : {
       "get" : {
         "operationId" : "index",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SpecFilterDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Filtros de la tienda (admin)" ]
+      },
+      "put" : {
+        "operationId" : "replace",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SpecFiltersRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SpecFilterDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Filtros de la tienda (admin)" ]
+      }
+    },
+    "/api/admin/users" : {
+      "get" : {
+        "operationId" : "index_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -8105,20 +8194,11 @@
     "url" : "/"
   } ],
   "tags" : [ {
-    "description" : "CRUD de zonas de cobertura por región/comuna, JWT bearer con rol ADMIN",
-    "name" : "Zonas de envío (admin)"
-  }, {
     "description" : "Administradores de la tienda, JWT bearer con rol ADMIN",
     "name" : "Usuarios (admin)"
   }, {
-    "description" : "CRUD de categorías, JWT bearer con rol ADMIN",
-    "name" : "Categorías (admin)"
-  }, {
     "description" : "CRUD de productos, JWT bearer con rol ADMIN",
     "name" : "Productos (admin)"
-  }, {
-    "description" : "CRUD de variaciones de un producto, JWT bearer con rol ADMIN",
-    "name" : "Variaciones de producto (admin)"
   }, {
     "description" : "Gestión de órdenes de la tienda, JWT bearer con rol ADMIN",
     "name" : "Órdenes (admin)"
@@ -8128,9 +8208,6 @@
   }, {
     "description" : "Roles y permisos de administradores, JWT bearer con rol ADMIN",
     "name" : "Roles (admin)"
-  }, {
-    "description" : "Branding, banners home y ajustes visuales, JWT bearer con rol ADMIN",
-    "name" : "Configuración de tienda (admin)"
   }, {
     "description" : "Login/registro de admin y cliente, recuperación de contraseña — todo público, emite el JWT bearer usado por las superficies admin y cliente",
     "name" : "Autenticación"
@@ -8156,17 +8233,14 @@
     "description" : "CRUD de marcas, JWT bearer con rol ADMIN",
     "name" : "Marcas (admin)"
   }, {
-    "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
-    "name" : "Envíos fallidos (admin)"
-  }, {
     "description" : "Resumen, serie diaria y desgloses de ventas, JWT bearer con rol ADMIN",
     "name" : "Reportes de ventas (admin)"
   }, {
     "description" : "Moneda, impuestos, envío y checkout, JWT bearer con rol ADMIN",
     "name" : "Configuración general (admin)"
   }, {
-    "description" : "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN",
-    "name" : "Métodos de envío (admin)"
+    "description" : "Qué características sirven de filtro, JWT bearer con rol ADMIN",
+    "name" : "Filtros de la tienda (admin)"
   }, {
     "description" : "Desglose de ingresos y éxito por método de pago, JWT bearer con rol ADMIN",
     "name" : "Reportes de métodos de pago (admin)"
@@ -8176,5 +8250,23 @@
   }, {
     "description" : "Configuración de Webpay/MercadoPago por tienda, JWT bearer con rol ADMIN",
     "name" : "Pasarelas de pago (admin)"
+  }, {
+    "description" : "CRUD de zonas de cobertura por región/comuna, JWT bearer con rol ADMIN",
+    "name" : "Zonas de envío (admin)"
+  }, {
+    "description" : "CRUD de categorías, JWT bearer con rol ADMIN",
+    "name" : "Categorías (admin)"
+  }, {
+    "description" : "CRUD de variaciones de un producto, JWT bearer con rol ADMIN",
+    "name" : "Variaciones de producto (admin)"
+  }, {
+    "description" : "Branding, banners home y ajustes visuales, JWT bearer con rol ADMIN",
+    "name" : "Configuración de tienda (admin)"
+  }, {
+    "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
+    "name" : "Envíos fallidos (admin)"
+  }, {
+    "description" : "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN",
+    "name" : "Métodos de envío (admin)"
   } ]
 }

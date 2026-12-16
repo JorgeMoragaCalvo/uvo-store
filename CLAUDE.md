@@ -1489,6 +1489,7 @@ DELETE FROM orders WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM products WHERE store_id IN (SELECT id FROM purge_store);
 -- After products: products.brand_id has no cascade (V41).
 DELETE FROM brands WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM spec_filters WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM categories WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from attributes: attribute_values.
 DELETE FROM attributes WHERE store_id IN (SELECT id FROM purge_store);
@@ -1684,10 +1685,18 @@ pinned by tag, not by commit SHA.
 
 ### Public storefront API (`/api/v1/**`, no auth)
 Mirrors what the React `frontend/` consumes: `products` (search/filter incl. `featured`,
-`in_stock`, `is_new`, `on_sale`), `products/{slug}`, `products/{slug}/related`, `categories`,
+`in_stock`, `is_new`, `on_sale`, `brand`, `attr`, `spec`), `products/facets`, `products/{slug}`, `products/{slug}/related`, `categories`,
 `attributes`, `cart/validate`, `cart/calculate`, `checkout`, `checkout/config`,
 `create-checkout-session` + `verify-payment` (Stripe), `webpay/create` + `webpay/return`,
 `mercadopago/create-preference`, `store-settings`, `home-banners`, `orders/track`.
+
+`brand=nike`, `attr=talla:m` and `spec=material:algodon` repeat for several options (never comma-separated: a value may
+carry a comma). Options of one filter are OR-ed, different filters AND-ed, and one active variation must meet every `attr`,
+plus `in_stock` and `on_sale`. `products/facets` takes the same parameters and counts the products per option. Both go through
+`StorefrontProductFilter`: a new storefront filter is added there, never in only one of them, or the counts stop matching
+the list. Its subqueries on variations and specs name no store on purpose (the product already does): with it, PostgreSQL
+picked a plan that took seconds on freshly loaded tables. `SpecKeys` builds the spec keys, V42 backfilled them in SQL with the
+same rule, and `frontend/src/utils/shopFilters.ts` reads the URL with it: change the three together.
 
 `is_new=true` (the home's «Productos nuevos») means **created in the last `store_settings.new_products_days` days**
 (30 without saved settings; 0 or less = none), not the `products.is_new` column: the panel's product form always

@@ -16,6 +16,8 @@ import type {
   Page,
   PaymentVerificationResult,
   Product,
+  ProductFacets,
+  ProductFilterParams,
   ProductSearchParams,
   PublicShippingMethod,
   PublicStoreSettings,
@@ -34,6 +36,9 @@ const client = axios.create({
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
+  // Etapa 3 por rubro. Una lista va repetida (`brand=nike&brand=adidas`), que es lo que lee el servidor. Por omisión axios
+  // manda `brand[]=`.
+  paramsSerializer: { indexes: null },
 })
 
 client.interceptors.response.use(
@@ -53,6 +58,8 @@ client.interceptors.response.use(
 export const api = {
   products: {
     getAll: (params?: ProductSearchParams): Promise<Page<Product>> => client.get('/products', { params }),
+    // Cuántos productos hay en cada opción de los filtros.
+    getFacets: (params?: ProductFilterParams): Promise<ProductFacets> => client.get('/products/facets', { params }),
     getFeatured: (): Promise<Product[]> => client.get('/products/featured'),
     getBySlug: (slug: string): Promise<Product> => client.get(`/products/${slug}`),
     getRelated: (slug: string): Promise<Product[]> => client.get(`/products/${slug}/related`),

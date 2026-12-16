@@ -290,6 +290,8 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("UPDATE products SET brand_id = ? WHERE id = ?", brandId, productId);
         jdbc.update("INSERT INTO product_specs (store_id, product_id, name, value, sort_order) VALUES (?, ?, 'Material', 'Algodón', 1)",
                 id, productId);
+        // V42. Un filtro de la tienda.
+        jdbc.update("INSERT INTO spec_filters (store_id, name, name_key, sort_order) VALUES (?, 'Material', 'material', 1)", id);
         jdbc.update("INSERT INTO product_images (store_id, product_id, image_path, sort_order, is_featured, type) "
                 + "VALUES (?, ?, 'products/gallery.png', 0, false, 'GALLERY')", id, productId);
         long attributeId = insert("INSERT INTO attributes (store_id, name, slug, type) VALUES (?, 'Talla', ?, 'SELECT') RETURNING id",

@@ -72,6 +72,21 @@ export interface BrandRequest {
   name: string
 }
 
+// Etapa 3 por rubro. Una característica en la página «Filtros». Las encendidas vienen primero, en su orden. valuesCount es 0
+// si todos sus valores son textos largos, que no sirven de opción.
+export interface SpecFilterDto {
+  key: string
+  name: string
+  productsCount: number
+  valuesCount: number
+  enabled: boolean
+}
+
+// Mirrors SpecFiltersRequest: las claves que filtran, en orden. Reemplaza la lista completa.
+export interface SpecFiltersRequest {
+  filters: string[]
+}
+
 // Mirrors AttributeValueRequest. Sin sortOrder, un valor nuevo va al final y uno editado conserva su lugar.
 export interface AttributeValueRequest {
   value: string

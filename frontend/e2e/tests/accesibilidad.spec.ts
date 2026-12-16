@@ -23,6 +23,7 @@ import {
   createVariableProduct,
   disableShipping,
   enableBankTransfer,
+  enableSpecFilter,
   generateVariants,
   setBrandAndSpecs,
   updateVariant,
@@ -107,6 +108,7 @@ test.beforeAll(async ({ browser }) => {
       { name: 'Material', value: 'Algodón' },
       { name: 'Origen', value: 'Chile' },
     ])
+    await enableSpecFilter(page, SLUG, 'Material')
     // Dos banners: con uno solo no hay flechas, puntos ni botón de pausa.
     await createBanner(page, SLUG, 'Temporada de té', 0)
     await createBanner(page, SLUG, 'Envíos a todo Chile', 1)
@@ -125,9 +127,19 @@ test('portada, tienda y producto', async ({ page }, testInfo) => {
   await expect(page.getByText('Destacado', { exact: true }).first()).toBeVisible()
   await expectAccessible(page, testInfo, 'tienda')
 
-  await page.goto(storeUrl(SLUG, '/shop?brand=andes-sur'))
-  await expect(page.getByRole('button', { name: 'Quitar el filtro de marca Andes Sur' })).toBeVisible()
-  await expectAccessible(page, testInfo, 'tienda-marca')
+  // Etapa 3 por rubro. Con un filtro de cada tipo marcado, en el computador y en un celular con los filtros abiertos.
+  await page.goto(storeUrl(SLUG, '/shop?brand=andes-sur&attr=color:rojo&spec=material:algodon'))
+  await expect(page.getByRole('button', { name: 'Quitar el filtro Marca: Andes Sur' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Algodón (1)' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Rojo (1)' })).toBeChecked()
+  await expectAccessible(page, testInfo, 'tienda-filtrada')
+
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Filtros (3)' }).click()
+  await expect(page.getByRole('button', { name: 'Ver 1 producto', exact: true })).toBeVisible()
+  await expectAccessible(page, testInfo, 'tienda-filtros-celular')
+  if (desktop) await page.setViewportSize(desktop)
 
   await openProduct(page, SLUG, PRODUCT.name)
   await expectAccessible(page, testInfo, 'producto')

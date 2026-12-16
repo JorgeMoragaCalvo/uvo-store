@@ -5,6 +5,9 @@
 // Etapa 2 (§5.1). El mismo producto lleva marca y características: se ven en la ficha, la marca lleva a los demás
 // productos de esa marca, y el buscador lo encuentra por cualquiera de ellas o por el SKU de una variante.
 //
+// Etapa 3 (§5.2). El comerciante enciende «Material» en «Filtros» y el comprador filtra por color, talla y material, en
+// el computador y en un celular.
+//
 // Una tienda sin POS: con el POS conectado solo se venden las variantes vinculadas, y eso ya lo cubren las pruebas
 // del backend (PosVariantsTest). Solo en escritorio (playwright.config.ts).
 
@@ -18,6 +21,7 @@ import {
   createShippingZone,
   createVariableProduct,
   disableShipping,
+  enableSpecFilter,
   generateVariants,
   openOrder,
   panelSession,
@@ -144,10 +148,81 @@ test('tienda: la ficha muestra marca y características, y la marca lleva a sus 
   await expect(polera).toBeVisible()
   await expect(taza).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Quitar el filtro de marca Andes Sur' }).click()
+  await page.getByRole('button', { name: 'Quitar el filtro Marca: Andes Sur' }).click()
   await expect(taza).toBeVisible()
   await expect(polera).toBeVisible()
   await expect(page).toHaveURL(/\/shop$/)
+})
+
+test('panel: enciende «Material» como filtro de la tienda', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+
+  await enableSpecFilter(page, SLUG, 'Material')
+
+  await page.reload()
+  await expect(page.getByRole('switch', { name: 'Mostrar Material como filtro' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Mostrar Cuidados como filtro' })).not.toBeChecked()
+})
+
+test('tienda: filtra por color, talla y material, con cuántos productos hay en cada opción', async ({ page }) => {
+  const polera = page.getByRole('link', { name: PRODUCT, exact: true })
+  const taza = page.getByRole('link', { name: OTHER_PRODUCT.name, exact: true })
+  const option = (name: string | RegExp) => page.getByRole('checkbox', { name })
+
+  await page.goto(storeUrl(SLUG, '/shop'))
+  await expect(page.getByText('2 productos', { exact: true })).toBeVisible()
+  // Marca y atributos salen solos; de las características, solo la encendida.
+  for (const name of ['Marca', 'Color', 'Talla', 'Material']) {
+    await expect(page.getByRole('group', { name, exact: true })).toBeVisible()
+  }
+  await expect(page.getByRole('group', { name: 'Cuidados' })).toHaveCount(0)
+
+  await option('Rojo (1)').click()
+  await expect(page.getByText('Color: Rojo', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 producto', { exact: true })).toBeVisible()
+  await expect(polera).toBeVisible()
+  await expect(taza).toHaveCount(0)
+
+  await option('M (1)').click()
+  await option('Algodón orgánico (1)').click()
+  await expect(page.getByText('Talla: M', { exact: true })).toBeVisible()
+  await expect(page.getByText('Material: Algodón orgánico', { exact: true })).toBeVisible()
+  await expect(polera).toBeVisible()
+
+  // Con stock, en M solo queda la roja: la azul está, pero en S. Es la misma variante la que tiene que cumplir todo.
+  await option('Solo en stock').click()
+  await expect(option(/^Azul/)).toHaveCount(0)
+  await expect(option('Rojo (1)')).toBeChecked()
+  await expect(polera).toBeVisible()
+  await page.getByRole('button', { name: 'Quitar el filtro Talla: M' }).click()
+  await expect(option('Azul (1)')).toBeVisible()
+
+  // Lo filtrado va en la dirección: al recargar, o en otro equipo, se ve lo mismo.
+  await page.reload()
+  await expect(option('Rojo (1)')).toBeChecked()
+  await expect(option('Algodón orgánico (1)')).toBeChecked()
+  await expect(page.getByText('Talla: M', { exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click()
+  await expect(page.getByText('2 productos', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/shop$/)
+})
+
+test('tienda en un celular: abre los filtros y llega a los resultados con «Ver 1 producto»', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(storeUrl(SLUG, '/shop'))
+  const rojo = page.getByRole('checkbox', { name: 'Rojo (1)' })
+  await expect(page.getByText('2 productos', { exact: true })).toBeVisible()
+  await expect(rojo).toBeHidden()
+
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click()
+  await rojo.click()
+  await page.getByRole('button', { name: 'Ver 1 producto', exact: true }).click()
+
+  await expect(rojo).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Filtros (1)' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByText('Color: Rojo', { exact: true })).toBeInViewport()
+  await expect(page.getByRole('link', { name: PRODUCT, exact: true })).toBeInViewport()
 })
 
 test('tienda: elige el color en un círculo, ve la oferta y compra con Webpay', async ({ page }) => {

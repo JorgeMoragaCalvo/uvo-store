@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useProductsStore } from '../stores/useProductsStore'
 import { useStoreSettingsStore } from '../stores/useStoreSettingsStore'
+import ActiveFilters from '../components/shop/ActiveFilters'
+import ShopFilters from '../components/shop/ShopFilters'
+import type { FilterEdit } from '../components/shop/ShopFilters'
 import ProductCard from '../components/ProductCard'
 import Loading from '../components/Loading'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
+import { useFacets } from '../hooks/useFacets'
+import { activeFilters, productCount, readShopFilters, toFilterParams } from '../utils/shopFilters'
+import type { ActiveFilter } from '../utils/shopFilters'
 import type { ProductSearchParams } from '../types/api'
 
 const PER_PAGE = 12
@@ -20,69 +27,65 @@ const SORT_OPTIONS: { label: string; sortBy: ProductSearchParams['sort_by']; sor
 export default function Shop() {
   const { slug } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { products, totalPages, page, loading, error } = useProductsStore()
+  const { products, totalElements, totalPages, page, loading, error } = useProductsStore()
   const search = useProductsStore((state) => state.search)
   const categories = useStoreSettingsStore((state) => state.categories)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [fieldsKey, setFieldsKey] = useState(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
 
-  const category = slug ?? searchParams.get('category') ?? ''
-  const brand = searchParams.get('brand') ?? ''
-  const searchTerm = searchParams.get('search') ?? ''
-  const minPrice = searchParams.get('min_price') ?? ''
-  const maxPrice = searchParams.get('max_price') ?? ''
-  const type = (searchParams.get('type') as ProductSearchParams['type']) ?? ''
-  const inStock = searchParams.get('in_stock') === 'true'
-  const onSale = searchParams.get('on_sale') === 'true'
+  const filters = readShopFilters(searchParams, slug)
+  const filterParams = toFilterParams(filters)
   const sortBy = (searchParams.get('sort_by') as ProductSearchParams['sort_by']) ?? 'createdAt'
   const sortOrder = (searchParams.get('sort_order') as ProductSearchParams['sort_order']) ?? 'desc'
   const currentPage = Number(searchParams.get('page') ?? '1')
 
-  // Etapa 2 por rubro. La URL trae el slug («nike»); el nombre («Nike») viene en los productos. Se recuerda, para que no
-  // cambie si otro filtro deja la lista vacía.
-  const foundBrand = products.find((product) => product.brand?.slug === brand)?.brand ?? null
-  const [knownBrand, setKnownBrand] = useState(foundBrand)
-  if (foundBrand && foundBrand.slug !== knownBrand?.slug) setKnownBrand(foundBrand)
-  const brandName = knownBrand?.slug === brand ? knownBrand.name : brand
-
   useEffect(() => {
-    search({
-      search: searchTerm || undefined,
-      category: category || undefined,
-      brand: brand || undefined,
-      type: type || undefined,
-      in_stock: inStock || undefined,
-      on_sale: onSale || undefined,
-      min_price: minPrice ? Number(minPrice) : undefined,
-      max_price: maxPrice ? Number(maxPrice) : undefined,
-      sort_by: sortBy,
-      sort_order: sortOrder,
-      per_page: PER_PAGE,
-      page: currentPage,
-    })
+    search({ ...filterParams, sort_by: sortBy, sort_order: sortOrder, per_page: PER_PAGE, page: currentPage })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, brand, searchTerm, type, inStock, onSale, minPrice, maxPrice, sortBy, sortOrder, currentPage])
+  }, [JSON.stringify(filterParams), sortBy, sortOrder, currentPage])
 
-  function updateParam(key: string, value: string | null, resetPage = true) {
-    const next = new URLSearchParams(searchParams)
-    if (value) next.set(key, value)
-    else next.delete(key)
+  const facets = useFacets(filterParams)
+  const active = activeFilters(filters, { facets, categories, products, categoryIsPage: slug !== undefined })
+
+  // El router aplica un cambio de la URL un instante después. Dos seguidos (salir de «Buscar» marcando una casilla) parten
+  // del último pedido y no del que todavía está en pantalla: si no, el segundo borraba el primero.
+  const latestParams = useRef(searchParams)
+  useEffect(() => {
+    latestParams.current = searchParams
+  }, [searchParams])
+
+  function changeParams(edit: FilterEdit, resetPage = true) {
+    const next = new URLSearchParams(latestParams.current)
+    edit(next)
     if (resetPage) next.delete('page')
+    latestParams.current = next
     setSearchParams(next)
   }
 
   function clearFilters() {
+    latestParams.current = new URLSearchParams()
     setSearchParams({})
+    setFieldsKey((key) => key + 1)
   }
 
-  function clearBrand() {
-    updateParam('brand', null)
+  function removeFilter(filter: ActiveFilter) {
+    changeParams(filter.remove)
     // El botón que se pulsó desaparece con el filtro.
     headingRef.current?.focus()
   }
 
+  function showResults() {
+    // Plegar los filtros antes de mover la página: están encima, y al irse cambian dónde quedan los productos.
+    flushSync(() => setFiltersOpen(false))
+    resultsRef.current?.focus({ preventScroll: true })
+    resultsRef.current?.scrollIntoView?.({ block: 'start' })
+  }
+
   const title = slug ? categories.find((c) => c.slug === slug)?.name ?? 'Categoría' : 'Todos los Productos'
-  useStoreTitle(searchTerm ? `Resultados para «${searchTerm}»` : title)
+  useStoreTitle(filters.search ? `Resultados para «${filters.search}»` : title)
+  const counted = !loading && !error
 
   return (
     <div className="mx-auto max-w-6xl p-4 py-8">
@@ -97,129 +100,42 @@ export default function Shop() {
         aria-controls="shop-filters"
         className="mb-4 rounded border border-gray-400 px-4 py-2 text-sm font-medium text-dark lg:hidden"
       >
-        {filtersOpen ? 'Ocultar filtros' : 'Filtros'}
+        {filtersOpen ? 'Ocultar filtros' : active.length > 0 ? `Filtros (${active.length})` : 'Filtros'}
       </button>
 
       <div className="grid gap-6 lg:grid-cols-4">
-        <aside id="shop-filters" className={`${filtersOpen ? 'block' : 'hidden'} space-y-6 lg:col-span-1 lg:block`}>
-          <div>
-            <label htmlFor="shop-search" className="mb-1 block text-sm font-medium text-dark">Buscar</label>
-            <input
-              id="shop-search"
-              type="search"
-              defaultValue={searchTerm}
-              onBlur={(event) => updateParam('search', event.target.value || null)}
-              placeholder="Buscar productos..."
-              className="w-full rounded border border-gray-400 px-3 py-1.5 text-base sm:text-sm"
-            />
-          </div>
+        <ShopFilters
+          id="shop-filters"
+          open={filtersOpen}
+          filters={filters}
+          facets={facets}
+          categories={slug ? null : categories}
+          fieldsKey={fieldsKey}
+          resultsLabel={counted ? `Ver ${productCount(totalElements)}` : 'Ver productos'}
+          onChange={changeParams}
+          onClear={clearFilters}
+          onShowResults={showResults}
+        />
 
-          {!slug && (
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-dark">Categoría</legend>
-              <div className="space-y-1 text-sm text-secondary">
-                <label className="flex items-center gap-2">
-                  <input type="radio" name="category" checked={category === ''} onChange={() => updateParam('category', null)} />
-                  Todas
-                </label>
-                {categories.map((c) => (
-                  <label key={c.id} className="flex items-center gap-2">
-                    <input type="radio" name="category" checked={category === c.slug} onChange={() => updateParam('category', c.slug)} />
-                    {c.name}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
+        {/* El margen de scroll deja los resultados bajo el encabezado, que es fijo. */}
+        <div ref={resultsRef} tabIndex={-1} className="min-w-0 scroll-mt-32 outline-none lg:col-span-3">
+          <ActiveFilters filters={active} onRemove={removeFilter} />
 
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-dark">Precio</legend>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                aria-label="Precio mínimo"
-                defaultValue={minPrice}
-                onBlur={(event) => updateParam('min_price', event.target.value || null)}
-                placeholder="Mín"
-                className="w-full rounded border border-gray-400 px-2 py-1.5 text-base sm:text-sm"
-              />
-              <span aria-hidden="true" className="text-secondary">-</span>
-              <input
-                type="number"
-                aria-label="Precio máximo"
-                defaultValue={maxPrice}
-                onBlur={(event) => updateParam('max_price', event.target.value || null)}
-                placeholder="Máx"
-                className="w-full rounded border border-gray-400 px-2 py-1.5 text-base sm:text-sm"
-              />
-            </div>
-          </fieldset>
-
-          <div>
-            <label htmlFor="shop-type" className="mb-2 block text-sm font-medium text-dark">Tipo</label>
-            <select
-              id="shop-type"
-              value={type}
-              onChange={(event) => updateParam('type', event.target.value || null)}
-              className="w-full rounded border border-gray-400 px-2 py-1.5 text-base sm:text-sm"
-            >
-              <option value="">Todos</option>
-              <option value="SIMPLE">Simple</option>
-              <option value="VARIABLE">Con variaciones</option>
-            </select>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-secondary">
-            <input
-              type="checkbox"
-              checked={inStock}
-              onChange={(event) => updateParam('in_stock', event.target.checked ? 'true' : null)}
-            />
-            Solo en stock
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-secondary">
-            <input
-              type="checkbox"
-              checked={onSale}
-              onChange={(event) => updateParam('on_sale', event.target.checked ? 'true' : null)}
-            />
-            En oferta
-          </label>
-
-          <button type="button" onClick={clearFilters} className="text-sm text-primary underline">
-            Limpiar filtros
-          </button>
-        </aside>
-
-        <div className="lg:col-span-3">
           <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-            {/* Aquí y no entre los filtros, que en el celular están plegados: se llega desde la ficha, y hay que ver por
-                qué no están todos los productos. */}
-            {brand && (
-              <p className="mr-auto flex items-center gap-1 rounded-full border border-gray-400 py-0.5 pl-3 pr-1 text-sm text-dark">
-                <span>Marca: {brandName}</span>
-                <button
-                  type="button"
-                  onClick={clearBrand}
-                  aria-label={`Quitar el filtro de marca ${brandName}`}
-                  className="size-7 rounded-full text-lg leading-none text-secondary hover:text-dark"
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              </p>
-            )}
+            {/* Vacío mientras carga, y siempre en la página: así el lector de pantalla anuncia cada resultado nuevo. */}
+            <p role="status" className="mr-auto text-sm text-secondary">
+              {counted ? productCount(totalElements) : ''}
+            </p>
             <label htmlFor="shop-sort" className="text-sm text-secondary">Ordenar por</label>
             <select
               id="shop-sort"
               value={`${sortBy}:${sortOrder}`}
               onChange={(event) => {
                 const [newSortBy, newSortOrder] = event.target.value.split(':')
-                const next = new URLSearchParams(searchParams)
-                next.set('sort_by', newSortBy)
-                next.set('sort_order', newSortOrder)
-                next.delete('page')
-                setSearchParams(next)
+                changeParams((params) => {
+                  params.set('sort_by', newSortBy)
+                  params.set('sort_order', newSortOrder)
+                })
               }}
               className="rounded border border-gray-400 px-2 py-1.5 text-base sm:text-sm"
             >
@@ -252,11 +168,7 @@ export default function Shop() {
                 <button
                   key={p}
                   type="button"
-                  onClick={() => {
-                    const next = new URLSearchParams(searchParams)
-                    next.set('page', String(p))
-                    setSearchParams(next)
-                  }}
+                  onClick={() => changeParams((params) => params.set('page', String(p)), false)}
                   aria-label={`Página ${p}`}
                   aria-current={p === page ? 'page' : undefined}
                   className={`size-9 rounded text-sm sm:size-8 ${p === page ? 'bg-primary text-white' : 'border border-gray-400 text-dark'}`}

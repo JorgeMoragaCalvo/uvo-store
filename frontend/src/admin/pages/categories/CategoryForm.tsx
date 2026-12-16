@@ -173,10 +173,9 @@ export default function CategoryForm() {
                   <p>Ejemplo: «Labiales» con padre «Maquillaje».</p>
                   <p>Si es una categoría principal, deja «Sin categoría padre».</p>
                   <p>
-                    Ten en cuenta: por ahora la tienda muestra solo las categorías principales en el menú, el pie de
-                    página, la portada y el filtro de la Tienda. Los productos de una subcategoría se encuentran en
-                    «Todos los productos», con el buscador o con su enlace directo, pero no al entrar a la categoría
-                    padre.
+                    Al entrar a la categoría padre se ven también los productos de sus subcategorías activas. Ten en
+                    cuenta: por ahora la tienda muestra solo las categorías principales en el menú, el pie de página, la
+                    portada y el filtro de la Tienda. A una subcategoría se llega con su enlace directo.
                   </p>
                   <p>Una categoría que tiene subcategorías no se puede eliminar.</p>
                 </FieldHelp>

@@ -169,10 +169,9 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
   - Ejemplo: «Labiales» con padre «Maquillaje».
   - Si es una categoría principal, deja «Sin categoría padre».
   - Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías.
+  - Al entrar a la categoría padre, el comprador ve también los productos de sus subcategorías activas.
   - Por ahora la tienda muestra solo las categorías principales en el menú, el pie de página, la portada y el filtro
-    de la Tienda.
-  - Los productos de una subcategoría se encuentran en «Todos los productos», con el buscador o con su enlace directo,
-    pero no al entrar a la categoría padre.
+    de la Tienda. A una subcategoría se llega con su enlace directo.
   - Una categoría que tiene subcategorías vigentes no se puede eliminar (ver «Desactivar, eliminar o descontinuar»).
 - **Orden:** define en qué lugar aparece la categoría en la tienda.
   - El número más bajo va primero.
@@ -286,10 +285,50 @@ Para quitarla, elige **Sin marca** en el mismo campo y pulsa **Guardar**.
 
 **Lo que ve el comprador**
 - La marca, sobre el nombre del producto, en las tarjetas y en la ficha. En la ficha es un enlace: al pulsarlo se ven
-  todos los productos de esa marca, con el aviso «Marca: Nike» y una **×** para quitar el filtro.
+  todos los productos de esa marca, con la etiqueta «Marca: Nike» y una **×** para quitar el filtro.
 - Las características, en la ficha, después de la descripción.
 - El buscador de la tienda encuentra un producto por su nombre, descripción, SKU, marca, características y el SKU de
   cualquiera de sus variantes activas. Las tildes cuentan: «algodon» no encuentra «Algodón».
+
+### Filtros de la tienda (`Filtros`)
+
+En la **Tienda**, el comprador puede marcar marcas, tallas, colores y características para encontrar lo que busca. La marca
+y los atributos de las variantes (Talla, Color) aparecen solos. Las características, como Material, las eliges tú.
+
+**Mostrar una característica como filtro**
+1. Agrégala primero a tus productos (ver «Marca y características»).
+2. En el menú, pulsa **Filtros**. Hay una fila por característica, con cuántos **Productos** la tienen y cuántos **Valores
+   distintos** suma.
+3. En la fila que quieras, enciende **Mostrar como filtro**. Aparece un aviso: «Material» ahora es un filtro de la tienda.
+   Se guarda al momento: no hay botón Guardar.
+4. Repite con las demás. Las encendidas suben al principio de la lista.
+5. Con las flechas **Subir** y **Bajar** fija el orden en que las verá el comprador.
+
+Para dejar de mostrar una, apaga su interruptor. La característica sigue en la ficha de los productos.
+
+- **Cuáles encender:** las que se repiten entre productos, como Material, Tipo de piel o Voltaje. Un texto propio de cada
+  producto, como Modo de uso, no ayuda a filtrar.
+- Hasta 10 características como filtro.
+- Un valor de más de 100 caracteres no es una opción. Si todos son así, como una lista de ingredientes, el interruptor queda
+  bloqueado y la fila lo explica.
+- «Algodón», «algodon» y «ALGODÓN» cuentan como el mismo valor. «Algodón» y «Algodón orgánico», no: escribe los valores
+  siempre igual.
+- Ver la página requiere `products.view`; cambiar algo, `products.manage`.
+
+**Lo que ve el comprador en la Tienda**
+- Una casilla por opción, con cuántos productos tiene: «Algodón (12)». Los colores llevan su círculo. Las opciones sin
+  productos no se muestran, y si hay más de 8 aparece **Ver las N**.
+- Si marca dos opciones del mismo filtro, ve los productos de ambas: Nike y Adidas. Si marca opciones de filtros distintos,
+  ve los que cumplen todo.
+- «Talla: M» con «Color: Azul» muestra solo los productos que tienen **esa combinación** en una variante activa. Si además
+  marca **Solo en stock**, esa misma variante debe tener unidades.
+- El filtro de precio y el orden por precio usan el que se ve en la tarjeta. Un producto de $10.000 en oferta a $7.000 sale
+  al pedir hasta $8.000 y se ordena como uno de $7.000, solo mientras la oferta rige.
+- Sobre los productos hay una etiqueta por cada filtro, con una **×** para quitarlo, y la cantidad de productos que quedan.
+  **Limpiar filtros** los quita todos.
+- En el celular, el botón **Filtros** los abre y dice cuántos hay puestos: «Filtros (2)». Al final, **Ver 12 productos**
+  los cierra y lleva a los resultados.
+- Los filtros quedan en la dirección de la página: puedes copiarla y compartir, por ejemplo, «poleras azules talla M».
 
 ### Productos con variantes y atributos
 

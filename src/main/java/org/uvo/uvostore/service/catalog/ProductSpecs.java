@@ -2,6 +2,7 @@ package org.uvo.uvostore.service.catalog;
 
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductSpec;
+import org.uvo.uvostore.entity.catalog.SpecKeys;
 import org.uvo.uvostore.service.BusinessException;
 
 import java.util.ArrayList;
@@ -15,8 +16,9 @@ import java.util.Set;
  * Etapa 2 por rubro. Las características de un producto («Material: Algodón»): sus reglas, cómo se guardan y en qué orden
  * salen.
  *
- * <p>Un nombre puede repetirse con otro valor («Tipo de piel: Seca» y «Tipo de piel: Mixta»): así cada valor podrá ser
- * una opción del filtro de la Etapa 3. Lo que no se repite es la misma pareja.
+ * <p>Un nombre puede repetirse con otro valor («Tipo de piel: Seca» y «Tipo de piel: Mixta»): así cada valor es una
+ * opción del filtro de la tienda. Lo que no se repite es la misma pareja, tampoco con otras tildes o mayúsculas: en el
+ * filtro sería la misma opción ({@link SpecKeys}).
  */
 final class ProductSpecs {
 
@@ -54,7 +56,7 @@ final class ProductSpecs {
             if (value.length() > MAX_VALUE) {
                 throw new BusinessException("El valor de «" + name + "» puede tener hasta " + MAX_VALUE + " caracteres.");
             }
-            if (!seen.add((name + "\n" + value).toLowerCase(Locale.ROOT))) {
+            if (!seen.add(pairKey(name, value))) {
                 throw new BusinessException("La característica «" + name + ": " + shorten(value) + "» está repetida.");
             }
             clean.add(new ProductSpecCommand(name, value));
@@ -90,6 +92,12 @@ final class ProductSpecs {
 
     private static List<ProductSpec> ordered(Product product) {
         return product.getSpecs().stream().sorted(Comparator.comparingInt(ProductSpec::getSortOrder)).toList();
+    }
+
+    // Un nombre sin letras ni números no tiene clave: se compara tal cual.
+    private static String pairKey(String name, String value) {
+        String nameKey = SpecKeys.nameKey(name);
+        return (nameKey == null ? name.toLowerCase(Locale.ROOT) : nameKey) + "\n" + SpecKeys.normalizedValue(value);
     }
 
     // Un textarea manda \r\n: con \n, el largo y la comparación son los mismos que ve el comerciante.

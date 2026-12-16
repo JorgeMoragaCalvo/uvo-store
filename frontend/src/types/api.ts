@@ -151,11 +151,40 @@ export interface Attribute {
   values: AttributeValue[]
 }
 
-export interface ProductSearchParams {
+// Etapa 3 por rubro. Una opción de un filtro de la tienda: `key` va en la URL y `count` es cuántos productos salen al
+// marcarla, con los demás filtros que ya están puestos.
+export interface FacetOption {
+  key: string
+  name: string
+  colorHex: string | null
+  count: number
+}
+
+// Mirrors FacetGroupDto. `type` es null en una característica.
+export interface FacetGroup {
+  key: string
+  name: string
+  type: AttributeType | null
+  options: FacetOption[]
+}
+
+// Mirrors ProductFacetsDto.
+export interface ProductFacets {
+  brands: FacetOption[]
+  attributes: FacetGroup[]
+  specs: FacetGroup[]
+}
+
+// Los filtros que reciben por igual el listado de productos y sus conteos.
+export interface ProductFilterParams {
   search?: string
   category?: string
-  // El slug de la marca.
-  brand?: string
+  // Slugs de marca. Se combinan con «o», igual que los valores de un mismo atributo o característica.
+  brand?: string[]
+  // `atributo:valor`, por sus slugs: `talla:m`.
+  attr?: string[]
+  // `característica:valor`, por sus claves: `material:algodon`.
+  spec?: string[]
   type?: 'SIMPLE' | 'VARIABLE'
   featured?: boolean
   in_stock?: boolean
@@ -163,6 +192,9 @@ export interface ProductSearchParams {
   on_sale?: boolean
   min_price?: number
   max_price?: number
+}
+
+export interface ProductSearchParams extends ProductFilterParams {
   sort_by?: 'name' | 'price' | 'createdAt' | 'stock'
   sort_order?: 'asc' | 'desc'
   per_page?: number

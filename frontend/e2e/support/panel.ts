@@ -227,6 +227,13 @@ export async function setBrandAndSpecs(
   await expect(page).toHaveURL(/\/admin\/products$/)
 }
 
+/** Etapa 3 por rubro. En «Filtros», enciende una característica como filtro de la tienda. Se guarda al momento. */
+export async function enableSpecFilter(page: Page, slug: string, name: string): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/filters'))
+  await page.getByRole('switch', { name: `Mostrar ${name} como filtro` }).click()
+  await expect(page.getByText(`«${name}» ahora es un filtro de la tienda`)).toBeVisible()
+}
+
 /** PNG de 1×1: el backend reconoce la imagen por su firma, no por el nombre ni el tipo declarado. */
 export const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

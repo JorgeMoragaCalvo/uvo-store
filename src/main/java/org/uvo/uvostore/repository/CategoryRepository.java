@@ -3,6 +3,8 @@ package org.uvo.uvostore.repository;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.uvo.uvostore.entity.catalog.Category;
 
@@ -24,4 +26,19 @@ public interface CategoryRepository extends JpaRepository<Category, Long>, JpaSp
     List<Category> findByStoreIdAndDiscontinuedAtIsNullOrderByNameAsc(Long storeId);
     List<Category> findByStoreIdAndDiscontinuedAtIsNotNullOrderByNameAsc(Long storeId);
     Optional<Category> findByStoreIdAndName(Long storeId, String name); // PosSyncService::getOrCreateCategory()
+
+    /** Etapa 3 por rubro. El árbol de categorías, sin cargar las entidades. */
+    interface CategoryNode {
+        Long getId();
+
+        Long getParentId();
+
+        String getSlug();
+
+        boolean getActive();
+    }
+
+    @Query("select c.id as id, c.parent.id as parentId, c.slug as slug, c.active as active "
+            + "from Category c where c.store.id = :storeId")
+    List<CategoryNode> findNodesByStoreId(@Param("storeId") Long storeId);
 }

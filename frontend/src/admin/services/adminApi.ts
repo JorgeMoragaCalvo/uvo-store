@@ -8,6 +8,8 @@ import type {
   AttributeValueRequest,
   BrandDto,
   BrandRequest,
+  SpecFilterDto,
+  SpecFiltersRequest,
   VariationRequest,
   BankTransferUpdate,
   TransferInstitutionGroup,
@@ -211,6 +213,11 @@ export const adminApi = {
     create: (request: BrandRequest): Promise<BrandDto> => client.post('/brands', request),
     update: (id: number, request: BrandRequest): Promise<BrandDto> => client.put(`/brands/${id}`, request),
     delete: (id: number): Promise<void> => client.delete(`/brands/${id}`),
+  },
+  // Etapa 3 por rubro. Qué características sirven de filtro en la tienda; guardar devuelve la lista como quedó.
+  specFilters: {
+    list: (): Promise<SpecFilterDto[]> => client.get('/spec-filters'),
+    replace: (request: SpecFiltersRequest): Promise<SpecFilterDto[]> => client.put('/spec-filters', request),
   },
   categories: {
     // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que

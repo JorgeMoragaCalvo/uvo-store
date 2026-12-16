@@ -8,6 +8,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AllArgsConstructor;
@@ -54,6 +56,14 @@ public class ProductSpec {
     @Column(nullable = false, length = 2000)
     private String value;
 
+    // V42. Con estas claves filtra la tienda. Las pone la entidad al guardarse, para que ningún camino las olvide; nulas
+    // si el dato no sirve de filtro.
+    @Column(name = "name_key", length = 60)
+    private String nameKey;
+
+    @Column(name = "value_key", length = SpecKeys.MAX_VALUE_KEY)
+    private String valueKey;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private int sortOrder = 0;
@@ -65,4 +75,11 @@ public class ProductSpec {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    @PrePersist
+    @PreUpdate
+    void fillKeys() {
+        nameKey = SpecKeys.nameKey(name);
+        valueKey = SpecKeys.valueKey(value);
+    }
 }
