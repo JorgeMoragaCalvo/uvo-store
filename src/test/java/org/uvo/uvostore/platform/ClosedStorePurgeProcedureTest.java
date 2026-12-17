@@ -111,7 +111,7 @@ class ClosedStorePurgeProcedureTest {
 
         List<String> imagePaths = runPurge(filled.storeId);
         assertThat(imagePaths).contains("products/p.png", "products/gallery.png", "variations/v.png",
-                "categories/c.png", "banners/b.png", "banners/mobile/b.png", "logos/l.png", "favicons/f.png",
+                "categories/c.png", "size-guides/g.png", "banners/b.png", "banners/mobile/b.png", "logos/l.png", "favicons/f.png",
                 "avatars/a.png");
         runAuditPurge(filled.storeId);
 
@@ -279,8 +279,8 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("INSERT INTO pos_webhook_receipts (key_id, nonce) VALUES (?, ?)", "purga-" + companyId,
                 "nonce-de-la-purga-" + seq);
 
-        long categoryId = insert("INSERT INTO categories (store_id, name, slug, active, is_featured, sort_order, image) "
-                + "VALUES (?, 'Cat', ?, true, false, 0, 'categories/c.png') RETURNING id", id, "cat-" + seq);
+        long categoryId = insert("INSERT INTO categories (store_id, name, slug, active, is_featured, sort_order, image, "
+                + "size_guide_image) VALUES (?, 'Cat', ?, true, false, 0, 'categories/c.png', 'size-guides/g.png') RETURNING id", id, "cat-" + seq);
         long productId = insert("INSERT INTO products (store_id, category_id, name, slug, sku, product_type, price, stock, "
                 + "manage_stock, active, featured, is_featured, is_new, is_on_sale, sort_order, views_count, sales_count, featured_image) "
                 + "VALUES (?, ?, 'Prod', ?, ?, 'VARIABLE', 1000, 5, true, true, false, false, false, false, 0, 0, 0, 'products/p.png') "

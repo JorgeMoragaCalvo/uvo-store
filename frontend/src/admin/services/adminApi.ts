@@ -243,6 +243,8 @@ export const adminApi = {
     delete: (id: number): Promise<DeletionResultDto> => client.delete(`/categories/${id}`),
     restore: (id: number): Promise<CategoryDto> => client.post(`/categories/${id}/restore`),
     removeImage: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/image`),
+    // V44. Borra la imagen y el texto de la guía propia.
+    removeSizeGuide: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/size-guide`),
   },
   reports: {
     sales: {

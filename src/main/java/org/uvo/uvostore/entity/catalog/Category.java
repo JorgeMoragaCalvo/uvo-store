@@ -58,6 +58,14 @@ public class Category {
 
     private String icon;
 
+    // V44. La guía de tallas propia, o null. Las que no tienen usan la de su categoría padre (SizeGuides).
+    @Column(name = "size_guide_image")
+    private String sizeGuideImage;
+
+    // Acompaña a la imagen: sin ella no hay texto (lo exige el CHECK).
+    @Column(name = "size_guide_text")
+    private String sizeGuideText;
+
     @Column(nullable = false)
     @Builder.Default
     private boolean active = true;

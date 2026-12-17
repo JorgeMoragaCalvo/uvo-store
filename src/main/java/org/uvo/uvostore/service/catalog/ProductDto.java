@@ -37,6 +37,9 @@ public record ProductDto(
         List<VariantOptionDto> variantOptions,
         // Etapa 2 por rubro: las características, en el orden del comerciante. Un nombre puede repetirse con otro valor.
         List<ProductSpecDto> specs,
+        // Etapa 5 por rubro: la guía de tallas de su categoría, o la de la categoría padre más cercana que tenga. Solo viene
+        // en la ficha (GET /api/v1/products/{slug}): en los listados es null, porque buscarla cuesta consultas por producto.
+        SizeGuideDto sizeGuide,
         Instant createdAt,
         Instant updatedAt
 ) {

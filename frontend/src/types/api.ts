@@ -87,8 +87,17 @@ export interface Product {
   variantOptions: VariantOption[]
   // Las características, en el orden que eligió el comerciante.
   specs: ProductSpec[]
+  // Etapa 5 por rubro: la guía de tallas de su categoría, o la heredada de la categoría padre. Solo viene en la ficha
+  // (getBySlug); en los listados es null.
+  sizeGuide: SizeGuide | null
   createdAt: string
   updatedAt: string
+}
+
+export interface SizeGuide {
+  image: string
+  // Las indicaciones del comerciante, con sus saltos de línea.
+  text: string | null
 }
 
 // Etapa 1 por rubro. `type` decide cómo se dibuja: círculos de color, botones o una lista desplegable.

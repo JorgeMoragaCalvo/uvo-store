@@ -182,6 +182,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 |---|---|---|---|---|
 | Producto (destacada y galería) | Cuadrada y recortada al centro | 1200×1200 px (mínimo 800×800) | WebP o JPG | Hasta 200 KB |
 | Categoría | Círculo de 64 px en la portada | 300×300 px | WebP o JPG | Hasta 50 KB |
+| Guía de tallas | Entera, en una ventana de la ficha; unos 350 px de ancho en el celular | 1200 px de ancho | PNG o WebP | Hasta 150 KB |
 | Banner (escritorio) | Todo el ancho, en proporción 16:7 | 1920×840 px | WebP o JPG | Hasta 300 KB |
 | Banner (mobile) | Celulares, en proporción 4:3 | 1080×810 px | WebP o JPG | Hasta 200 KB |
 | Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
@@ -195,6 +196,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 - **Banner:** sin imagen mobile, el celular muestra solo la franja central de la de escritorio (unos 1120 de los
   1920 px), así que deja ahí lo importante. No pongas texto dentro de la imagen: usa Título, Descripción y Botón.
 - **Favicon:** usa una letra o un símbolo simple, no el logo completo.
+- **Guía de tallas:** usa letra grande y pocas columnas, para que se lea en el celular.
 
 ## 6. Catálogo
 
@@ -217,6 +219,28 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
   - Solo cuenta para las categorías principales.
 - En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
 - **Imagen** y **Activa.**
+- **Guía de tallas:** ver la sección siguiente.
+
+### Guía de tallas
+
+Es una imagen con las medidas de cada talla. En la ficha del producto aparece el botón **Guía de tallas**, sobre los colores
+y las tallas, y el comprador la abre sin salir de la página.
+
+**Subirla**
+1. En `Categorías`, pulsa el lápiz de la categoría, por ejemplo «Mujer».
+2. Baja hasta la tarjeta **Guía de tallas**.
+3. En **Imagen de la guía**, elige el archivo.
+4. En **Indicaciones (opcional)**, escribe lo que ayude a elegir: «Si estás entre dos tallas, elige la mayor». Escribe
+   también las medidas: quien usa un lector de pantalla no puede leer la imagen.
+5. Pulsa **Guardar**.
+
+**A qué productos les sirve**
+- A los de esa categoría y a los de sus subcategorías. Una guía en «Mujer» cubre «Poleras» y «Vestidos».
+- Una subcategoría con guía propia usa la suya. Mientras no tenga, su formulario dice de qué categoría la toma.
+- Un producto sin categoría no muestra guía.
+
+**Quitarla:** en la misma tarjeta, pulsa **Quitar guía**. Se borran la imagen y las indicaciones en el momento, sin
+pulsar Guardar.
 
 ### Crear un producto (`Productos → Nuevo`)
 
@@ -412,6 +436,11 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
   elimina: desactívala.
 - El precio que muestra la tienda antes de elegir es el de la variante activa más barata, y el stock del producto es la
   suma de sus variantes activas.
+
+**Vender por metro, kilo o litro**
+- La tienda vende unidades enteras: no se puede pedir 2,5 m. Vende medidas fijas, cada una como una variante.
+- Ejemplo: el producto «Cable 2,5 mm» con el atributo «Largo» y los valores «Rollo de 10 m», «Rollo de 25 m» y «Rollo de
+  100 m». Cada rollo tiene su precio y su stock.
 
 **Lo que ve el comprador**
 - Elige cada opción con botones, círculos de color o una lista, según el tipo del atributo.

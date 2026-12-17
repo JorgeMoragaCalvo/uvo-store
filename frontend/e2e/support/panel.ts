@@ -282,6 +282,42 @@ export async function createBanner(page: Page, slug: string, title: string, sort
   await expect(page).toHaveURL(/\/admin\/banners$/)
 }
 
+/**
+ * Etapa 5 por rubro. Una categoría, con su categoría padre y su guía de tallas (la imagen y las indicaciones) si vienen.
+ * Termina en la lista de categorías.
+ */
+export async function createCategory(
+  page: Page,
+  slug: string,
+  name: string,
+  options: { parent?: string; sizeGuideText?: string } = {},
+): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/categories/new'))
+  await page.getByLabel('Nombre', { exact: true }).fill(name)
+  if (options.parent) {
+    await page.getByRole('combobox', { name: 'Categoría padre' }).click()
+    await page.getByRole('option', { name: options.parent, exact: true }).click()
+  }
+  if (options.sizeGuideText) {
+    const guide = { name: 'tallas.png', mimeType: 'image/png', buffer: PNG_1X1 }
+    await page.getByLabel('Imagen de la guía', { exact: true }).setInputFiles(guide)
+    await page.getByLabel('Indicaciones (opcional)').fill(options.sizeGuideText)
+  }
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Categoría creada')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/categories$/)
+}
+
+/** Etapa 5 por rubro. Cambia la categoría de un producto y lo guarda. Termina en la lista de productos. */
+export async function setProductCategory(page: Page, slug: string, productId: number, category: string): Promise<void> {
+  await page.goto(storeUrl(slug, `/admin/products/${productId}/edit`))
+  await page.getByRole('combobox', { name: 'Categoría' }).click()
+  await page.getByRole('option', { name: category, exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Producto actualizado')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/products$/)
+}
+
 /** La celda de stock de un producto en `/admin/products` (columnas: Producto, SKU, Precio, Stock…). */
 export async function expectStockInList(page: Page, slug: string, sku: string, stock: number): Promise<void> {
   await page.goto(storeUrl(slug, '/admin/products'))

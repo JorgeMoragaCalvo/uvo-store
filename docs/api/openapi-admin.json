@@ -743,6 +743,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "sizeGuideImage" : {
+            "type" : "string"
+          },
+          "sizeGuideText" : {
+            "type" : "string"
+          },
           "slug" : {
             "type" : "string"
           },
@@ -792,6 +798,13 @@
           "parentId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "sizeGuideImage" : {
+            "format" : "binary",
+            "type" : "string"
+          },
+          "sizeGuideText" : {
+            "type" : "string"
           },
           "sortOrder" : {
             "format" : "int32",
@@ -2068,6 +2081,9 @@
           "shortDescription" : {
             "type" : "string"
           },
+          "sizeGuide" : {
+            "$ref" : "#/components/schemas/SizeGuideDto"
+          },
           "sku" : {
             "type" : "string"
           },
@@ -2864,6 +2880,17 @@
           "sortOrder" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "SizeGuideDto" : {
+        "properties" : {
+          "image" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -4196,6 +4223,36 @@
     "/api/admin/categories/{id}/restore" : {
       "post" : {
         "operationId" : "restore_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Categorías (admin)" ]
+      }
+    },
+    "/api/admin/categories/{id}/size-guide" : {
+      "delete" : {
+        "operationId" : "removeSizeGuide",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",

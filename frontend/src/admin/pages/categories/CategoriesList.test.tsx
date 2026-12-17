@@ -28,6 +28,8 @@ function category(overrides: Partial<CategoryDto> = {}): CategoryDto {
     sortOrder: 0,
     parent: null,
     children: [],
+    sizeGuideImage: null,
+    sizeGuideText: null,
     productsCount: 0,
     ...overrides,
   }

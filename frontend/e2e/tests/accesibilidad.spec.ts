@@ -19,6 +19,7 @@ import {
   chooseBusinessType,
   createAttribute,
   createBanner,
+  createCategory,
   createProduct,
   createShippingZone,
   createVariableProduct,
@@ -28,6 +29,7 @@ import {
   generateVariants,
   login,
   setBrandAndSpecs,
+  setProductCategory,
   updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
@@ -112,6 +114,9 @@ test.beforeAll(async ({ browser }) => {
       { name: 'Origen', value: 'Chile' },
     ])
     await enableSpecFilter(page, SLUG, 'Material')
+    // Etapa 5 por rubro. La guía de tallas, con su botón en la ficha.
+    await createCategory(page, SLUG, 'Mujer', { sizeGuideText: 'Si estás entre dos tallas, elige la mayor.' })
+    await setProductCategory(page, SLUG, variableId, 'Mujer')
     // Dos banners: con uno solo no hay flechas, puntos ni botón de pausa.
     await createBanner(page, SLUG, 'Temporada de té', 0)
     await createBanner(page, SLUG, 'Envíos a todo Chile', 1)
@@ -157,6 +162,11 @@ test('producto con variantes', async ({ page }, testInfo) => {
   await expect(page.getByText('Precio anterior:')).toBeAttached()
   await expect(page.getByRole('heading', { name: 'Características' })).toBeVisible()
   await expectAccessible(page, testInfo, 'producto-variantes')
+
+  // Etapa 5 por rubro.
+  await page.getByRole('button', { name: 'Guía de tallas' }).click()
+  await expect(page.getByRole('dialog', { name: 'Guía de tallas' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'guia-de-tallas')
 })
 
 test('carrito: diálogo y página', async ({ page }, testInfo) => {
@@ -245,4 +255,13 @@ test('panel: rubro de la tienda y lo que sugiere', async ({ page }, testInfo) =>
   await page.goto(storeUrl(SLUG, '/admin/attributes'))
   await expect(page.getByText('Botones', { exact: true })).toBeVisible()
   await expectAccessible(page, testInfo, 'atributos')
+})
+
+// Etapa 5 por rubro. La tarjeta «Guía de tallas» de una categoría que tiene una.
+test('panel: guía de tallas de una categoría', async ({ page }, testInfo) => {
+  await login(page, SLUG, OWNER_EMAIL, PASSWORD)
+  await page.goto(storeUrl(SLUG, '/admin/categories'))
+  await page.getByRole('link', { name: 'Editar Mujer' }).click()
+  await expect(page.getByRole('img', { name: 'Guía de tallas actual' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'guia-de-tallas-panel')
 })

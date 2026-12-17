@@ -29,6 +29,9 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
+  // V44. La guía de tallas propia. La heredada de la categoría padre no viene aquí.
+  sizeGuideImage: string | null
+  sizeGuideText: string | null
   // Productos asignados directamente: en el panel, todos menos los descontinuados; en la API pública, solo los activos.
   productsCount: number
 }

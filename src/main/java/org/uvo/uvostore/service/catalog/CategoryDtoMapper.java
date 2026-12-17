@@ -25,6 +25,8 @@ final class CategoryDtoMapper {
                 category.getChildren().stream()
                         .map(child -> new CategoryRefDto(child.getId(), child.getName(), child.getSlug()))
                         .toList(),
+                fileStorageService.publicUrl(category.getSizeGuideImage()),
+                category.getSizeGuideText(),
                 productsCount
         );
     }

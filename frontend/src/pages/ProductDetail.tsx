@@ -4,6 +4,7 @@ import api from '../services/api'
 import { useCartStore } from '../stores/useCartStore'
 import { useNotificationStore } from '../stores/useNotificationStore'
 import ProductCard from '../components/ProductCard'
+import SizeGuide from '../components/SizeGuide'
 import Loading from '../components/Loading'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
 import { formatCurrency } from '../utils/currency'
@@ -291,6 +292,9 @@ export default function ProductDetail() {
           </div>
 
           {product.shortDescription && <p className="mb-4 text-sm text-secondary">{product.shortDescription}</p>}
+
+          {/* Antes de las opciones: se mira para elegir la talla, no después. */}
+          {product.sizeGuide && <SizeGuide guide={product.sizeGuide} />}
 
           {options.map((option, optionIndex) => {
             const chosen = option.values.find((value) => value.id === selected[option.slug])

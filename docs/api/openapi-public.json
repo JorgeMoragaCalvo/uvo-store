@@ -286,6 +286,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "sizeGuideImage" : {
+            "type" : "string"
+          },
+          "sizeGuideText" : {
+            "type" : "string"
+          },
           "slug" : {
             "type" : "string"
           },
@@ -809,6 +815,9 @@
           "shortDescription" : {
             "type" : "string"
           },
+          "sizeGuide" : {
+            "$ref" : "#/components/schemas/SizeGuideDto"
+          },
           "sku" : {
             "type" : "string"
           },
@@ -1191,6 +1200,17 @@
             "type" : "array"
           },
           "region" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SizeGuideDto" : {
+        "properties" : {
+          "image" : {
+            "type" : "string"
+          },
+          "text" : {
             "type" : "string"
           }
         },

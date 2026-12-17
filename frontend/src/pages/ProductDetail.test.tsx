@@ -62,6 +62,7 @@ const simpleProduct: Product = {
   variantOptions: [],
   brand: null,
   specs: [],
+  sizeGuide: null,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -143,6 +144,40 @@ describe('ProductDetail page', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/no pudimos conectar/i)
     expect(screen.queryByText('Producto no encontrado.')).not.toBeInTheDocument()
+  })
+
+  // Etapa 5 por rubro.
+  it('opens the size guide of the product, with the image and the instructions', async () => {
+    const api = (await import('@/services/api')).default
+    const image = 'http://demo.localhost/uploads/size-guides/a.png'
+    vi.mocked(api.products.getBySlug).mockResolvedValue({ ...variableProduct, sizeGuide: { image, text: 'Elige la mayor.' } })
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderAt('producto-variable')
+
+    const trigger = await screen.findByRole('button', { name: 'Guía de tallas' })
+    // La imagen no se descarga hasta abrirla.
+    expect(screen.queryByRole('img', { name: 'Tabla de medidas por talla' })).not.toBeInTheDocument()
+    await user.click(trigger)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Guía de tallas' })
+    expect(within(dialog).getByRole('img', { name: 'Tabla de medidas por talla' })).toHaveAttribute('src', image)
+    expect(within(dialog).getByText('Elige la mayor.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /abrir la imagen completa/i })).toHaveAttribute('href', image)
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('shows no size guide button when the category has none', async () => {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getBySlug).mockResolvedValue(variableProduct)
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+    renderAt('producto-variable')
+
+    expect(await screen.findByRole('heading', { name: 'Producto variable' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guía de tallas' })).not.toBeInTheDocument()
   })
 
   // Etapa 2 por rubro.

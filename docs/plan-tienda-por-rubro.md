@@ -1,9 +1,9 @@
 # Plan: una tienda que se adapta al rubro (vestuario, cosméticos, ferretería y otros)
 
-Estado al 17-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6), **Etapas 2 y 3 commiteadas**
-(`5ed8d36`, §5.1.1; `e736226`, §5.2.1) y **Etapa 4 implementada** en la rama `feature/template-by-category-04`, sin commitear
-(§5.3.1). La etapa 5 sigue siendo plan. Responde a una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno
-de cosméticos o de vestuario.
+Estado al 17-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6) y **Etapas 2, 3 y 4 commiteadas**
+(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas está implementada en la rama
+`feature/template-by-category-05`, sin commitear (§6.1.1). Responde a una pregunta del usuario: no es lo mismo un e-commerce de
+ferretería que uno de cosméticos o de vestuario.
 
 **Enfoque:** una sola plataforma que cada tienda configura según su rubro, no un e-commerce distinto por rubro. Lo común
 (catálogo, carrito, pago, envíos, POS, panel) se comparte. Lo que cambia por rubro son piezas configurables: variantes,
@@ -15,7 +15,7 @@ marca, datos del producto, filtros y una plantilla inicial.
 | 2. Marca y datos del producto | Marca y una lista de características (Material, Ingredientes, Voltaje…) | Los tres rubros | Mediana |
 | 3. Filtros en la tienda | Filtrar por talla, color, marca y características | Los tres, sobre todo con catálogos grandes | Mediana |
 | 4. Plantilla de rubro | La tienda nueva parte con los atributos, datos y textos de su rubro | Todas las tiendas nuevas | Pequeña a mediana |
-| 5. Lo propio de cada rubro | Guía de tallas; venta por metro o kilo; retiro de productos voluminosos | Vestuario y ferretería | Pequeña (guía) a grande (metro o kilo) |
+| 5. Lo propio de cada rubro | Guía de tallas; elegir despacho o retiro; productos que solo se retiran. La venta por metro o kilo queda como diseño | Vestuario y ferretería. Elegir el envío, a todas | Pequeña (guía) y mediana (envío) |
 
 ## 1. Lo que hay hoy
 
@@ -104,13 +104,15 @@ del mismo lado, **sin cambiar el contrato**. La venta por metro o kilo sí lo ca
   - decisión 2: la plantilla **no** crea categorías, porque una categoría activa se ve en el menú aunque esté vacía;
   - los beneficios los pone el comerciante con un botón y se publican al guardar. Al crear la tienda no se pone ninguno;
   - en Calzado el atributo es «Número», aparte de «Talla».
+- Etapa 5 (17-dic):
+  - decisión 5: la venta por metro o kilo **no** se hace por ahora. Mientras tanto, paquetes fijos («rollo de 10 m») como
+    variantes, sin código;
+  - decisión 6: la guía de tallas es una imagen con un texto opcional, va en la categoría, y la subcategoría sin guía usa la
+    de su categoría padre;
+  - el comprador elige cómo recibe su pedido, y un producto puede marcarse «solo retiro en tienda» (§6.3).
 
-**Pendientes** (las decide el usuario antes de la etapa indicada):
-
-| # | Decisión | Propuesta | Antes de |
-|---|---|---|---|
-| 5 | ¿Se necesita ya la venta por metro o kilo? | No. Mientras tanto, paquetes fijos («rollo de 10 m») como variantes, sin código | Etapa 5 |
-| 6 | Guía de tallas: ¿imagen o tabla, y por categoría o por producto? | Una imagen por categoría | Etapa 5 |
+No quedan decisiones pendientes. La venta por metro o kilo se retoma cuando el equipo del POS confirme si vende por unidad de
+medida (§6.2).
 
 ## 3. Orden de trabajo
 
@@ -121,7 +123,7 @@ Cada etapa es una rama y un PR propios. Cada uno se cierra con la suite completa
 2. Etapa 2 (§5.1).
 3. Etapa 3 (§5.2).
 4. Etapa 4 (§5.3).
-5. Etapa 5 (§6), por partes y según las decisiones 5 y 6.
+5. Etapa 5 (§6), en dos partes: la guía de tallas (§6.1) y la elección del envío (§6.3).
 
 ## 4. Etapa 1: variantes en el panel y en la tienda
 
@@ -452,6 +454,17 @@ Según la decisión 6:
 - Propuesta: una imagen por categoría (`categories.size_guide_image`).
 - En la ficha, un enlace «Guía de tallas» abre un diálogo. Se reutiliza el componente `Dialog` del proyecto.
 - Es pequeña.
+
+#### 6.1.1 Cómo quedó (17-dic-2026)
+
+- **Migración `V44__category_size_guide.sql`:** `categories.size_guide_image` y `size_guide_text`. Un `CHECK` impide el texto sin
+  imagen: el texto acompaña a la imagen.
+- **Se hereda al leer, no se copia:** `SizeGuides` busca en la categoría y sube por sus padres hasta encontrar una. La más
+  cercana va entera: su imagen no se mezcla con el texto de otra.
+- **Una categoría padre inactiva también la presta:** sus subcategorías se siguen vendiendo.
+- **`ProductDto.sizeGuide` solo viene en la ficha.** En los listados es `null`, para no sumar consultas por producto.
+- **En el panel**, una categoría sin guía propia dice de cuál la hereda.
+- **Fuera de alcance:** guía por producto o por marca, y guía como tabla editable.
 
 ### 6.2 Venta por metro, kilo o litro (ferretería y otros)
 

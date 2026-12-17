@@ -541,6 +541,12 @@ there would leave a dead row here, which `StoreOnboardingTest` catches by readin
 endpoints. The "UvoStore Admin" title in `AdminLayout.tsx` is the platform's own branding for the panel,
 not a store name, and is deliberately untouched.
 
+**Etapa 5 por rubro — a category's size guide is inherited when read, never copied.** `categories.size_guide_image` and
+`size_guide_text` (V44; a CHECK forbids text without an image) hold only the category's own guide. `SizeGuides.of` walks up the
+parents to the closest one that has an image and returns that guide whole, whether or not that parent is active.
+`ProductDto.sizeGuide` is filled **only** by `ProductQueryServiceImpl.getBySlug`: listings leave it null, because the walk costs
+queries per product. On the multipart `PUT`, an absent `sizeGuideText` keeps the stored one and a blank one clears it.
+
 **Etapa 4 por rubro — a store has a business type, and its template only ever suggests.** `stores.business_type`
 (V43, `BusinessType`, `OTHER` by default) picks one of `src/main/resources/rubros/<type>.json`: attributes with
 values, spec names, filters and home benefits. `BusinessTemplates` loads and validates them at startup, so a broken
@@ -1494,6 +1500,7 @@ UNION ALL SELECT featured_image FROM products WHERE store_id IN (SELECT id FROM 
 UNION ALL SELECT images::text FROM products WHERE store_id IN (SELECT id FROM purge_store) AND images IS NOT NULL
 UNION ALL SELECT image FROM product_variations WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
+UNION ALL SELECT size_guide_image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND size_guide_image IS NOT NULL
 UNION ALL SELECT image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT mobile_image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND mobile_image IS NOT NULL
 UNION ALL SELECT store_logo FROM store_settings WHERE store_id IN (SELECT id FROM purge_store) AND store_logo IS NOT NULL
