@@ -69,12 +69,12 @@ Todo se guarda con **Guardar cambios**, al pie de la página, sin importar en qu
     en Chile. Si está apagado, el impuesto se suma en el carrito.
 - **Envío:**
   - **Envío habilitado:** con el interruptor encendido, solo pueden comprar las direcciones que alguna zona
-    cubre. Si lo apagas, el checkout deja de exigir cobertura, pero una dirección que sí cae en una zona
-    sigue pagando su tarifa (ver la sección 14).
-  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos, el
-    despacho no se cobra, sea cual sea la tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre
-    $X»). El monto se compara antes de aplicar cupones. No da cobertura: una dirección que ninguna zona
-    cubre sigue sin poder comprar.
+    cubre, y el comprador elige cómo recibir su pedido (sección 7). Si lo apagas, el checkout no pregunta por la
+    entrega, no cobra envío y no exige cobertura, aunque tengas zonas y tarifas.
+  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos no se cobra la
+    opción que viene marcada en el checkout, que es el despacho más barato. Las demás, como un despacho exprés,
+    cobran su tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre $X»). El monto se compara antes
+    de aplicar cupones. No da cobertura: una dirección que ninguna zona cubre sigue sin poder comprar.
   - **Costo de envío por defecto:** hoy no se usa (ver la sección 14).
 - **Checkout:**
   - permitir la compra como invitado;
@@ -280,14 +280,20 @@ pulsar Guardar.
    - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su «Precio normal» (el precio
      tachado) en la tabla de variantes, y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor
      que su precio.
-5. **Visibilidad:**
+5. **Despacho:**
+   - **Solo retiro en tienda:** enciéndelo si el producto no se puede despachar. Quien lo lleve retira **todo** su pedido
+     en la tienda, también lo que sí se despacha. Necesitas un método de retiro con tarifa (sección 7): si no tienes
+     ninguno, el formulario avisa que nadie podrá comprarlo.
+   - **Peso (kg):** lo usan las tarifas «Por peso» y los límites de peso. Vacío cuenta como 0 kg. En un producto con
+     variantes, el peso va en cada variante.
+6. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
-6. **Imágenes:**
+7. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-7. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
+8. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**
 - Busca por nombre, SKU, marca o SKU de una variante. La marca se ve bajo el nombre del producto.
@@ -298,8 +304,8 @@ pulsar Guardar.
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
-- Las imágenes, la descripción corta, la categoría, la marca, las características y la visibilidad se siguen editando en
-  la tienda. Una actualización del POS no las cambia.
+- Las imágenes, la descripción corta, la categoría, la marca, las características, el peso, «Solo retiro en tienda» y la
+  visibilidad se siguen editando en la tienda. Una actualización del POS no los cambia.
 
 ### Marca y características
 
@@ -507,7 +513,9 @@ seleccionada». Se configura en tres pasos.
 2. **Métodos** (`Métodos de envío → Nuevo`): cómo entregas.
    - Nombre, **código** (un identificador corto, como `courier-rm`) y descripción.
    - Tipo: Courier, Retiro en tienda o Personalizado.
-   - Días mínimo y máximo de entrega: se muestran al comprador.
+   - **En un retiro, escribe en la descripción la dirección y el horario.** Es lo que lee el comprador en el checkout, en
+     el seguimiento del pedido y en su correo.
+   - Días mínimo y máximo de entrega: se muestran al comprador. Con 0 en el máximo dice «el mismo día».
    - **Cotizar automáticamente con un transportista:** hoy no hay ningún transportista habilitado, así que se trabaja con tarifas propias.
 3. **Tarifas** (`Tarifas de envío → Nueva`): cuánto cobra cada método en cada zona.
    - **Método** y **zona.**
@@ -518,7 +526,18 @@ seleccionada». Se configura en tres pasos.
      - **Gratis.**
    - **Condiciones:** compra mínima y máxima, peso mínimo y máximo, y **Envío gratis desde**, que es el monto a partir del cual esa tarifa no cobra.
 
-Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**.
+Si a una dirección le sirven varias tarifas **del mismo método**, se usa la más barata.
+
+**Cómo elige el comprador**
+- En el paso «Pago» del checkout ve **¿Cómo quieres recibirlo?**, con una opción por método: su nombre, su costo, su plazo
+  y su descripción. Al cambiar de opción cambia el total.
+- **Viene marcado el despacho más barato.** El retiro viene marcado solo si no hay otra opción.
+- Con una sola opción no hay que elegir: el checkout dice cuál es.
+- **El retiro también necesita una tarifa en la zona de quien compra.** Si solo tiene tarifa en «RM centro», quien vive en
+  Valparaíso no lo ve, aunque quisiera ir a buscarlo.
+- Si el pedido lleva un producto **Solo retiro en tienda**, quedan solo los retiros. Si no hay ninguno para su comuna, el
+  checkout lo explica y no deja confirmar.
+- El método elegido queda en el detalle de la orden, en el correo y en el seguimiento.
 
 **Envío gratis: dos formas**
 - **Para toda la tienda:** Config. general → Envío gratis, con un monto mínimo. Además, se anuncia en el encabezado de la tienda.
@@ -529,6 +548,7 @@ Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**
 - Método «Despacho a domicilio», con 1 a 3 días.
 - Tarifa de monto fijo de $3.990, con envío gratis desde $40.000.
 - Un segundo método, «Retiro en tienda», con una tarifa **Gratis** en la misma zona.
+- El comprador de Providencia ve marcado el despacho de $3.990. Si elige el retiro, paga $0 de envío.
 
 ## 8. Pagos
 
@@ -587,7 +607,9 @@ En la lista puedes buscar por número de orden o por cliente, y filtrar con las 
 
 - **Productos y totales:** subtotal, descuento, envío y total. Si tus precios incluyen IVA, el impuesto no se
   suma: bajo el total aparece **«IVA incluido: $X»**. Si no lo incluyen, aparece la línea «Impuesto».
-- **Dirección de envío** y **datos del cliente.**
+- **Entrega:** el método que eligió el comprador. Si es un retiro, dice que no lo despaches y la dirección se llama
+  «Dirección del comprador». Una orden sin método es de cuando el envío estaba apagado.
+- **Datos del cliente.**
 - **Botones rápidos:**
   - **Marcar en proceso**, **Marcar enviada** y **Marcar entregada**;
   - **Cancelar orden.**
@@ -613,6 +635,10 @@ En la lista puedes buscar por número de orden o por cliente, y filtrar con las 
 las de pasarela, y las de transferencia el plazo que configuraste, que es el que se le dijo al comprador. El pago
 queda en FAILED, y el stock y el cupón vuelven.
 
+**Dos órdenes de la misma compra.** Si el comprador vuelve de la pasarela sin pagar y elige otro medio de pago, se crea
+otra orden con ese medio. La anterior sigue pendiente por si la estaba pagando, y se cancela sola al pasar su plazo.
+Despacha solo la que esté pagada.
+
 ### Cancelar una orden
 
 **Cancelar orden** se ejecuta con un clic, sin pedir confirmación. La orden pasa a CANCELLED, y el stock y el cupón
@@ -620,7 +646,7 @@ se devuelven.
 - **Orden ya pagada:** cancelar **no devuelve el dinero**. El pago sigue en PAID; reembolsa desde la tarjeta
   «Reembolsos».
 - **Orden con pago pendiente:** el pago pasa a FAILED. Si después la pasarela confirma el cobro, la orden no
-  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 9).
+  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 8).
 
 ### Reembolsos
 
@@ -774,6 +800,11 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 - **Si un precio cambia mientras compra:** el checkout no crea la orden y dice «El total de tu pedido cambió de
   $X a $Y. Revisa el carrito y confirma de nuevo.» El carrito marca el producto con su precio anterior y el
   nuevo. Siempre se cobra el precio vigente.
+- **Si vuelve de la pasarela sin pagar:** sus datos siguen ahí. Si corrige la dirección, el teléfono o las notas y confirma
+  de nuevo, es el mismo pedido con los datos nuevos. Si cambia de comuna, de forma de entrega o de correo, es un pedido
+  nuevo.
+- **Si la forma de entrega que eligió deja de estar disponible** antes de confirmar, el checkout se lo dice y le muestra las
+  que quedan. Nunca se cambia sin avisar.
 - **Si la pasarela todavía no confirma el pago:** ve «Tu pago está en proceso», con el aviso de que recibirá un
   correo cuando se confirme y no tiene que pagar de nuevo.
 - **Si Webpay rechaza el pago:** vuelve al checkout con su carrito intacto.
@@ -783,13 +814,10 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 Son cosas que el panel muestra pero que hoy no hacen lo que parece, o que todavía no existen. Salen de la
 revisión del código, no de pruebas en producción.
 
-1. **«Envío habilitado» apagado no deja el despacho en cero.** Si una zona cubre la dirección, se cobra su
-   tarifa, y tampoco se aplica el envío gratis de toda la tienda. Para no cobrar despacho, usa tarifas «Gratis»
-   o desactiva las zonas.
-2. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
-3. **El producto simple no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
-   calcular sus productos; usa tarifas de monto fijo. Las variantes sí tienen peso («Peso (kg)» en la tabla de
-   variantes).
+1. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
+2. **Quien retira también escribe su dirección.** La región y la comuna deciden qué métodos se ofrecen y a qué precio.
+3. **No hay un aviso de «tu pedido está listo para retirar».** Tampoco existe un correo de despacho: avísale al comprador con
+   los datos de contacto de la orden.
 4. **El formulario de producto no edita «Nuevo», el orden ni los datos SEO,** y al guardar los deja en su valor
    por defecto: sin «Nuevo», orden 0 y sin título ni descripción SEO. Si se pusieron por otra vía, se pierden
    en el siguiente guardado.

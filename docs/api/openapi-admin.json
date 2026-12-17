@@ -228,6 +228,9 @@
           "paymentStatus" : {
             "type" : "string"
           },
+          "pickup" : {
+            "type" : "boolean"
+          },
           "refundedAmount" : {
             "type" : "number"
           },
@@ -249,6 +252,9 @@
           },
           "shippingCost" : {
             "type" : "number"
+          },
+          "shippingMethod" : {
+            "type" : "string"
           },
           "shippingPostalCode" : {
             "type" : "string"
@@ -2072,6 +2078,9 @@
           "name" : {
             "type" : "string"
           },
+          "pickupOnly" : {
+            "type" : "boolean"
+          },
           "price" : {
             "type" : "number"
           },
@@ -2119,6 +2128,9 @@
           "variationsCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "weight" : {
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -2265,6 +2277,9 @@
             "format" : "date",
             "type" : "string"
           },
+          "pickupOnly" : {
+            "type" : "boolean"
+          },
           "posProductId" : {
             "type" : "string"
           },
@@ -2301,6 +2316,9 @@
           "stock" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "weight" : {
+            "type" : "number"
           }
         },
         "type" : "object"

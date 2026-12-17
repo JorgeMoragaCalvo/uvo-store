@@ -9,8 +9,8 @@
 //
 // Solo en escritorio: el proyecto móvil corre únicamente las pasarelas (playwright.config.ts).
 
-import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { expectAccessible } from '../support/axe.ts'
 import { queryE2e } from '../support/database.ts'
 import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
@@ -55,31 +55,8 @@ const BUYER: Buyer = {
   region: REGION,
   commune: 'Santiago',
 }
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
-const BLOCKING = new Set(['serious', 'critical'])
 
 const shop = { orderNumber: '' }
-
-/**
- * Corre axe sobre la página tal como está y falla con un resumen legible si hay violaciones bloqueantes.
- * El resultado completo (también lo menor y lo incompleto) va adjunto al reporte. Con `only`, revisa solo esa parte.
- */
-async function expectAccessible(page: Page, testInfo: TestInfo, label: string, only?: string): Promise<void> {
-  const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS)
-  const results = await (only ? builder.include(only) : builder).analyze()
-  await testInfo.attach(`axe-${label}.json`, {
-    body: JSON.stringify({ violations: results.violations, incomplete: results.incomplete }, null, 2),
-    contentType: 'application/json',
-  })
-  const blocking = results.violations
-    .filter((violation) => BLOCKING.has(violation.impact ?? ''))
-    .map((violation) => {
-      const nodes = violation.nodes.map((node) => `${node.html}\n      ${node.failureSummary ?? ''}`.trimEnd())
-      return `${violation.id} (${violation.impact}): ${violation.help}\n    ${nodes.join('\n    ')}`
-    })
-  // Suave: el test sigue con las demás páginas y el reporte las muestra todas juntas.
-  expect.soft(blocking, `${label}: violaciones de axe`).toEqual([])
-}
 
 // La tienda se prepara una vez. Si un escaneo falla, Playwright reinicia el worker y vuelve a correr el beforeAll:
 // la tienda ya existe y no se repite. Así una página con violaciones no impide revisar las demás.

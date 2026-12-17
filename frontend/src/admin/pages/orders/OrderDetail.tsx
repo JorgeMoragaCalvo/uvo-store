@@ -207,22 +207,33 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
             </CardContent>
           </Card>
 
-          {order.shippingAddress && (
+          {(order.shippingAddress || order.shippingMethod) && (
             <Card>
               <CardHeader>
-                <CardTitle>Dirección de envío</CardTitle>
+                <CardTitle>Entrega</CardTitle>
               </CardHeader>
               <CardContent className="text-sm text-muted-foreground">
-                <p>
-                  {order.shippingAddress.firstName} {order.shippingAddress.lastName}
-                </p>
-                <p>{order.shippingAddress.addressLine1}</p>
-                {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
-                <p>
-                  {order.shippingAddress.city}, {order.shippingAddress.state}
-                </p>
-                {order.shippingAddress.postalCode && <p>{order.shippingAddress.postalCode}</p>}
-                <p>{order.shippingAddress.phone}</p>
+                {order.shippingMethod && (
+                  <p className="font-medium text-foreground">{order.shippingMethod}</p>
+                )}
+                {order.pickup && <p>El comprador lo retira en la tienda: no lo despaches a su dirección.</p>}
+                {order.shippingAddress && (
+                  <div className={order.shippingMethod ? 'mt-3' : undefined}>
+                    <p className="font-medium text-foreground">
+                      {order.pickup ? 'Dirección del comprador' : 'Dirección de envío'}
+                    </p>
+                    <p>
+                      {order.shippingAddress.firstName} {order.shippingAddress.lastName}
+                    </p>
+                    <p>{order.shippingAddress.addressLine1}</p>
+                    {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
+                    <p>
+                      {order.shippingAddress.city}, {order.shippingAddress.state}
+                    </p>
+                    {order.shippingAddress.postalCode && <p>{order.shippingAddress.postalCode}</p>}
+                    <p>{order.shippingAddress.phone}</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

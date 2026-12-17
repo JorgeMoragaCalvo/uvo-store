@@ -63,6 +63,8 @@ const simpleProduct: Product = {
   brand: null,
   specs: [],
   sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -638,6 +640,23 @@ describe('ProductDetail: variantes por rubro', () => {
 
     expect(screen.getByRole('button', { name: 'Rojo' })).toHaveTextContent('Rojo')
     expect(screen.getByRole('button', { name: 'Azul' })).toHaveTextContent('')
+  })
+})
+
+describe('ProductDetail: solo retiro en tienda', () => {
+  it('lo avisa antes de agregar al carrito, y solo en esos productos', async () => {
+    const api = (await import('@/services/api')).default
+    vi.mocked(api.products.getRelated).mockResolvedValue([])
+    vi.mocked(api.products.getBySlug).mockResolvedValue({ ...simpleProduct, pickupOnly: true })
+    const { unmount } = renderAt(simpleProduct.slug)
+    await screen.findByRole('heading', { name: simpleProduct.name })
+    expect(screen.getByText('Solo retiro en tienda.')).toBeInTheDocument()
+    unmount()
+
+    vi.mocked(api.products.getBySlug).mockResolvedValue(simpleProduct)
+    renderAt(simpleProduct.slug)
+    await screen.findByRole('heading', { name: simpleProduct.name })
+    expect(screen.queryByText('Solo retiro en tienda.')).not.toBeInTheDocument()
   })
 })
 

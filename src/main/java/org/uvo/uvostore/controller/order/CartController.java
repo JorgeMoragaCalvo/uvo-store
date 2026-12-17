@@ -28,7 +28,8 @@ public class CartController {
 
     @PostMapping("/calculate")
     public CartCalculationResult calculate(@Valid @RequestBody CartCalculateRequest request) {
-        return cartService.calculate(toCommands(request.items()), request.region(), request.commune(), request.couponCode());
+        return cartService.calculate(toCommands(request.items()), request.region(), request.commune(), request.couponCode(),
+                request.shippingMethodId());
     }
 
     private java.util.List<CartItemCommand> toCommands(java.util.List<CartItemRequest> items) {

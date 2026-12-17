@@ -16,6 +16,8 @@ public record CheckoutCommand(
         String paymentMethod,
         String customerNotes,
         // GAP-07: el total que el comprador vio, o null si el cliente no lo manda.
-        BigDecimal expectedTotal
+        BigDecimal expectedTotal,
+        // Etapa 5 por rubro: el envío elegido, o null si el cliente no lo manda.
+        Long shippingMethodId
 ) {
 }

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import MethodForm from './MethodForm'
 import adminApi from '@/admin/services/adminApi'
@@ -70,5 +71,26 @@ describe('MethodForm: transportistas', () => {
     await waitFor(() => {
       expect(screen.getByRole('switch', { name: /cotizar automáticamente/i })).toBeDisabled()
     })
+  })
+})
+
+// Etapa 5 por rubro. La descripción de un retiro es lo único que le dice al comprador dónde y cuándo ir.
+describe('MethodForm: descripción', () => {
+  beforeAll(() => {
+    // jsdom no implementa la captura de puntero que usa el Select de Radix.
+    Element.prototype.hasPointerCapture = vi.fn(() => false)
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('con «Retiro en tienda» pide la dirección y el horario', async () => {
+    vi.mocked(adminApi.shippingCarriers.available).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderForm()
+    expect(screen.getByLabelText('Descripción')).toHaveAccessibleDescription(/la ve el comprador en el checkout/i)
+
+    await user.click(screen.getByRole('combobox', { name: 'Tipo' }))
+    await user.click(await screen.findByRole('option', { name: 'Retiro en tienda' }))
+
+    expect(screen.getByLabelText('Descripción')).toHaveAccessibleDescription(/la dirección y el horario de retiro/i)
   })
 })

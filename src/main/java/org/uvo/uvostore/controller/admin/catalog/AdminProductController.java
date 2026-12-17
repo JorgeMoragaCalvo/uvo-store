@@ -194,6 +194,7 @@ public class AdminProductController {
                 r.active(), r.isFeatured(), r.metaTitle(), r.metaDescription(), r.isNew(), r.newUntil(),
                 r.sortOrder(), r.isOnSale(), r.salePrice(), r.discountPercentage(), r.saleStartsAt(), r.saleEndsAt(),
                 r.sku(), r.price(), r.stock(), r.manageStock(), parseSpecs(r.specs()),
+                r.weight(), r.pickupOnly(),
                 r.featuredImage(), r.images()
         );
     }

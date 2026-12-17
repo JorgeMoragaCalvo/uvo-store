@@ -113,6 +113,15 @@ export default function TrackOrder() {
               <span>Fecha</span>
               <span>{new Date(result.createdAt).toLocaleDateString('es-CL')}</span>
             </div>
+            {result.shippingMethod && (
+              <div className="flex justify-between gap-3">
+                <span>Entrega</span>
+                <span className="min-w-0 break-words text-right">{result.shippingMethod}</span>
+              </div>
+            )}
+            {result.pickup && result.pickupInstructions && (
+              <p className="whitespace-pre-line break-words rounded bg-gray-50 p-3 text-dark">{result.pickupInstructions}</p>
+            )}
             {result.trackingNumber && (
               <div className="flex justify-between">
                 <span>N° de seguimiento</span>

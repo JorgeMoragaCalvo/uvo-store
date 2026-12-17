@@ -70,6 +70,8 @@ final class ProductDtoMapper {
                 product.getProductType() == ProductType.VARIABLE ? VariantOptions.of(activeVariations) : List.of(),
                 ProductSpecs.toDtos(product),
                 sizeGuide,
+                product.getWeight(),
+                product.isPickupOnly(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );

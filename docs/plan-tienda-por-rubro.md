@@ -1,9 +1,9 @@
 # Plan: una tienda que se adapta al rubro (vestuario, cosméticos, ferretería y otros)
 
 Estado al 17-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6) y **Etapas 2, 3 y 4 commiteadas**
-(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas está implementada en la rama
-`feature/template-by-category-05`, sin commitear (§6.1.1). Responde a una pregunta del usuario: no es lo mismo un e-commerce de
-ferretería que uno de cosméticos o de vestuario.
+(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas está commiteada (`3d56234`,
+§6.1.1) y la elección del envío está implementada en la rama `feature/template-by-category-05`, sin commitear (§6.3.1). Responde a
+una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno de cosméticos o de vestuario.
 
 **Enfoque:** una sola plataforma que cada tienda configura según su rubro, no un e-commerce distinto por rubro. Lo común
 (catálogo, carrito, pago, envíos, POS, panel) se comparte. Lo que cambia por rubro son piezas configurables: variantes,
@@ -479,10 +479,37 @@ Es la más cara y depende del POS. Por eso queda **como diseño**:
 Mientras tanto, la alternativa sin código son paquetes fijos como variantes: «Cable 2,5 mm: rollo de 10 m / 25 m /
 100 m».
 
-### 6.3 Productos pesados o voluminosos
+### 6.3 Elegir el envío y productos «solo retiro»
 
-El envío por peso ya existe. Queda como nota un producto «solo retiro en tienda», que oculta el despacho a domicilio en
-el checkout si el carrito lo contiene.
+El envío por peso ya existía. La idea inicial era solo un producto «solo retiro en tienda». Al revisarla apareció algo mayor,
+que afecta a cualquier tienda: **el comprador no elegía cómo recibir su pedido.** El checkout cobraba la opción más barata sin
+decir cuál. Con despacho a $3.990 y retiro gratis en la misma zona, todos los pedidos salían como retiro, y el panel no
+mostraba el método.
+
+#### 6.3.1 Cómo quedó (17-dic-2026)
+
+- **Migración `V45__product_pickup_only.sql`:** `products.pickup_only`. El peso ya tenía columna (`products.weight`).
+- **Una opción por método.** Si un método tiene varias tarifas que sirven, la más barata.
+- **La que viene marcada es el despacho más barato**, y un retiro solo si no hay otra cosa: quien no toca nada recibe el pedido en
+  su dirección. El envío gratis de la configuración general vale solo para esa.
+- **Un producto «solo retiro» deja solo los retiros, para todo el pedido.** No se divide en dos.
+- **El checkout nunca cambia el método en silencio.** Si el elegido ya no se ofrece, responde 409 y se vuelven a mostrar las
+  opciones. La cotización del carrito sí es tolerante: aplica el marcado.
+- **El pedido dice cómo se entrega** en el resumen, el seguimiento, los correos y el panel. Con retiro, los correos llevan la
+  descripción del método: la dirección y el horario.
+- **Tres problemas que ya existían y se corrigieron:**
+  - quien volvía de la pasarela y corregía su dirección pagaba la orden con la dirección equivocada. Ahora la misma orden queda
+    con el contacto, la dirección y las notas nuevas. Otra comuna u otro método hacen una orden nueva;
+  - con «Envío habilitado» apagado se cobraba igual la tarifa de la zona, sin mostrarla en el resumen;
+  - un producto simple no tenía dónde escribir su peso, así que las tarifas por peso no servían.
+- **Para avisar al publicar:** una tienda con despacho pagado y retiro gratis en la misma zona cobraba $0 a todos. Desde esta
+  versión, el despacho viene marcado y se cobra.
+- **Límites que quedan:**
+  - corregir el **correo** hace una orden nueva, porque las órdenes se buscan por cliente;
+  - si la orden anterior ya había abierto una sesión de pago, no se cancela al cambiar de método o de comuna: la cierra la
+    tarea de órdenes vencidas, igual que con un cambio de precio.
+- **Fuera de alcance:** no pedir la dirección a quien retira, varias sucursales con stock propio, el correo «tu pedido está
+  listo para retirar» y las tarifas por volumen.
 
 ## 7. Riesgos y cuidados
 

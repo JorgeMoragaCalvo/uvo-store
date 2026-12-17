@@ -43,6 +43,10 @@ public record AdminOrderDetailDto(
         boolean stockShortage,
         // GAP-05. Con precios con IVA incluido el subtotal y el descuento van con IVA y taxAmount está contenido:
         // el panel lo muestra como «IVA incluido» y no como un sumando.
-        boolean taxIncluded
+        boolean taxIncluded,
+        // Etapa 5 por rubro. Cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con pickup lo retira en la
+        // tienda: la dirección es solo la suya, y nadie debe despachar ahí.
+        String shippingMethod,
+        boolean pickup
 ) {
 }

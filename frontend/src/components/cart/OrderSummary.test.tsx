@@ -20,6 +20,9 @@ function totals(overrides: Partial<CartTotals> = {}): CartTotals {
     shippingEnabled: true,
     shippingAvailable: false,
     couponApplied: false,
+    shippingOptions: [],
+    shippingMethodId: null,
+    pickupOnlyProductIds: [],
     ...overrides,
   }
 }
@@ -87,6 +90,25 @@ describe('OrderSummary', () => {
 
       expect(screen.queryByText('Envío')).not.toBeInTheDocument()
     })
+  })
+
+  it('dice qué envío se cobra', () => {
+    const option = { description: null, deliveryTime: null }
+    renderSummary(
+      {
+        shippingAvailable: true,
+        shippingOptions: [
+          { ...option, methodId: 1, name: 'Despacho a domicilio', pickup: false, cost: 3990 },
+          { ...option, methodId: 2, name: 'Retiro en bodega', pickup: true, cost: 0 },
+        ],
+        shippingMethodId: 2,
+      },
+      'Valparaíso',
+    )
+
+    expect(screen.getByText('Retiro en bodega')).toBeInTheDocument()
+    expect(screen.queryByText('Despacho a domicilio')).not.toBeInTheDocument()
+    expect(screen.getByText('Gratis')).toBeInTheDocument()
   })
 
   it('muestra el descuento cuando hay cupón aplicado', () => {

@@ -90,6 +90,10 @@ export interface Product {
   // Etapa 5 por rubro: la guía de tallas de su categoría, o la heredada de la categoría padre. Solo viene en la ficha
   // (getBySlug); en los listados es null.
   sizeGuide: SizeGuide | null
+  // En kg. Solo en un producto simple: con variantes, cada una trae el suyo.
+  weight: number | null
+  // No se despacha: si va en el carrito, todo el pedido se retira.
+  pickupOnly: boolean
   createdAt: string
   updatedAt: string
 }
@@ -232,6 +236,24 @@ export interface CartCalculationResult {
   // entered means the code was rejected.
   shippingAvailable: boolean
   couponApplied: boolean
+  // Etapa 5 por rubro. Las formas de recibir el pedido en ese destino; la primera es la que viene marcada. Vacía sin
+  // destino, sin cobertura o con el envío apagado.
+  shippingOptions: ShippingOption[]
+  // La que se cobró en `shippingCost`: la pedida, o la marcada si no se pidió o ya no se ofrece.
+  shippingMethodId: number | null
+  // Los productos del carrito que solo se retiran en tienda (ids de producto, también para una variante).
+  pickupOnlyProductIds: number[]
+}
+
+export interface ShippingOption {
+  methodId: number
+  name: string
+  // En un retiro, dónde y cuándo.
+  description: string | null
+  pickup: boolean
+  cost: number
+  // null si el comerciante no puso días.
+  deliveryTime: string | null
 }
 
 // One region the store delivers to, with the communes a buyer can pick in it — never empty: a region
@@ -248,6 +270,7 @@ export interface PublicShippingMethod {
   description: string | null
   minDeliveryDays: number | null
   maxDeliveryDays: number | null
+  pickup: boolean
 }
 
 // Catálogo de regiones y comunas de Chile (GET /api/v1/geo/regions), de norte a sur.
@@ -306,6 +329,8 @@ export interface CheckoutRequestPayload {
   customerNotes?: string
   // GAP-07: el total que el comprador vio al confirmar; si el backend cotiza otro, responde 409.
   expectedTotal?: number
+  // Etapa 5 por rubro: cómo quiere recibirlo, de las `shippingOptions` de la cotización. Si ya no se ofrece, responde 409.
+  shippingMethodId?: number
 }
 
 export interface OrderConfirmation {
@@ -465,4 +490,8 @@ export interface OrderTracking {
   createdAt: string
   shippedAt: string | null
   deliveredAt: string | null
+  // Etapa 5 por rubro: cómo se recibe (null si la tienda no cobraba envío) y, en un retiro, dónde y cuándo.
+  shippingMethod: string | null
+  pickup: boolean
+  pickupInstructions: string | null
 }

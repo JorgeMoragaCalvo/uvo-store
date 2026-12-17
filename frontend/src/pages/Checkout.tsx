@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { cartLineKey, useCartStore } from '../stores/useCartStore'
 import { clearPendingPayment, loadPendingPayment, useCheckoutStore } from '../stores/useCheckoutStore'
 import OrderSummary from '../components/cart/OrderSummary'
+import DeliveryOptions from '../components/checkout/DeliveryOptions'
 import PaymentInProcess from '../components/PaymentInProcess'
 import BankTransferInstructions from '../components/BankTransferInstructions'
 import api from '../services/api'
@@ -93,6 +94,7 @@ export default function Checkout() {
   const region = useCartStore((state) => state.region)
   const commune = useCartStore((state) => state.commune)
   const couponCode = useCartStore((state) => state.couponCode)
+  const shippingMethodId = useCartStore((state) => state.shippingMethodId)
   const lineErrors = useCartStore((state) => state.lineErrors)
   const totalsError = useCartStore((state) => state.totalsError)
   const setDestination = useCartStore((state) => state.setDestination)
@@ -225,6 +227,9 @@ export default function Checkout() {
   // A7: the store ships but doesn't reach the chosen address. Distinct from free shipping, which is
   // how it used to look — and used to be priced.
   const shippingUnavailable = totals.shippingEnabled && !totals.shippingAvailable
+  // Etapa 5 por rubro. Recién eligió otra forma de recibirlo y el total todavía es el de la anterior: confirmar ahora haría la
+  // orden con la que ya no está marcada.
+  const deliveryPending = shippingMethodId !== null && shippingMethodId !== totals.shippingMethodId
   // IMP-07. El pago manual ya no se ofrece siempre: es una transferencia que la tienda tiene que configurar.
   const offered: Record<typeof paymentMethod, boolean> = {
     stripe: Boolean(config?.stripeEnabled),
@@ -500,11 +505,7 @@ export default function Checkout() {
 
         {step === 2 && (
           <div className="space-y-4">
-            {shippingUnavailable && (
-              <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-                No hay envío disponible para la dirección seleccionada. Vuelve atrás y elige otra.
-              </p>
-            )}
+            <DeliveryOptions />
 
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-dark">Método de pago</legend>
@@ -542,7 +543,7 @@ export default function Checkout() {
               </button>
               <button
                 type="button"
-                disabled={loading || shippingUnavailable || totalsError || !methodAvailable}
+                disabled={loading || shippingUnavailable || deliveryPending || totalsError || !methodAvailable}
                 onClick={handleConfirm}
                 className="rounded bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
               >

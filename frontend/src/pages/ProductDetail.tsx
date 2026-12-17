@@ -434,6 +434,12 @@ export default function ProductDetail() {
             )}
           </div>
 
+          {product.pickupOnly && (
+            <p className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-800">
+              <strong>Solo retiro en tienda.</strong> Este producto no se despacha: si lo llevas, todo tu pedido se retira.
+            </p>
+          )}
+
           <div className="flex gap-3">
             <button
               type="button"

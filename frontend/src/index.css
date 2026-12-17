@@ -26,7 +26,9 @@
   --muted-foreground: oklch(0.556 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Un tono más oscuro que el de shadcn (red-600 → red-700). Los botones y las insignias lo usan como texto sobre un tinte de
+     sí mismo, y el original quedaba en 3,9:1; el mínimo es 4,5:1. Con este, el tinte puede llegar al 15 %: al 20 % no alcanza. */
+  --destructive: oklch(0.505 0.213 27.518);
   /* Bumped from shadcn's default oklch(0.922 0 0) — on a white admin background that pale a
      border/input outline was nearly invisible until focused (real usability bug, not a
      stylistic nitpick: users couldn't see where to click to type or find button edges). */

@@ -185,8 +185,17 @@ export default function MethodForm() {
                 id="description"
                 rows={2}
                 value={form.description}
+                placeholder={
+                  form.type === 'PICKUP' ? 'Ej.: Av. Matta 1234, Santiago. Lunes a viernes de 10:00 a 18:00.' : undefined
+                }
+                aria-describedby="description-hint"
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
               />
+              <p id="description-hint" className="text-xs text-muted-foreground">
+                {form.type === 'PICKUP'
+                  ? 'Escribe la dirección y el horario de retiro: es lo que leerá el comprador en el checkout y en su correo.'
+                  : 'La ve el comprador en el checkout, debajo del nombre y el plazo.'}
+              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="flex flex-col gap-2">

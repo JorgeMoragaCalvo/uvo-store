@@ -17,6 +17,11 @@ public record OrderTrackingDto(
         int itemsCount,
         Instant createdAt,
         Instant shippedAt,
-        Instant deliveredAt
+        Instant deliveredAt,
+        // Etapa 5 por rubro. Cómo se recibe el pedido (null si la tienda no cobraba envío) y, si es un retiro, la descripción
+        // del método: dónde y cuándo retirarlo.
+        String shippingMethod,
+        boolean pickup,
+        String pickupInstructions
 ) {
 }

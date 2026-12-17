@@ -14,9 +14,10 @@ import { formatCurrency } from '../../utils/currency'
 
 type ShippingData = { coverage: ShippingCoverage[]; methods: PublicShippingMethod[] }
 
-// Mismo texto que ShippingRateServiceImpl.deliveryTimeString, que es el que el comprador ve en el checkout.
+// Mismo texto que ShippingOption.deliveryTime (backend), que es el que el comprador ve en el checkout.
 function deliveryTime(method: PublicShippingMethod): string | null {
   const { minDeliveryDays: min, maxDeliveryDays: max } = method
+  if (max === 0) return 'el mismo día'
   if (min != null && max != null) {
     if (min !== max) return `${min}-${max} días hábiles`
     return min === 1 ? '1 día hábil' : `${min} días hábiles`
@@ -127,7 +128,8 @@ function withShipping(data: ShippingData | null, failed: boolean, freeShipping: 
           <p>El costo depende de la dirección y del pedido, y se muestra en el checkout antes de pagar.</p>
           {freeShipping != null && (
             <p>
-              <strong>Envío gratis</strong> en compras desde {formatCurrency(freeShipping)}, dentro de la cobertura de la tienda.
+              <strong>Envío gratis</strong> en compras desde {formatCurrency(freeShipping)}, con el despacho más económico y dentro de la
+              cobertura de la tienda.
             </p>
           )}
         </>

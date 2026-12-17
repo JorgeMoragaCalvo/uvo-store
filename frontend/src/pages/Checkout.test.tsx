@@ -12,6 +12,7 @@ import type {
   OrderConfirmation,
   Product,
   ShippingCoverage,
+  ShippingOption,
   WebpayCreateResult,
 } from '@/types/api'
 
@@ -71,6 +72,8 @@ const product: Product = {
   brand: null,
   specs: [],
   sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -123,7 +126,42 @@ function calculation(overrides: Partial<CartCalculationResult> = {}): CartCalcul
     shippingEnabled: true,
     shippingAvailable: true,
     couponApplied: false,
+    shippingOptions: [],
+    shippingMethodId: null,
+    pickupOnlyProductIds: [],
     ...overrides,
+  }
+}
+
+const despacho: ShippingOption = {
+  methodId: 1,
+  name: 'Despacho a domicilio',
+  description: null,
+  pickup: false,
+  cost: 3990,
+  deliveryTime: '2-4 días hábiles',
+}
+
+const retiro: ShippingOption = {
+  methodId: 2,
+  name: 'Retiro en bodega',
+  description: 'Av. Matta 1234. Lunes a viernes de 10:00 a 18:00.',
+  pickup: true,
+  cost: 0,
+  deliveryTime: 'el mismo día',
+}
+
+// Como el servidor: marca la primera y cobra la pedida.
+function offer(options: ShippingOption[]) {
+  return async (_items: unknown, region?: string, _commune?: string, _coupon?: string, requested?: number) => {
+    if (!region) return calculation({ shippingAvailable: false, shippingCost: 0, total: 5000 })
+    const applied = options.find((option) => option.methodId === requested) ?? options[0]
+    return calculation({
+      shippingOptions: options,
+      shippingMethodId: applied.methodId,
+      shippingCost: applied.cost,
+      total: 5000 + applied.cost,
+    })
   }
 }
 
@@ -205,51 +243,177 @@ describe('Checkout page', () => {
     expect(screen.getByRole('link', { name: /revisar el carrito/i })).toHaveAttribute('href', '/cart')
   })
 
-  // PROD-24b. Antes la vuelta de la pasarela caía en el paso 1, vacío y sin aviso.
-  it('resumes at the payment step with the saved details after a cancelled payment', async () => {
-    sessionStorage.setItem(
-      'uvostore_pending_payment',
-      JSON.stringify({
-        orderId: 7,
-        orderNumber: 'ORD-7',
-        paymentMethod: 'stripe',
-        cartSignature: JSON.stringify({
-          items: [['product', 1, 1]],
+  describe('volver de la pasarela sin pagar', () => {
+    // Compra con Stripe y sale a la pasarela. Es una navegación de página completa: al volver, los stores nacen vacíos y solo
+    // queda lo guardado en sessionStorage.
+    async function leaveForStripe(user: ReturnType<typeof userEvent.setup>) {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.checkout.getConfig).mockResolvedValue({ ...baseConfig, stripeEnabled: true })
+      vi.mocked(api.checkout.createOrder).mockReset()
+      vi.mocked(api.checkout.createOrder).mockResolvedValue({ orderId: 7, orderNumber: 'ORD-7', total: 8990 })
+      vi.mocked(api.payment.createCheckoutSession).mockReset()
+      vi.mocked(api.payment.createCheckoutSession).mockResolvedValue({ sessionId: 's', url: 'https://stripe.test/pay' })
+      const first = renderCheckout()
+      await fillContactStep(user)
+      await fillAddressStep(user)
+      await user.click(await screen.findByRole('button', { name: /confirmar pedido/i }))
+      await vi.waitFor(() => expect(api.payment.createCheckoutSession).toHaveBeenCalledTimes(1))
+      first.unmount()
+      useCartStore.setState({ ...useCartStore.getInitialState(), items: [line] })
+      useCheckoutStore.setState(useCheckoutStore.getInitialState())
+      return api
+    }
+
+    beforeEach(() => {
+      const assign = vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, href: '' } as Location)
+      return () => assign.mockRestore()
+    })
+
+    // PROD-24b. Antes la vuelta de la pasarela caía en el paso 1, vacío y sin aviso.
+    it('resumes at the payment step and pays the same order when nothing changed', async () => {
+      const user = userEvent.setup()
+      const api = await leaveForStripe(user)
+
+      renderCheckout('/checkout?canceled=1')
+      expect(await screen.findByRole('alert')).toHaveTextContent(/no se completó el pago/i)
+      await user.click(await screen.findByRole('button', { name: /confirmar pedido/i }))
+
+      await vi.waitFor(() => expect(api.payment.createCheckoutSession).toHaveBeenCalledTimes(2))
+      expect(api.payment.createCheckoutSession).toHaveBeenLastCalledWith(7)
+      expect(api.checkout.createOrder).toHaveBeenCalledTimes(1)
+    })
+
+    // Etapa 5 por rubro. Antes iba directo a pagar la orden guardada, con la dirección equivocada.
+    it('tells the server about a corrected address before paying', async () => {
+      const user = userEvent.setup()
+      const api = await leaveForStripe(user)
+
+      renderCheckout('/checkout?canceled=1')
+      await screen.findByRole('button', { name: /confirmar pedido/i })
+      await user.click(screen.getByRole('button', { name: /atrás/i }))
+      const address = await screen.findByLabelText('Dirección')
+      expect(address).toHaveValue('Calle Falsa 123')
+      await user.clear(address)
+      await user.type(address, 'Calle Verdadera 456')
+      await user.click(screen.getByRole('button', { name: /continuar/i }))
+      await user.click(await screen.findByRole('button', { name: /confirmar pedido/i }))
+
+      await vi.waitFor(() => expect(api.payment.createCheckoutSession).toHaveBeenCalledTimes(2))
+      expect(api.checkout.createOrder).toHaveBeenCalledTimes(2)
+      expect(api.checkout.createOrder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ shippingAddress: expect.objectContaining({ addressLine1: 'Calle Verdadera 456' }) }),
+      )
+    })
+
+    it('keeps the delivery the buyer had chosen', async () => {
+      const apiMock = (await import('@/services/api')).default
+      vi.mocked(apiMock.cart.calculate).mockImplementation(offer([despacho, retiro]))
+      sessionStorage.setItem(
+        'uvostore_pending_payment',
+        JSON.stringify({
+          orderId: 7,
+          orderNumber: 'ORD-7',
+          paymentMethod: 'stripe',
+          cartSignature: 'otra',
+          total: 5000,
           region: 'Metropolitana de Santiago',
           commune: 'Santiago',
           couponCode: '',
+          shippingMethodId: 2,
+          customer: { email: 'cliente@test.local', firstName: 'Juan', lastName: 'Pérez', phone: '+56911111111' },
+          shippingAddress: { addressLine1: 'Calle 1', city: 'Santiago', state: 'Metropolitana de Santiago', country: 'CL' },
+          customerNotes: '',
         }),
-        // GAP-07: el mismo total que cotiza el carrito; si fuera otro, se crearía una orden nueva.
-        total: 8990,
-        region: 'Metropolitana de Santiago',
-        commune: 'Santiago',
-        couponCode: '',
-        customer: { email: 'cliente@test.local', firstName: 'Juan', lastName: 'Pérez', phone: '+56911111111' },
-        shippingAddress: {
-          addressLine1: 'Calle Falsa 123',
-          addressLine2: '',
-          city: 'Santiago',
-          state: 'Metropolitana de Santiago',
-          postalCode: '8320000',
-          country: 'CL',
-        },
-        customerNotes: '',
-      }),
-    )
-    const api = (await import('@/services/api')).default
-    vi.mocked(api.checkout.getConfig).mockResolvedValue({ ...baseConfig, stripeEnabled: true })
-    vi.mocked(api.payment.createCheckoutSession).mockResolvedValue({ sessionId: 's', url: 'https://stripe.test/pay' })
-    const assign = vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, href: '' } as Location)
+      )
 
-    const user = userEvent.setup()
-    renderCheckout('/checkout?canceled=1')
+      renderCheckout('/checkout?canceled=1')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/no se completó el pago/i)
-    await user.click(await screen.findByRole('button', { name: /confirmar pedido/i }))
+      expect(await screen.findByRole('radio', { name: /retiro en bodega/i })).toBeChecked()
+      expect(useCartStore.getState().totals.total).toBe(5000)
+    })
+  })
 
-    await vi.waitFor(() => expect(api.payment.createCheckoutSession).toHaveBeenCalledWith(7))
-    expect(api.checkout.createOrder).not.toHaveBeenCalled()
-    assign.mockRestore()
+  // Etapa 5 por rubro.
+  describe('cómo recibir el pedido', () => {
+    async function reachPayment(user: ReturnType<typeof userEvent.setup>) {
+      renderCheckout()
+      await fillContactStep(user)
+      await fillAddressStep(user)
+      await screen.findByRole('button', { name: /confirmar pedido/i })
+    }
+
+    it('marks the delivery by default and charges the pickup when the buyer picks it', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockImplementation(offer([despacho, retiro]))
+      vi.mocked(api.checkout.createOrder).mockReset()
+      vi.mocked(api.checkout.createOrder).mockResolvedValue({ orderId: 1, orderNumber: 'ORD-1', total: 5000 })
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      const group = screen.getByRole('group', { name: '¿Cómo quieres recibirlo?' })
+      expect(within(group).getByRole('radio', { name: /despacho a domicilio/i })).toBeChecked()
+      expect(group).toHaveTextContent('Entrega: 2-4 días hábiles')
+      expect(group).toHaveTextContent('Av. Matta 1234. Lunes a viernes de 10:00 a 18:00.')
+
+      await user.click(within(group).getByRole('radio', { name: /retiro en bodega/i }))
+      await vi.waitFor(() => expect(useCartStore.getState().totals.total).toBe(5000))
+      expect(within(group).getByRole('radio', { name: /retiro en bodega/i })).toBeChecked()
+      await user.click(screen.getByRole('button', { name: /confirmar pedido/i }))
+
+      await vi.waitFor(() =>
+        expect(api.checkout.createOrder).toHaveBeenCalledWith(
+          expect.objectContaining({ shippingMethodId: 2, expectedTotal: 5000 }),
+        ),
+      )
+    })
+
+    it('does not let the buyer confirm while the new choice is being priced', async () => {
+      const api = (await import('@/services/api')).default
+      const answer = offer([despacho, retiro])
+      vi.mocked(api.cart.calculate).mockImplementation(answer)
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      let reply = () => {}
+      vi.mocked(api.cart.calculate).mockImplementation(async (...args) => {
+        await new Promise<void>((resolve) => {
+          reply = resolve
+        })
+        return answer(...args)
+      })
+      await user.click(screen.getByRole('radio', { name: /retiro en bodega/i }))
+
+      expect(screen.getByRole('radio', { name: /retiro en bodega/i })).toBeChecked()
+      expect(screen.getByRole('button', { name: /confirmar pedido/i })).toBeDisabled()
+      reply()
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: /confirmar pedido/i })).toBeEnabled())
+    })
+
+    it('shows a single option without asking to choose', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockImplementation(offer([despacho]))
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      const section = screen.getByRole('region', { name: 'Cómo recibes tu pedido' })
+      expect(section).toHaveTextContent('Despacho a domicilio')
+      expect(section).toHaveTextContent('$3.990')
+      expect(within(section).queryByRole('radio')).not.toBeInTheDocument()
+    })
+
+    it('blocks a pickup-only product where there is no pickup, and says why', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockResolvedValue(
+        calculation({ shippingAvailable: false, shippingCost: 0, pickupOnlyProductIds: [1] }),
+      )
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Producto de prueba solo se retira en tienda, y no hay retiro disponible para Santiago. Vuelve atrás y elige otra comuna.',
+      )
+      expect(screen.getByRole('button', { name: /confirmar pedido/i })).toBeDisabled()
+    })
   })
 
   it('does not offer to pay again while the payment is still being processed', async () => {

@@ -548,6 +548,10 @@ export interface AdminOrderDetail {
   stockShortage: boolean
   // GAP-05: con precios con IVA incluido, subtotal y descuento van con IVA y taxAmount está contenido, no se suma.
   taxIncluded: boolean
+  // Etapa 5 por rubro: cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con `pickup` lo retira en la
+  // tienda, y la dirección es solo la suya.
+  shippingMethod: string | null
+  pickup: boolean
 }
 
 export interface AdminOrderRefund {

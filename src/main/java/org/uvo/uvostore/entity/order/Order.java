@@ -41,6 +41,7 @@ import org.uvo.uvostore.entity.order.enums.PaymentStatus;
 import org.uvo.uvostore.entity.shipping.ShippingMethod;
 import org.uvo.uvostore.entity.shipping.ShippingRate;
 import org.uvo.uvostore.entity.shipping.ShippingZone;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.entity.tenant.Store;
 
 @Entity
@@ -268,4 +269,9 @@ public class Order {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    /** Etapa 5 por rubro. El comprador eligió retirarla en la tienda: no se despacha. */
+    public boolean isPickup() {
+        return shippingMethodRef != null && shippingMethodRef.getType() == ShippingMethodType.PICKUP;
+    }
 }

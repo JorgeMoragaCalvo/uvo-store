@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import api from '../services/api'
-import type { CartCalculationResult, CartItemInput, Product, ProductVariation } from '../types/api'
+import type { CartCalculationResult, CartItemInput, Product, ProductVariation, ShippingOption } from '../types/api'
 
 // Shared with the legacy Blade app.js cart's localStorage key, so a customer's in-progress
 // cart isn't lost when this React app replaces it.
@@ -41,6 +41,10 @@ export interface CartTotals {
   shippingEnabled: boolean
   shippingAvailable: boolean
   couponApplied: boolean
+  shippingOptions: ShippingOption[]
+  // La que está cobrada en `shippingCost`. Puede no ser la elegida mientras se recotiza.
+  shippingMethodId: number | null
+  pickupOnlyProductIds: number[]
 }
 
 const EMPTY_TOTALS: CartTotals = {
@@ -57,7 +61,14 @@ const EMPTY_TOTALS: CartTotals = {
   // "we don't deliver here".
   shippingAvailable: true,
   couponApplied: false,
+  shippingOptions: [],
+  shippingMethodId: null,
+  pickupOnlyProductIds: [],
 }
+
+// Etapa 5 por rubro. Cada cotización lleva su número y solo vale la respuesta de la última: al cambiar dos veces seguidas la
+// forma de recibir el pedido, la respuesta de la primera podía llegar después y dejar su costo con la otra opción marcada.
+let lastCalculation = 0
 
 function mapTotals(result: CartCalculationResult): CartTotals {
   return {
@@ -72,6 +83,9 @@ function mapTotals(result: CartCalculationResult): CartTotals {
     shippingEnabled: result.shippingEnabled,
     shippingAvailable: result.shippingAvailable,
     couponApplied: result.couponApplied,
+    shippingOptions: result.shippingOptions,
+    shippingMethodId: result.shippingMethodId,
+    pickupOnlyProductIds: result.pickupOnlyProductIds,
   }
 }
 
@@ -121,6 +135,9 @@ interface CartState {
   region: string
   commune: string
   couponCode: string
+  // Etapa 5 por rubro. La forma de recibir el pedido que eligió el comprador, o null si no tocó nada: entonces vale la que
+  // marca el servidor (`totals.shippingMethodId`).
+  shippingMethodId: number | null
   loading: boolean
   // PROD-24b. Lo que el carrito guardado en localStorage no sabe: si el producto sigue a la venta y
   // cuánto hay. Lo llena validateCart() (o el 409 de stock del checkout) y lo pinta cada línea.
@@ -142,6 +159,7 @@ interface CartState {
   clearCart: () => void
   setDestination: (region: string, commune: string) => Promise<void>
   setCouponCode: (couponCode: string) => Promise<void>
+  setShippingMethod: (shippingMethodId: number) => Promise<void>
   calculateTotals: () => Promise<void>
   validateCart: () => Promise<{ valid: boolean }>
   applyStockErrors: (errors: Record<string, string> | null | undefined) => void
@@ -153,6 +171,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   region: '',
   commune: '',
   couponCode: '',
+  shippingMethodId: null,
   loading: false,
   lineErrors: {},
   maxQuantities: {},
@@ -225,12 +244,14 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   clearCart() {
     saveToLocalStorage([])
+    lastCalculation += 1
     set({
       items: [],
       totals: EMPTY_TOTALS,
       region: '',
       commune: '',
       couponCode: '',
+      shippingMethodId: null,
       lineErrors: {},
       maxQuantities: {},
       priceChanges: {},
@@ -250,7 +271,13 @@ export const useCartStore = create<CartState>((set, get) => ({
     await get().calculateTotals()
   },
 
+  async setShippingMethod(shippingMethodId) {
+    set({ shippingMethodId })
+    await get().calculateTotals()
+  },
+
   async calculateTotals() {
+    const calculation = ++lastCalculation
     const items = get().items
     if (items.length === 0) {
       set({ totals: EMPTY_TOTALS })
@@ -261,10 +288,23 @@ export const useCartStore = create<CartState>((set, get) => ({
       const payload: CartItemInput[] = items.map((item) => ({ id: item.id, type: item.type, quantity: item.quantity }))
       // A7: these three were never passed, so the backend priced every cart with region=null —
       // no shipping zone could ever match and shipping came out free on every single order.
-      const { region, commune, couponCode } = get()
-      const result = await api.cart.calculate(payload, region || undefined, commune || undefined, couponCode || undefined)
-      set({ totals: mapTotals(result), totalsError: false })
+      const { region, commune, couponCode, shippingMethodId } = get()
+      const result = await api.cart.calculate(
+        payload,
+        region || undefined,
+        commune || undefined,
+        couponCode || undefined,
+        shippingMethodId ?? undefined,
+      )
+      if (calculation !== lastCalculation) return
+      set({
+        totals: mapTotals(result),
+        totalsError: false,
+        // Lo elegido ya no se ofrece (otra comuna, o el comerciante lo apagó): se olvida, y queda marcada la que se cobró.
+        ...(shippingMethodId !== null && result.shippingMethodId !== shippingMethodId ? { shippingMethodId: null } : {}),
+      })
     } catch (error) {
+      if (calculation !== lastCalculation) return
       // PROD-24b. Antes solo quedaba en la consola, y en pantalla seguían los totales anteriores como si
       // fueran los de este carrito. Pasa, por ejemplo, con un producto que se eliminó de la tienda.
       console.error('Error calculating cart totals', error)

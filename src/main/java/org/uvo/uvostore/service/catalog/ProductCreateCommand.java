@@ -39,6 +39,10 @@ public record ProductCreateCommand(
         Boolean manageStock,
         // Etapa 2 por rubro. null conserva las características guardadas; una lista vacía las borra.
         List<ProductSpecCommand> specs,
+        // Etapa 5 por rubro. Kilos, para las tarifas por peso; solo en un producto simple. null conserva el guardado.
+        BigDecimal weight,
+        // Etapa 5 por rubro. No se despacha. null conserva lo guardado (y un producto nuevo sí se despacha).
+        Boolean pickupOnly,
         MultipartFile featuredImage,
         List<MultipartFile> images
 ) {

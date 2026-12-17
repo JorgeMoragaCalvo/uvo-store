@@ -144,7 +144,7 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
                 order.getCustomerNotes(), order.getNotes(), items,
                 order.getCreatedAt(), order.getShippedAt(), order.getDeliveredAt(),
                 refundRepository.totalRefunded(order.getId()), refunds, order.isStockShortage(),
-                order.isTaxIncluded()
+                order.isTaxIncluded(), order.getShippingMethod(), order.isPickup()
         );
     }
 

@@ -79,6 +79,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public Product createSimpleProduct(ProductCreateCommand command) {
         checkSale(command, ProductType.SIMPLE, command.price());
+        checkWeight(command.weight());
         requireFreeSku(command.sku(), null);
         Product product = new Product();
         product.setStore(TenantContext.requireCurrent());
@@ -89,6 +90,7 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(command.price());
         product.setStock(command.stock() != null ? command.stock() : 0);
         product.setManageStock(command.manageStock() == null || command.manageStock());
+        product.setWeight(command.weight());
         product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
         Product saved = productRepository.save(product);
         persistImages(saved, command.featuredImage(), command.images());
@@ -141,6 +143,7 @@ public class ProductServiceImpl implements ProductService {
         // Con el precio en manos del POS, la oferta se compara con el precio guardado: el formulario no lo envía.
         checkSale(command, product.getProductType(),
                 posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
+        checkWeight(command.weight());
         if (product.getProductType() == ProductType.SIMPLE && !posOwned.contains(PosOwnedField.SKU)) {
             requireFreeSku(command.sku(), product.getId());
         }
@@ -158,6 +161,10 @@ public class ProductServiceImpl implements ProductService {
             }
             if (!posOwned.contains(PosOwnedField.MANAGE_STOCK) && command.manageStock() != null) {
                 product.setManageStock(command.manageStock());
+            }
+            // De la tienda, también en un producto del POS: el contrato no lo trae.
+            if (command.weight() != null) {
+                product.setWeight(command.weight());
             }
         }
         product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
@@ -287,6 +294,13 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    // Etapa 5 por rubro. La misma regla que el peso de una variante (ProductVariationServiceImpl).
+    private static void checkWeight(BigDecimal weight) {
+        if (weight != null && weight.signum() < 0) {
+            throw new BusinessException("El peso del producto no puede ser negativo.");
+        }
+    }
+
     // El descuento en % entero, o null cuando no hay rebaja creíble que expresar.
     static Integer discountPercentage(BigDecimal regularPrice, BigDecimal salePrice) {
         if (regularPrice == null || salePrice == null || regularPrice.signum() <= 0 || salePrice.signum() <= 0
@@ -356,6 +370,9 @@ public class ProductServiceImpl implements ProductService {
         product.setSalePrice(command.salePrice());
         product.setSaleStartsAt(command.saleStartsAt());
         product.setSaleEndsAt(command.saleEndsAt());
+        if (command.pickupOnly() != null) {
+            product.setPickupOnly(command.pickupOnly());
+        }
         ProductSpecs.apply(product, specs);
         product.setBrand(brand);
 

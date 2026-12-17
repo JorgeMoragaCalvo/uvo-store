@@ -121,13 +121,14 @@ public class CartServiceImpl implements CartService {
 
     @Override
     @Transactional(readOnly = true)
-    public CartCalculationResult calculate(List<CartItemCommand> items, String region, String commune, String couponCode) {
+    public CartCalculationResult calculate(List<CartItemCommand> items, String region, String commune, String couponCode,
+                                           Long shippingMethodId) {
         List<CartLineCommand> lines = toLines(items);
 
         // F05: cotización pública, sin cliente. Aquí no hay email —el checkout es quien identifica al
         // comprador— así que se muestra el mejor precio posible; si el cupón resulta no aplicarle a
         // quien acabe comprando, el checkout lo rechaza explicándolo en vez de cobrar otra cosa.
-        CartTotals totals = cartPricingService.price(lines, couponCode, region, commune, null);
+        CartTotals totals = cartPricingService.price(lines, couponCode, region, commune, null, shippingMethodId);
 
         Long storeId = TenantContext.requireStoreId();
         boolean pricesIncludeTax = settingRepository.findByStoreIdAndSettingKey(storeId, "prices_include_tax")
@@ -143,7 +144,10 @@ public class CartServiceImpl implements CartService {
         return new CartCalculationResult(
                 totals.subtotalWithoutTax(), totals.subtotalWithTax(), totals.shippingCost(), totals.taxAmount(),
                 totals.discountAmount(), totals.total(), pricesIncludeTax, taxRate, freeShippingThreshold, shippingEnabled,
-                totals.shippingAvailable(), totals.couponApplied()
+                totals.shippingAvailable(), totals.couponApplied(),
+                totals.shipping().options().stream().map(ShippingOptionDto::of).toList(),
+                totals.shipping().applied() == null ? null : totals.shipping().applied().methodId(),
+                totals.pickupOnlyProducts().stream().map(Product::getId).toList()
         );
     }
 

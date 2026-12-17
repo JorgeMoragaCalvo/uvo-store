@@ -37,6 +37,8 @@ const product: Product = {
   brand: null,
   specs: [],
   sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -54,6 +56,9 @@ const calculationResult: CartCalculationResult = {
   shippingEnabled: false,
   shippingAvailable: true,
   couponApplied: false,
+  shippingOptions: [],
+  shippingMethodId: null,
+  pickupOnlyProductIds: [],
 }
 
 describe('useCartStore', () => {
@@ -216,6 +221,93 @@ describe('useCartStore', () => {
     expect(useCartStore.getState().priceChanges).toEqual({ 'product:1': { from: 1000, to: 1200 } })
     expect(useCartStore.getState().items[0].unitPrice).toBe(1200)
     expect(JSON.parse(localStorage.getItem('uvostore_cart') ?? '[]')[0].unitPrice).toBe(1200)
+  })
+
+  // Etapa 5 por rubro.
+  describe('la forma de recibir el pedido', () => {
+    const option = { description: null, deliveryTime: null }
+    const despacho = { ...option, methodId: 1, name: 'Despacho', pickup: false, cost: 3990 }
+    const retiro = { ...option, methodId: 2, name: 'Retiro', pickup: true, cost: 0 }
+
+    beforeEach(async () => {
+      const { useCartStore } = await import('./useCartStore')
+      useCartStore.setState({ shippingMethodId: null })
+    })
+
+    it('cotiza con la elegida, y no manda ninguna mientras el comprador no elija', async () => {
+      const api = (await import('@/services/api')).default
+      const { useCartStore } = await import('./useCartStore')
+      useCartStore.getState().addItem(product)
+      expect(vi.mocked(api.cart.calculate).mock.lastCall?.[4]).toBeUndefined()
+
+      vi.mocked(api.cart.calculate).mockResolvedValue({
+        ...calculationResult,
+        shippingOptions: [despacho, retiro],
+        shippingMethodId: 2,
+      })
+      await useCartStore.getState().setShippingMethod(2)
+
+      expect(vi.mocked(api.cart.calculate).mock.lastCall?.[4]).toBe(2)
+      expect(useCartStore.getState().shippingMethodId).toBe(2)
+      expect(useCartStore.getState().totals.shippingMethodId).toBe(2)
+    })
+
+    it('olvida la elegida cuando ya no se ofrece', async () => {
+      const api = (await import('@/services/api')).default
+      const { useCartStore } = await import('./useCartStore')
+      useCartStore.setState({ shippingMethodId: 2 })
+      vi.mocked(api.cart.calculate).mockResolvedValue({
+        ...calculationResult,
+        shippingOptions: [despacho],
+        shippingMethodId: 1,
+      })
+      useCartStore.getState().addItem(product)
+
+      await vi.waitFor(() => expect(useCartStore.getState().totals.shippingMethodId).toBe(1))
+      expect(useCartStore.getState().shippingMethodId).toBeNull()
+    })
+
+    // Con dos clics seguidos, la respuesta del primero puede llegar después de la del segundo.
+    it('ignora una respuesta atrasada', async () => {
+      const api = (await import('@/services/api')).default
+      const { useCartStore } = await import('./useCartStore')
+      useCartStore.getState().addItem(product)
+      const answers: Record<number, (value: CartCalculationResult) => void> = {}
+      vi.mocked(api.cart.calculate).mockImplementation(
+        (_items, _region, _commune, _coupon, requested) =>
+          new Promise((resolve) => {
+            answers[requested as number] = resolve
+          }),
+      )
+      const first = useCartStore.getState().setShippingMethod(2)
+      const second = useCartStore.getState().setShippingMethod(1)
+      answers[1]({ ...calculationResult, shippingOptions: [despacho, retiro], shippingMethodId: 1, shippingCost: 3990 })
+      answers[2]({ ...calculationResult, shippingOptions: [despacho, retiro], shippingMethodId: 2, shippingCost: 0 })
+      await Promise.all([first, second])
+
+      expect(useCartStore.getState().shippingMethodId).toBe(1)
+      expect(useCartStore.getState().totals.shippingCost).toBe(3990)
+    })
+
+    it('un carrito vaciado no se vuelve a llenar con una cotización en vuelo', async () => {
+      const api = (await import('@/services/api')).default
+      const { useCartStore } = await import('./useCartStore')
+      useCartStore.getState().addItem(product)
+      let answer: (value: CartCalculationResult) => void = () => {}
+      vi.mocked(api.cart.calculate).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve
+          }),
+      )
+      const pending = useCartStore.getState().setShippingMethod(2)
+      useCartStore.getState().clearCart()
+      answer({ ...calculationResult, shippingMethodId: 2 })
+      await pending
+
+      expect(useCartStore.getState().totals.total).toBe(0)
+      expect(useCartStore.getState().shippingMethodId).toBeNull()
+    })
   })
 
   it('selectItemCount sums quantities across all lines', async () => {

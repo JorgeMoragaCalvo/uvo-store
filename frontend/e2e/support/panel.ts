@@ -66,6 +66,54 @@ export async function createShippingZone(page: Page, slug: string, region: strin
   await expect(page.getByText('Zona creada')).toBeVisible()
 }
 
+export interface PanelShippingMethod {
+  name: string
+  code: string
+  minDays: number
+  maxDays: number
+  description?: string
+  /** Tipo «Retiro en tienda»; sin esto, «Courier», que viene elegido. */
+  pickup?: boolean
+}
+
+/** Etapa 5 por rubro. Un método de envío activo. No se ofrece hasta que tenga una tarifa. */
+export async function createShippingMethod(page: Page, slug: string, method: PanelShippingMethod): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/shipping/methods/new'))
+  await page.getByLabel('Nombre', { exact: true }).fill(method.name)
+  await page.getByLabel('Código', { exact: true }).fill(method.code)
+  if (method.pickup) {
+    await page.getByRole('combobox', { name: 'Tipo' }).click()
+    await page.getByRole('option', { name: 'Retiro en tienda', exact: true }).click()
+  }
+  if (method.description) await page.getByLabel('Descripción', { exact: true }).fill(method.description)
+  await page.getByLabel('Días mín. de entrega').fill(String(method.minDays))
+  await page.getByLabel('Días máx. de entrega').fill(String(method.maxDays))
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Método creado')).toBeVisible()
+}
+
+/** Etapa 5 por rubro. La tarifa de un método en una zona: «Monto fijo», o «Gratis» si no trae monto. */
+export async function createShippingRate(
+  page: Page,
+  slug: string,
+  rate: { method: string; zone: string; name: string; amount?: number },
+): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/shipping/rates/new'))
+  await page.getByRole('combobox', { name: 'Método' }).click()
+  await page.getByRole('option', { name: rate.method, exact: true }).click()
+  await page.getByRole('combobox', { name: 'Zona' }).click()
+  await page.getByRole('option', { name: rate.zone, exact: true }).click()
+  await page.getByLabel('Nombre', { exact: true }).fill(rate.name)
+  if (rate.amount === undefined) {
+    await page.getByRole('combobox', { name: 'Tipo de tarifa' }).click()
+    await page.getByRole('option', { name: 'Gratis', exact: true }).click()
+  } else {
+    await page.getByLabel('Monto', { exact: true }).fill(String(rate.amount))
+  }
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Tarifa creada')).toBeVisible()
+}
+
 /**
  * Apaga «Envío habilitado» en Config. general: la compra sale sin costo de envío y sin métodos ni tarifas.
  * Guarda el formulario completo, así que también reescribe los ajustes del POS con lo que muestra.
@@ -108,6 +156,10 @@ export interface PanelProduct {
   stock: number
   /** GAP-19. Marca «Destacado»: la tarjeta del storefront muestra la etiqueta sobre el color de acento. */
   featured?: boolean
+  /** Etapa 5 por rubro. En kg. */
+  weight?: number
+  /** Etapa 5 por rubro. «Solo retiro en tienda»: no se despacha. */
+  pickupOnly?: boolean
 }
 
 export async function createProduct(page: Page, slug: string, product: PanelProduct): Promise<void> {
@@ -118,6 +170,8 @@ export async function createProduct(page: Page, slug: string, product: PanelProd
   // Exacto: «Gestionar stock» también contiene «Stock».
   await page.getByLabel('Stock', { exact: true }).fill(String(product.stock))
   if (product.featured) await page.getByRole('switch', { name: 'Destacado', exact: true }).click()
+  if (product.weight !== undefined) await page.getByLabel('Peso (kg)').fill(String(product.weight))
+  if (product.pickupOnly) await page.getByRole('switch', { name: 'Solo retiro en tienda' }).click()
   await page.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('Producto creado')).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/products$/)

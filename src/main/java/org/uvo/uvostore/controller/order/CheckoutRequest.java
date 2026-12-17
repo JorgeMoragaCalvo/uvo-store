@@ -23,6 +23,9 @@ public record CheckoutRequest(
         // GAP-07: el total que el comprador vio al confirmar. Si el servidor cotiza otro, el checkout responde 409 en
         // vez de cobrar una diferencia que nadie aceptó. Opcional para los clientes de la API anteriores; el SPA
         // siempre lo manda.
-        @PositiveOrZero BigDecimal expectedTotal
+        @PositiveOrZero BigDecimal expectedTotal,
+        // Etapa 5 por rubro: el envío que el comprador vio marcado al confirmar. Si ya no se ofrece, 409: nunca se cambia por
+        // otro en silencio. Sin él (clientes de la API anteriores) se aplica el que viene marcado.
+        Long shippingMethodId
 ) {
 }
