@@ -33,6 +33,7 @@ vi.mock('@/admin/services/adminApi', () => ({
       update: vi.fn(),
       removeImage: vi.fn(),
       specNames: vi.fn(() => Promise.resolve(['Material', 'Origen'])),
+      specSuggestions: vi.fn(() => Promise.resolve(['Cuidados'])),
     },
     categories: {
       list: vi.fn(),

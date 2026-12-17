@@ -1,9 +1,9 @@
 # Plan: una tienda que se adapta al rubro (vestuario, cosméticos, ferretería y otros)
 
-Estado al 16-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6), **Etapa 2 commiteada**
-(`5ed8d36`, §5.1.1) y **Etapa 3 implementada** en la rama `feature/template-by-category-03`, sin commitear (§5.2.1). Las
-etapas 4 y 5 siguen siendo plan. Responde a una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno de
-cosméticos o de vestuario.
+Estado al 17-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6), **Etapas 2 y 3 commiteadas**
+(`5ed8d36`, §5.1.1; `e736226`, §5.2.1) y **Etapa 4 implementada** en la rama `feature/template-by-category-04`, sin commitear
+(§5.3.1). La etapa 5 sigue siendo plan. Responde a una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno
+de cosméticos o de vestuario.
 
 **Enfoque:** una sola plataforma que cada tienda configura según su rubro, no un e-commerce distinto por rubro. Lo común
 (catálogo, carrito, pago, envíos, POS, panel) se comparte. Lo que cambia por rubro son piezas configurables: variantes,
@@ -99,13 +99,16 @@ del mismo lado, **sin cambiar el contrato**. La venta por metro o kilo sí lo ca
   - marca y atributos aparecen solos: no se encienden ni se apagan;
   - entrar a una categoría muestra también los productos de sus subcategorías activas;
   - el filtro «Tipo» (Simple / Con variaciones) sale de la tienda. La API lo sigue aceptando.
+- Etapa 4 (16-dic):
+  - decisión 1: los rubros son Vestuario, Calzado, Cosméticos, Ferretería y Otro;
+  - decisión 2: la plantilla **no** crea categorías, porque una categoría activa se ve en el menú aunque esté vacía;
+  - los beneficios los pone el comerciante con un botón y se publican al guardar. Al crear la tienda no se pone ninguno;
+  - en Calzado el atributo es «Número», aparte de «Talla».
 
 **Pendientes** (las decide el usuario antes de la etapa indicada):
 
 | # | Decisión | Propuesta | Antes de |
 |---|---|---|---|
-| 1 | ¿Qué rubros tiene la plantilla? | Vestuario, Calzado, Cosméticos, Ferretería y Otro | Etapa 4 |
-| 2 | ¿La plantilla crea también categorías sugeridas, o solo atributos y datos? | Solo atributos y datos; las categorías, opcionales | Etapa 4 |
 | 5 | ¿Se necesita ya la venta por metro o kilo? | No. Mientras tanto, paquetes fijos («rollo de 10 m») como variantes, sin código | Etapa 5 |
 | 6 | Guía de tallas: ¿imagen o tabla, y por categoría o por producto? | Una imagen por categoría | Etapa 5 |
 
@@ -420,6 +423,26 @@ El botón agrega lo que falte y no borra nada.
 
 **Terminado cuando:** una tienda nueva de vestuario parte con Talla y Color, y con los datos sugeridos al crear su
 primer producto.
+
+#### 5.3.1 Cómo quedó (17-dic-2026)
+
+Lo que cambió respecto de §5.3 al implementarla:
+
+- **Migración `V43__store_business_type.sql`:** solo `stores.business_type`. Las tiendas que ya existían quedan en «Otro».
+- **Las características sugeridas no se guardan en la base:** salen de la plantilla del rubro
+  (`GET /api/admin/products/spec-suggestions`). Corregir una plantilla llega a todas las tiendas.
+- **En el formulario de producto son botones** («Sugeridas para tu rubro»), además de sugerirse al escribir: una lista que solo
+  aparece al escribir no la ve quien carga su primer producto.
+- **Las plantillas se leen y se validan al arrancar** (`BusinessTemplates`): con una mal escrita, el servidor no parte.
+- **Los valores que faltan se intercalan:** con S, M y L, la talla queda XS, S, M, L, XL, XXL. Si la tienda los reordenó, van al
+  final.
+- **«Agregar lo sugerido» muestra antes qué va a crear.** Elegir el rubro se guarda solo y no toca el catálogo.
+- **No cambia lo que existe:** un atributo con el mismo nombre y otro tipo conserva el suyo, y a uno de colores no se le agregan
+  valores sin color. Los filtros respetan el tope de 10.
+- **Un reintento del POS no escribe nada**, aunque traiga otro rubro, y la respuesta trae el que la tienda tiene.
+- **En `/plataforma/nueva-tienda` el rubro es obligatorio y no viene elegido**; en la API es opcional.
+- **Fuera de alcance:** varios rubros a la vez (se elige uno, se agrega lo suyo y se pasa al otro), eliminar un atributo con todos
+  sus valores de una vez, y ver o cambiar el rubro desde la API de tiendas de la plataforma.
 
 ## 6. Etapa 5: lo propio de cada rubro
 

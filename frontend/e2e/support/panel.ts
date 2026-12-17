@@ -2,7 +2,7 @@
 //
 // Los selectores van por rol, label o texto, como los ve una persona; la app no tiene data-testid.
 
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { storeUrl } from './env.ts'
 
 /** Clave de persistencia de la sesión del panel (useAdminAuthStore). */
@@ -232,6 +232,32 @@ export async function enableSpecFilter(page: Page, slug: string, name: string): 
   await page.goto(storeUrl(slug, '/admin/filters'))
   await page.getByRole('switch', { name: `Mostrar ${name} como filtro` }).click()
   await expect(page.getByText(`«${name}» ahora es un filtro de la tienda`)).toBeVisible()
+}
+
+/** Etapa 4 por rubro. Los valores de un atributo, en el orden en que los muestra la página «Atributos» ya abierta. */
+export async function expectAttributeValues(page: Page, name: string, values: string[]): Promise<void> {
+  const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  // Cada valor tiene su botón «Editar <valor>»; el del atributo es «Editar el atributo <nombre>».
+  const buttons = card.getByRole('button', { name: /^Editar (?!el atributo)/ })
+  await expect(buttons).toHaveCount(values.length)
+  for (const [index, value] of values.entries()) {
+    await expect(buttons.nth(index)).toHaveAccessibleName(`Editar ${value}`)
+  }
+}
+
+/**
+ * Etapa 4 por rubro. Elige el rubro en «Config. de tienda» y abre el diálogo con lo que se va a agregar; deja a quien la
+ * llama revisarlo y pulsar «Agregar».
+ */
+export async function chooseBusinessType(page: Page, slug: string, name: string): Promise<Locator> {
+  await page.goto(storeUrl(slug, '/admin/settings/store'))
+  await page.getByRole('combobox', { name: 'Rubro de la tienda' }).click()
+  await page.getByRole('option', { name, exact: true }).click()
+  await expect(page.getByText(`Rubro guardado: ${name}`)).toBeVisible()
+  await page.getByRole('button', { name: 'Agregar lo sugerido' }).click()
+  const dialog = page.getByRole('dialog', { name: `Lo sugerido para ${name}` })
+  await expect(dialog).toBeVisible()
+  return dialog
 }
 
 /** PNG de 1×1: el backend reconoce la imagen por su firma, no por el nombre ni el tipo declarado. */

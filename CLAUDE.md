@@ -541,6 +541,25 @@ there would leave a dead row here, which `StoreOnboardingTest` catches by readin
 endpoints. The "UvoStore Admin" title in `AdminLayout.tsx` is the platform's own branding for the panel,
 not a store name, and is deliberately untouched.
 
+**Etapa 4 por rubro — a store has a business type, and its template only ever suggests.** `stores.business_type`
+(V43, `BusinessType`, `OTHER` by default) picks one of `src/main/resources/rubros/<type>.json`: attributes with
+values, spec names, filters and home benefits. `BusinessTemplates` loads and validates them at startup, so a broken
+file stops the boot. The plan and the user's decisions are in `docs/plan-tienda-por-rubro.md` §5.3.1.
+- **`BusinessTemplateService.applyTo(Store)` adds what's missing and nothing else:** no renames, deletes or type
+  changes. It matches by slug or current name, so a renamed "Talla" isn't created twice. Missing values go in template
+  order (S, M, L gets XS first and XL after L) unless the store reordered its own; then they go last. It takes the
+  store explicitly, because onboarding has no `TenantContext` yet.
+- **Two callers:** onboarding (next to `seedStoreName`, same transaction; a POS retry writes nothing, even with another
+  type) and `POST /api/admin/business-type/suggestions` (`products.manage`), which locks the store row so two clicks
+  don't collide on the `UNIQUE`s. `PUT /api/admin/business-type` (`settings.manage`) changes only the type.
+- **Spec names and benefits aren't stored.** The product form reads the names from
+  `GET /api/admin/products/spec-suggestions`, so fixing a template reaches every store. Benefits only fill the empty
+  slots of the settings form and are published on save: they're promises to the buyer, so onboarding sets none.
+  Categories aren't suggested either, because an active category shows in the menu even when empty.
+- **To add a type:** the enum value, its JSON, a migration widening the `stores_business_type_valid` CHECK, and the name
+  in `frontend/src/utils/businessTypes.ts`. `BusinessTemplatesTest` fails if the JSON, the enum, the frontend names or
+  the benefit icons disagree; `AuditCatalogConsistencyTest` compares the CHECK with the enum.
+
 **GAP-18 — the legal pages (`frontend/src/pages/legal/*`) carry no store data of their own.** They used to
 hard-code shipping rates, a free-shipping threshold, cookies and data the site never collects, a 3-month
 warranty and no seller identity, identical for every store. Now whatever varies comes from configuration:

@@ -1,0 +1,40 @@
+{
+  "attributes": [
+    { "name": "Número", "type": "BUTTON", "values": [
+      { "value": "35" },
+      { "value": "36" },
+      { "value": "37" },
+      { "value": "38" },
+      { "value": "39" },
+      { "value": "40" },
+      { "value": "41" },
+      { "value": "42" },
+      { "value": "43" },
+      { "value": "44" },
+      { "value": "45" }
+    ] },
+    { "name": "Color", "type": "SWATCH", "values": [
+      { "value": "Negro", "colorHex": "#000000" },
+      { "value": "Blanco", "colorHex": "#ffffff" },
+      { "value": "Gris", "colorHex": "#9e9e9e" },
+      { "value": "Beige", "colorHex": "#d7c4a3" },
+      { "value": "Café", "colorHex": "#6d4c41" },
+      { "value": "Rojo", "colorHex": "#d32f2f" },
+      { "value": "Rosado", "colorHex": "#f06292" },
+      { "value": "Naranjo", "colorHex": "#f57c00" },
+      { "value": "Amarillo", "colorHex": "#fbc02d" },
+      { "value": "Verde", "colorHex": "#388e3c" },
+      { "value": "Celeste", "colorHex": "#4fc3f7" },
+      { "value": "Azul", "colorHex": "#1565c0" },
+      { "value": "Morado", "colorHex": "#7b1fa2" }
+    ] }
+  ],
+  "specs": ["Material", "Suela", "Origen"],
+  "filters": ["Material"],
+  "benefits": [
+    { "icon": "truck", "title": "Despacho a domicilio", "description": "Recibe tu compra donde estés" },
+    { "icon": "refresh", "title": "Cambios de número", "description": "Si no te quedó bien, lo cambiamos" },
+    { "icon": "shield-check", "title": "Compra segura", "description": "Tus datos y tu pago, protegidos" },
+    { "icon": "chat", "title": "Te ayudamos a elegir", "description": "Escríbenos si dudas de tu número" }
+  ]
+}

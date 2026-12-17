@@ -615,6 +615,20 @@
         },
         "type" : "object"
       },
+      "Benefit" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "BrandDto" : {
         "properties" : {
           "id" : {
@@ -655,6 +669,43 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "BusinessTypeDto" : {
+        "properties" : {
+          "attributes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MissingAttribute"
+            },
+            "type" : "array"
+          },
+          "benefits" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Benefit"
+            },
+            "type" : "array"
+          },
+          "businessType" : {
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "type" : "string"
+          },
+          "filters" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "BusinessTypeRequest" : {
+        "properties" : {
+          "businessType" : {
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "businessType" ],
         "type" : "object"
       },
       "CategoryDto" : {
@@ -1266,6 +1317,23 @@
           "variationId" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "MissingAttribute" : {
+        "properties" : {
+          "existing" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "values" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SuggestedValue"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -3192,6 +3260,17 @@
         },
         "type" : "object"
       },
+      "SuggestedValue" : {
+        "properties" : {
+          "colorHex" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TopProductDto" : {
         "properties" : {
           "id" : {
@@ -3596,7 +3675,7 @@
         "tags" : [ "Atributos (admin)" ]
       },
       "put" : {
-        "operationId" : "update_15",
+        "operationId" : "update_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3819,7 +3898,7 @@
         "tags" : [ "Marcas (admin)" ]
       },
       "put" : {
-        "operationId" : "update_14",
+        "operationId" : "update_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3855,6 +3934,77 @@
           "bearerAuth" : [ ]
         } ],
         "tags" : [ "Marcas (admin)" ]
+      }
+    },
+    "/api/admin/business-type" : {
+      "get" : {
+        "operationId" : "show_12",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BusinessTypeDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Rubro de la tienda (admin)" ]
+      },
+      "put" : {
+        "operationId" : "update_14",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BusinessTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BusinessTypeDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Rubro de la tienda (admin)" ]
+      }
+    },
+    "/api/admin/business-type/suggestions" : {
+      "post" : {
+        "operationId" : "addSuggestions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BusinessTypeDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Rubro de la tienda (admin)" ]
       }
     },
     "/api/admin/categories" : {
@@ -4434,7 +4584,7 @@
         "tags" : [ "Clientes (admin)" ]
       },
       "get" : {
-        "operationId" : "show_13",
+        "operationId" : "show_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4795,7 +4945,7 @@
     },
     "/api/admin/orders/{id}" : {
       "get" : {
-        "operationId" : "show_12",
+        "operationId" : "show_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5744,6 +5894,30 @@
     "/api/admin/products/spec-names" : {
       "get" : {
         "operationId" : "specNames",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "type" : "string"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/spec-suggestions" : {
+      "get" : {
+        "operationId" : "specSuggestions",
         "responses" : {
           "200" : {
             "content" : {
@@ -8262,6 +8436,9 @@
   }, {
     "description" : "Branding, banners home y ajustes visuales, JWT bearer con rol ADMIN",
     "name" : "Configuración de tienda (admin)"
+  }, {
+    "description" : "Rubro y sugerencias de su plantilla, JWT bearer con rol ADMIN",
+    "name" : "Rubro de la tienda (admin)"
   }, {
     "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
     "name" : "Envíos fallidos (admin)"

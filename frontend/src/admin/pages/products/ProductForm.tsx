@@ -143,6 +143,7 @@ export default function ProductForm() {
   const createBrandRef = useRef<HTMLButtonElement>(null)
   const [specRows, setSpecRows] = useState<SpecRow[]>([])
   const [specNames, setSpecNames] = useState<string[]>([])
+  const [suggestedSpecs, setSuggestedSpecs] = useState<string[]>([])
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
@@ -153,6 +154,7 @@ export default function ProductForm() {
       .catch(() => toast.error('No se pudieron cargar las marcas'))
     // Solo son sugerencias: sin ellas se escribe igual.
     adminApi.products.specNames().then(setSpecNames).catch(() => {})
+    adminApi.products.specSuggestions().then(setSuggestedSpecs).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -467,7 +469,7 @@ export default function ProductForm() {
             <CardTitle>Características</CardTitle>
           </CardHeader>
           <CardContent>
-            <SpecsEditor rows={specRows} names={specNames} onChange={setSpecRows} />
+            <SpecsEditor rows={specRows} names={specNames} suggested={suggestedSpecs} onChange={setSpecRows} />
           </CardContent>
         </Card>
 

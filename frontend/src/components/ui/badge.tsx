@@ -10,8 +10,9 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
-        secondary:
-          "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+        // muted y no secondary: en este proyecto secondary es un color de la marca, y con el texto oscuro encima quedaba
+        // en 3,13:1 (el mínimo es 4,5:1).
+        secondary: "bg-muted text-foreground [a]:hover:bg-muted/80",
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:

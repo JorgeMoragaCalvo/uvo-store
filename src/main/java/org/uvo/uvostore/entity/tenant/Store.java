@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 
 // The tenant root — every other tenant-scoped table carries a store_id FK to this table
@@ -69,6 +70,13 @@ public class Store {
     // PROD-23. Cuándo cambió el estado por última vez (V29). NULL = nunca, desde el alta.
     @Column(name = "status_changed_at")
     private Instant statusChangedAt;
+
+    // V43, Etapa 4 por rubro. Lo elige el alta y lo cambia el comerciante en «Config. de tienda»; solo decide qué se le
+    // sugiere (BusinessTemplateService).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "business_type", nullable = false, length = 30)
+    @Builder.Default
+    private BusinessType businessType = BusinessType.OTHER;
 
     public boolean isActive() {
         return status == StoreStatus.ACTIVE;

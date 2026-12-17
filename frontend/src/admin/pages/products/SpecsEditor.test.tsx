@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import SpecsEditor from './SpecsEditor'
 import { filledSpecs, specsError, toRows } from './specs'
@@ -9,12 +9,13 @@ import type { ProductSpec } from '@/types/api'
 
 const onChange = vi.fn<(rows: SpecRow[]) => void>()
 
-function Harness({ specs }: { specs: ProductSpec[] }) {
+function Harness({ specs, suggested }: { specs: ProductSpec[]; suggested?: string[] }) {
   const [rows, setRows] = useState(() => toRows(specs))
   return (
     <SpecsEditor
       rows={rows}
       names={['Material', 'Origen']}
+      suggested={suggested}
       onChange={(next) => {
         onChange(next)
         setRows(next)
@@ -70,11 +71,42 @@ describe('SpecsEditor', () => {
     expect([...options].map((option) => option.value)).toEqual(['Material', 'Origen'])
   })
 
+  // Etapa 4 por rubro. Los de la plantilla, a un clic: no hay que saber que existen para encontrarlos.
+  it('offers the names of the business type, and picking one leaves the cursor on its value', async () => {
+    const user = userEvent.setup()
+    render(<Harness specs={[{ name: 'MATERIAL', value: 'Lino' }]} suggested={['Material', 'Cuidados']} />)
+
+    const group = screen.getByRole('group', { name: 'Sugeridas para tu rubro' })
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cuidados'])
+
+    await user.click(screen.getByRole('button', { name: 'Agregar Cuidados' }))
+    expect(screen.getByLabelText('Característica 2')).toHaveValue('Cuidados')
+    expect(screen.getByLabelText('Valor 2')).toHaveFocus()
+    await user.keyboard('Lavar a mano')
+    expect(current()).toEqual([
+      { name: 'MATERIAL', value: 'Lino' },
+      { name: 'Cuidados', value: 'Lavar a mano' },
+    ])
+    // Sin ninguna por ofrecer, el grupo se va; al quitar la fila, vuelve.
+    expect(screen.queryByRole('group', { name: 'Sugeridas para tu rubro' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Quitar Cuidados' }))
+    expect(screen.getByRole('button', { name: 'Agregar Cuidados' })).toBeInTheDocument()
+  })
+
+  it('adds them to the ones suggested while typing, without repeating', () => {
+    render(<Harness specs={[material]} suggested={['material', 'Tipo de piel']} />)
+
+    const listId = screen.getByLabelText('Característica 1').getAttribute('list')
+    const options = document.getElementById(listId!)!.querySelectorAll('option')
+    expect([...options].map((option) => option.value)).toEqual(['Material', 'Origen', 'Tipo de piel'])
+  })
+
   it('stops at 30', () => {
-    render(<Harness specs={Array.from({ length: 30 }, (_, i) => ({ name: `Dato ${i}`, value: 'x' }))} />)
+    render(<Harness specs={Array.from({ length: 30 }, (_, i) => ({ name: `Dato ${i}`, value: 'x' }))} suggested={['Material']} />)
 
     expect(screen.getByRole('button', { name: 'Agregar característica' })).toBeDisabled()
     expect(screen.getByText('El máximo es 30 características por producto.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agregar Material' })).not.toBeInTheDocument()
   })
 })
 

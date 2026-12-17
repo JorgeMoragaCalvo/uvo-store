@@ -19,11 +19,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import adminApi from '@/admin/services/adminApi'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
-import type { StoreSettingsDto } from '@/admin/types/admin'
+import type { BusinessTypeDto, StoreSettingsDto, SuggestedBenefit } from '@/admin/types/admin'
 import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
 import { BENEFIT_ICONS, benefitIconEmoji, isBenefitIcon } from '@/utils/benefitIcons'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import BusinessTypeCard from '@/admin/pages/settings/BusinessTypeCard'
 import HomeSectionsHelp from '@/admin/pages/settings/HomeSectionsHelp'
 import PaletteSuggestions from '@/admin/pages/settings/PaletteSuggestions'
 
@@ -195,9 +197,13 @@ export default function StoreSettingsPage() {
   const settings = useAdminStoreSettingsStore((state) => state.settings)
   const loading = useAdminStoreSettingsStore((state) => state.loading)
   const fetch = useAdminStoreSettingsStore((state) => state.fetch)
+  // Etapa 4 por rubro. Aquí y no en la tarjeta: los beneficios sugeridos los usa el formulario. Si no carga, la página
+  // sigue sirviendo sin la tarjeta.
+  const [business, setBusiness] = useState<BusinessTypeDto | null>(null)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudo cargar la configuración de la tienda'))
+    adminApi.businessType.get().then(setBusiness).catch(() => toast.error('No se pudo cargar el rubro de la tienda'))
   }, [fetch])
 
   if (loading || !settings) {
@@ -206,10 +212,22 @@ export default function StoreSettingsPage() {
 
   // Keyed by the fact settings just loaded, so local form state initializes fresh instead of
   // needing an effect to resync it whenever the store's `settings` object changes.
-  return <StoreSettingsForm key="loaded" initial={settings} />
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold">Configuración de tienda</h1>
+      {business && <BusinessTypeCard business={business} onChange={setBusiness} />}
+      <StoreSettingsForm key="loaded" initial={settings} suggestedBenefits={business?.benefits ?? []} />
+    </div>
+  )
 }
 
-function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
+function StoreSettingsForm({
+  initial,
+  suggestedBenefits,
+}: {
+  initial: StoreSettingsDto
+  suggestedBenefits: SuggestedBenefit[]
+}) {
   const update = useAdminStoreSettingsStore((state) => state.update)
   // Lo último guardado: es a lo que vuelve «Descartar cambios», y contra lo que se ve si hay cambios.
   const [saved, setSaved] = useState<StoreSettingsDto>(initial)
@@ -243,6 +261,23 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
     set(`benefit${n}Description`, null)
   }
 
+  // Etapa 4 por rubro. Los sugeridos que la tienda no tiene ya, en los espacios vacíos. Solo cambia el formulario: son
+  // promesas al comprador, y se publican cuando el comerciante las revisa y guarda.
+  const emptyBenefits = BENEFITS.filter(isBenefitEmpty)
+  const unusedSuggestions = suggestedBenefits.filter(
+    ({ title }) => !BENEFITS.some((n) => form[`benefit${n}Title`]?.trim().toLowerCase() === title.toLowerCase()),
+  )
+
+  function fillBenefits() {
+    emptyBenefits.forEach((n, index) => {
+      const suggestion = unusedSuggestions[index]
+      if (!suggestion) return
+      set(`benefit${n}Icon`, suggestion.icon)
+      set(`benefit${n}Title`, suggestion.title)
+      set(`benefit${n}Description`, suggestion.description)
+    })
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
@@ -268,9 +303,6 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Configuración de tienda</h1>
-
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <Card>
           <CardHeader>
@@ -459,6 +491,24 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
           <CardHeader>
             <CardTitle>Beneficios</CardTitle>
             <CardDescription>Un beneficio sin título no aparece en la tienda.</CardDescription>
+            {suggestedBenefits.length > 0 && (
+              <div className="flex flex-col items-start gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-describedby="benefits-hint"
+                  disabled={emptyBenefits.length === 0 || unusedSuggestions.length === 0}
+                  onClick={fillBenefits}
+                >
+                  Usar los sugeridos
+                </Button>
+                <p id="benefits-hint" className="text-xs text-muted-foreground">
+                  Llena los que están vacíos con los de tu rubro. Deja solo los que tu tienda cumple: se publican al guardar
+                  los cambios.
+                </p>
+              </div>
+            )}
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {BENEFITS.map((n) => (
@@ -587,6 +637,5 @@ function StoreSettingsForm({ initial }: { initial: StoreSettingsDto }) {
           </Button>
         </div>
       </form>
-    </div>
   )
 }

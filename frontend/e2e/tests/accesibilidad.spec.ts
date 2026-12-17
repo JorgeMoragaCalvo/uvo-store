@@ -16,6 +16,7 @@ import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  chooseBusinessType,
   createAttribute,
   createBanner,
   createProduct,
@@ -25,6 +26,7 @@ import {
   enableBankTransfer,
   enableSpecFilter,
   generateVariants,
+  login,
   setBrandAndSpecs,
   updateVariant,
 } from '../support/panel.ts'
@@ -58,10 +60,11 @@ const shop = { orderNumber: '' }
 
 /**
  * Corre axe sobre la página tal como está y falla con un resumen legible si hay violaciones bloqueantes.
- * El resultado completo (también lo menor y lo incompleto) va adjunto al reporte.
+ * El resultado completo (también lo menor y lo incompleto) va adjunto al reporte. Con `only`, revisa solo esa parte.
  */
-async function expectAccessible(page: Page, testInfo: TestInfo, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+async function expectAccessible(page: Page, testInfo: TestInfo, label: string, only?: string): Promise<void> {
+  const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS)
+  const results = await (only ? builder.include(only) : builder).analyze()
   await testInfo.attach(`axe-${label}.json`, {
     body: JSON.stringify({ violations: results.violations, incomplete: results.incomplete }, null, 2),
     contentType: 'application/json',
@@ -212,4 +215,34 @@ test('páginas legales y 404', async ({ page }, testInfo) => {
   await page.goto(storeUrl(SLUG, '/no-existe-esta-pagina'))
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expectAccessible(page, testInfo, '404')
+})
+
+// Etapa 4 por rubro. La tarjeta «Rubro», su diálogo con los círculos de color y las características sugeridas del producto.
+// Son las únicas páginas del panel que revisa axe, enteras: también el menú lateral, cuya opción activa no llegaba a 4,5:1, y
+// «Atributos», por las etiquetas grises (Badge secondary), que tenían el mismo defecto en todo el panel.
+// Se entra con la contraseña y no con una sesión guardada: si otro escaneo falla, el worker nuevo no la tendría.
+test('panel: rubro de la tienda y lo que sugiere', async ({ page }, testInfo) => {
+  await login(page, SLUG, OWNER_EMAIL, PASSWORD)
+  const dialog = await chooseBusinessType(page, SLUG, 'Vestuario')
+  await expect(dialog.getByText('Morado')).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-dialogo')
+
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Usar los sugeridos' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-tarjeta')
+
+  // Con la lista abierta, la opción elegida está resaltada: antes, letra oscura sobre el color de acento (4,08:1).
+  // Solo la lista: Radix oculta el resto con aria-hidden y no deja salir con Tab, y axe no sabe lo segundo (aria-hidden-focus).
+  await page.getByRole('combobox', { name: 'Rubro de la tienda' }).click()
+  await expect(page.getByRole('option', { name: 'Vestuario', exact: true })).toBeFocused()
+  await expectAccessible(page, testInfo, 'rubro-lista', '[role="listbox"]')
+
+  await page.goto(storeUrl(SLUG, '/admin/products/new'))
+  await expect(page.getByRole('group', { name: 'Sugeridas para tu rubro' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-caracteristicas')
+
+  await page.goto(storeUrl(SLUG, '/admin/attributes'))
+  await expect(page.getByText('Botones', { exact: true })).toBeVisible()
+  await expectAccessible(page, testInfo, 'atributos')
 })

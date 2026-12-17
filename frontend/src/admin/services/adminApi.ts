@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { BankTransfer, Page } from '@/types/api'
+import type { BusinessType } from '@/utils/businessTypes'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
 import type {
@@ -8,6 +9,7 @@ import type {
   AttributeValueRequest,
   BrandDto,
   BrandRequest,
+  BusinessTypeDto,
   SpecFilterDto,
   SpecFiltersRequest,
   VariationRequest,
@@ -185,6 +187,8 @@ export const adminApi = {
     toggleFeatured: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-featured`),
     // Etapa 2 por rubro. Los nombres de características que la tienda ya usó, para sugerirlos al escribir.
     specNames: (): Promise<string[]> => client.get('/products/spec-names'),
+    // Etapa 4 por rubro. Los que sugiere la plantilla del rubro de la tienda; vacío con «Otro».
+    specSuggestions: (): Promise<string[]> => client.get('/products/spec-suggestions'),
     // Etapa 1 por rubro. Las variantes de un producto con variantes; crear y editar devuelven el producto entero.
     variations: {
       create: (productId: number, request: VariationRequest): Promise<ProductDto> =>
@@ -218,6 +222,12 @@ export const adminApi = {
   specFilters: {
     list: (): Promise<SpecFilterDto[]> => client.get('/spec-filters'),
     replace: (request: SpecFiltersRequest): Promise<SpecFilterDto[]> => client.put('/spec-filters', request),
+  },
+  // Etapa 4 por rubro. Las tres responden lo mismo: el rubro y lo que falta por agregar.
+  businessType: {
+    get: (): Promise<BusinessTypeDto> => client.get('/business-type'),
+    update: (request: { businessType: BusinessType }): Promise<BusinessTypeDto> => client.put('/business-type', request),
+    addSuggestions: (): Promise<BusinessTypeDto> => client.post('/business-type/suggestions'),
   },
   categories: {
     // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que

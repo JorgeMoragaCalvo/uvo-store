@@ -1,4 +1,5 @@
 import type { AttributeType, BankAccountType } from '@/types/api'
+import type { BusinessType } from '@/utils/businessTypes'
 
 export interface AdminLoginResponse {
   token: string
@@ -85,6 +86,28 @@ export interface SpecFilterDto {
 // Mirrors SpecFiltersRequest: las claves que filtran, en orden. Reemplaza la lista completa.
 export interface SpecFiltersRequest {
   filters: string[]
+}
+
+// Etapa 4 por rubro. Un atributo de la plantilla que falta, o al que le faltan valores (`existing`).
+export interface MissingAttribute {
+  name: string
+  existing: boolean
+  values: { value: string; colorHex: string | null }[]
+}
+
+export interface SuggestedBenefit {
+  icon: string
+  title: string
+  description: string
+}
+
+// Mirrors BusinessTypeDto: el rubro y lo que falta de su plantilla. Los beneficios vienen siempre todos: los usa el
+// formulario, y no se agregan solos.
+export interface BusinessTypeDto {
+  businessType: BusinessType
+  attributes: MissingAttribute[]
+  filters: string[]
+  benefits: SuggestedBenefit[]
 }
 
 // Mirrors AttributeValueRequest. Sin sortOrder, un valor nuevo va al final y uno editado conserva su lugar.

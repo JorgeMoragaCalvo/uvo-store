@@ -18,6 +18,7 @@ import org.uvo.uvostore.entity.catalog.enums.ProductType;
 import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.catalog.AdminProductSearchCriteria;
 import org.uvo.uvostore.service.catalog.AdminProductStatsDto;
+import org.uvo.uvostore.service.catalog.BusinessTemplateService;
 import org.uvo.uvostore.service.catalog.DeletionResultDto;
 import org.uvo.uvostore.service.catalog.PosCatalogOwnership;
 import org.uvo.uvostore.service.catalog.PosOwnershipDto;
@@ -51,15 +52,17 @@ public class AdminProductController {
     private final ProductImageService productImageService;
     private final PosCatalogOwnership posCatalogOwnership;
     private final ObjectMapper objectMapper;
+    private final BusinessTemplateService businessTemplateService;
 
     public AdminProductController(ProductService productService, ProductQueryService productQueryService,
                                   ProductImageService productImageService, PosCatalogOwnership posCatalogOwnership,
-                                  ObjectMapper objectMapper) {
+                                  ObjectMapper objectMapper, BusinessTemplateService businessTemplateService) {
         this.productService = productService;
         this.productQueryService = productQueryService;
         this.productImageService = productImageService;
         this.posCatalogOwnership = posCatalogOwnership;
         this.objectMapper = objectMapper;
+        this.businessTemplateService = businessTemplateService;
     }
 
     @GetMapping
@@ -98,6 +101,14 @@ public class AdminProductController {
     @PreAuthorize("hasAuthority('products.view')")
     public List<String> specNames() {
         return productQueryService.specNames();
+    }
+
+    // Etapa 4 por rubro. Los que sugiere la plantilla de su rubro. Aparte de los usados: el formulario los ofrece como
+    // botones.
+    @GetMapping("/spec-suggestions")
+    @PreAuthorize("hasAuthority('products.view')")
+    public List<String> specSuggestions() {
+        return businessTemplateService.suggestedSpecs();
     }
 
     @GetMapping("/{id}")

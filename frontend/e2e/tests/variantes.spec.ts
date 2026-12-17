@@ -8,6 +8,9 @@
 // Etapa 3 (§5.2). El comerciante enciende «Material» en «Filtros» y el comprador filtra por color, talla y material, en
 // el computador y en un celular.
 //
+// Etapa 4 (§5.3). La tienda, que ya vende, elige el rubro «Vestuario» y agrega lo sugerido: se suma lo que falta, en su
+// lugar, sin tocar sus variantes. Los beneficios del rubro llegan a la portada solo al guardar.
+//
 // Una tienda sin POS: con el POS conectado solo se venden las variantes vinculadas, y eso ya lo cubren las pruebas
 // del backend (PosVariantsTest). Solo en escritorio (playwright.config.ts).
 
@@ -16,12 +19,14 @@ import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  chooseBusinessType,
   createAttribute,
   createProduct,
   createShippingZone,
   createVariableProduct,
   disableShipping,
   enableSpecFilter,
+  expectAttributeValues,
   generateVariants,
   openOrder,
   panelSession,
@@ -266,4 +271,41 @@ test('panel: la orden nombra la variante y su stock bajó', async ({ page }) => 
     await expect(page.getByLabel('Stock de Rojo / M', { exact: true })).toHaveValue('4', { timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
   await expect(page.getByLabel('Stock de Azul / S', { exact: true })).toHaveValue('3')
+})
+
+test('panel: elige su rubro y agrega solo lo que le falta, sin tocar las variantes', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+
+  const dialog = await chooseBusinessType(page, SLUG, 'Vestuario')
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Talla' })).toHaveText(
+    'Talla (ya lo tienes; se le agregan valores): XSXLXXL',
+  )
+  // «Material» ya es un filtro de la tienda: no hay filtros que agregar.
+  await expect(dialog.getByRole('heading', { name: 'Características que servirán de filtro' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Agregar', exact: true }).click()
+  await expect(page.getByText('Tu tienda ya tiene todo lo sugerido para Vestuario.')).toBeFocused()
+
+  await page.goto(storeUrl(SLUG, '/admin/attributes'))
+  await expectAttributeValues(page, 'Talla', ['XS', 'S', 'M', 'L', 'XL', 'XXL'])
+
+  await page.goto(storeUrl(SLUG, `/admin/products/${shop.productId}/edit`))
+  await expect(page.getByLabel(/^Stock de /)).toHaveCount(6)
+  await expect(page.getByLabel('Stock de Azul / S', { exact: true })).toHaveValue('3')
+})
+
+test('panel y tienda: los beneficios sugeridos se publican al guardar, no antes', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+  await page.goto(storeUrl(SLUG, '/admin/settings/store'))
+  await page.getByRole('button', { name: 'Usar los sugeridos' }).click()
+  await expect(page.getByLabel('Beneficio 2: título')).toHaveValue('Cambios de talla')
+
+  const shopper = await page.context().newPage()
+  await shopper.goto(storeUrl(SLUG, '/'))
+  await expect(shopper.getByRole('link', { name: PRODUCT }).first()).toBeVisible()
+  await expect(shopper.getByText('Cambios de talla')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByRole('button', { name: 'Descartar cambios' })).toBeDisabled()
+  await shopper.reload()
+  await expect(shopper.getByText('Cambios de talla')).toBeVisible()
 })

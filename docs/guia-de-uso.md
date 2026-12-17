@@ -1,6 +1,6 @@
 # Guía de uso de UvoStore
 
-Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 15 de diciembre de 2026): las
+Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 17 de diciembre de 2026): las
 pantallas de `frontend/src/admin` y lo que hace el backend detrás de ellas. Al final hay una lista de
 limitaciones que conviene conocer antes de abrir una tienda.
 
@@ -18,7 +18,10 @@ limitaciones que conviene conocer antes de abrir una tienda.
    - **API key de plataforma.**
    - **Nick (subdominio interno):** en minúsculas, por ejemplo `tiendadejuan`. Define la dirección `tiendadejuan.<dominio de la plataforma>`.
    - **Dominio propio:** opcional, por ejemplo `tiendadejuan.cl`.
-   - **Nombre de la tienda**, **nombre del cliente** y **correo del cliente**.
+   - **Nombre de la tienda.**
+   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería u Otro. La tienda parte con los atributos y filtros de su rubro
+     (ver «Rubro de la tienda», en la sección 5). Con «Otro» parte vacía. El cliente lo puede cambiar después.
+   - **Nombre del cliente** y **correo del cliente**.
 3. Pulsa **Crear tienda**. La pantalla muestra la dirección de la tienda y la del panel. El cliente recibe un
    correo de invitación para elegir su contraseña; el operador nunca la conoce.
 4. **Dominio propio:** mientras el operador no lo marque como verificado, la tienda y los correos usan el
@@ -44,7 +47,7 @@ panel dice «No tienes permiso para ver esta sección».
 | Paso | Dónde                                        | Para qué                                              |
 |------|----------------------------------------------|-------------------------------------------------------|
 | 1    | Config. general → General, Moneda, Checkout  | Datos de contacto, impuesto y reglas de compra        |
-| 2    | Config. de tienda                            | Logo, colores, inicio, SEO e **información legal**    |
+| 2    | Config. de tienda                            | **Rubro**, logo, colores, inicio, SEO e **información legal** |
 | 3    | Categorías                                   | Para poder clasificar los productos                   |
 | 4    | Productos                                    | El catálogo                                           |
 | 5    | Zonas, métodos y tarifas de envío            | **Sin esto no se puede comprar con despacho**         |
@@ -86,7 +89,38 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
 
 ## 5. Apariencia de la tienda (`Config. de tienda` y `Banners`)
 
-**Config. de tienda**
+### Rubro de la tienda
+
+El rubro le dice al panel qué sugerirte. No limita nada: puedes vender lo que quieras.
+
+| Rubro | Atributos | Características que sugiere en el producto | Filtros |
+|---|---|---|---|
+| Vestuario | Talla (XS a XXL) y Color | Material, Cuidados, Origen | Material |
+| Calzado | Número (35 a 45) y Color | Material, Suela, Origen | Material |
+| Cosméticos | Tono y Contenido, sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel |
+| Ferretería | Medida y Largo, sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje |
+| Otro | Ninguno | Ninguna | Ninguno |
+
+Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya están puestos. Para elegirlo o cambiarlo:
+
+1. En el menú, pulsa **Config. de tienda**.
+2. En la tarjeta **Rubro**, abre **Rubro de la tienda** y elige uno. Aparece el aviso «Rubro guardado: Vestuario». Se guarda
+   al elegirlo, sin **Guardar cambios**, y no borra ni agrega nada.
+3. Pulsa **Agregar lo sugerido**. Se abre una ventana con lo que se va a crear, por ejemplo «Talla: XS XL XXL». Solo muestra lo
+   que te falta.
+4. Pulsa **Agregar**. Con **Cancelar**, nada cambia.
+5. La tarjeta dice «Tu tienda ya tiene todo lo sugerido para Vestuario». Revísalo en **Atributos** y en **Filtros**.
+
+- Lo que ya tienes no se borra, no se renombra ni cambia de tipo. Los valores que faltan entran en su lugar: con S, M y L, la
+  talla queda XS, S, M, L, XL, XXL. Si tú cambiaste el orden, van al final.
+- Si eliminas algo sugerido, o apagas uno de sus filtros, la tarjeta lo vuelve a ofrecer, pero no se agrega solo. Si lo
+  renombras, el panel lo reconoce y no lo ofrece de nuevo.
+- **Vendes de dos rubros**, por ejemplo ropa y zapatos: elige Vestuario, pulsa **Agregar lo sugerido**, después elige Calzado
+  y repítelo. Las características sugeridas al crear un producto son las del rubro que quede elegido.
+- Cambiar el rubro requiere `settings.manage`; agregar lo sugerido, `products.manage`.
+
+### Config. de tienda
+
 - **Identidad:**
   - nombre y descripción;
   - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
@@ -102,9 +136,10 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
   - **Ofertas:** los productos con una oferta vigente (sección 6, «Oferta»).
   - **Banda de beneficios.**
 - **Beneficios (4):**
-  - Cada uno tiene ícono, título y descripción.
-  - Íconos: `truck`, `shield-check`, `refresh` y `headset`.
-  - Ejemplo: `truck` · «Despacho a todo Chile» · «En 2 a 5 días hábiles».
+  - Cada uno tiene ícono, que se elige de una lista, título y descripción. Sin título no aparece en la tienda.
+  - Ejemplo: «Camión (envíos)» · «Despacho a todo Chile» · «En 2 a 5 días hábiles».
+  - **Usar los sugeridos** llena los que están vacíos con los de tu rubro; con «Otro» no aparece. Son promesas a tus
+    compradores: cambia o vacía los que tu tienda no cumpla antes de pulsar **Guardar cambios**. Hasta entonces no se publican.
 - **Contacto y redes:**
   - correo, teléfono y WhatsApp;
   - Facebook, Instagram, X y TikTok.
@@ -261,7 +296,8 @@ Para quitarla, elige **Sin marca** en el mismo campo y pulsa **Guardar**.
 
 **Agregar características**
 1. En la edición del producto, busca la tarjeta **Características**.
-2. Pulsa **Agregar característica**.
+2. Pulsa **Agregar característica**. Si tu tienda tiene rubro, también puedes pulsar una de **Sugeridas para tu rubro**, por
+   ejemplo **Material**: el nombre ya viene puesto, y sigues en el paso 4.
 3. En **Característica 1** escribe el nombre, por ejemplo `Material`. Mientras escribes, aparecen los nombres que ya usaste
    en otros productos: elígelos para no tener «Material» y «Materiales» a la vez.
 4. En **Valor 1** escribe el dato, por ejemplo `Algodón`. Puede tener varias líneas, como una lista de ingredientes.
@@ -296,7 +332,8 @@ En la **Tienda**, el comprador puede marcar marcas, tallas, colores y caracterí
 y los atributos de las variantes (Talla, Color) aparecen solos. Las características, como Material, las eliges tú.
 
 **Mostrar una característica como filtro**
-1. Agrégala primero a tus productos (ver «Marca y características»).
+1. Agrégala primero a tus productos (ver «Marca y características»). Las que puso el rubro ya vienen encendidas: aparecen en
+   la tienda cuando algún producto las tenga.
 2. En el menú, pulsa **Filtros**. Hay una fila por característica, con cuántos **Productos** la tienen y cuántos **Valores
    distintos** suma.
 3. En la fila que quieras, enciende **Mostrar como filtro**. Aparece un aviso: «Material» ahora es un filtro de la tienda.
@@ -337,6 +374,7 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
 **variante**, con su propio SKU, precio, stock, peso y foto.
 
 **1. Crea los atributos (`Atributos`)**
+- Con un rubro elegido, los más comunes ya están o se agregan con un botón (sección 5, «Rubro de la tienda»).
 - Un atributo es la opción que elige el comprador: Talla, Color, Tono, Medida. Cada uno tiene sus **valores**: S, M y
   L; Rojo y Azul.
 - **Nuevo atributo:** nombre y cómo se elige en la tienda:
