@@ -30,6 +30,10 @@ import java.util.stream.Stream;
 @Component
 public class OrderEmailComposer {
 
+    /** «sábado 14 de febrero de 2027». */
+    static final java.time.format.DateTimeFormatter DELIVERY_DAY = java.time.format.DateTimeFormatter
+            .ofPattern("EEEE d 'de' MMMM 'de' yyyy", java.util.Locale.forLanguageTag("es-CL"));
+
     private final OrderRepository orderRepository;
     private final StorePublicUrlResolver publicUrls;
     private final CustomerAccountsPolicy accountsPolicy;
@@ -181,6 +185,11 @@ public class OrderEmailComposer {
             return;
         }
         sb.append("Entrega: ").append(order.getShippingMethod()).append("\n");
+        // V47. El día que eligió, si su método lo pedía.
+        if (order.getDeliveryDate() != null) {
+            sb.append(order.isPickup() ? "Día de retiro: " : "Día de entrega: ")
+                    .append(DELIVERY_DAY.format(order.getDeliveryDate())).append("\n");
+        }
         if (order.isPickup()) {
             String description = order.getShippingMethodRef().getDescription();
             if (description != null && !description.isBlank()) {

@@ -2,6 +2,7 @@ package org.uvo.uvostore.service.order;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public record AdminOrderDetailDto(
@@ -47,6 +48,8 @@ public record AdminOrderDetailDto(
         // Etapa 5 por rubro. Cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con pickup lo retira en la
         // tienda: la dirección es solo la suya, y nadie debe despachar ahí.
         String shippingMethod,
-        boolean pickup
+        boolean pickup,
+        // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pedía.
+        LocalDate deliveryDate
 ) {
 }

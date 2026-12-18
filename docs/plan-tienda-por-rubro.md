@@ -1,9 +1,10 @@
 # Plan: una tienda que se adapta al rubro (vestuario, cosméticos, ferretería y otros)
 
-Estado al 17-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6) y **Etapas 2, 3 y 4 commiteadas**
-(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas está commiteada (`3d56234`,
-§6.1.1) y la elección del envío está implementada en la rama `feature/template-by-category-05`, sin commitear (§6.3.1). Responde a
-una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno de cosméticos o de vestuario.
+Estado al 18-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6) y **Etapas 2, 3 y 4 commiteadas**
+(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas (`3d56234`, §6.1.1) y la
+elección del envío (`eefea14`, §6.3.1) están commiteadas. El rubro «Alimentos» (§5.3.1) y el día de entrega (§6.4.1) están
+implementados en la rama `feature/template-by-category-05`, sin commitear. Responde a una pregunta del usuario: no es lo mismo un
+e-commerce de ferretería que uno de cosméticos o de vestuario.
 
 **Enfoque:** una sola plataforma que cada tienda configura según su rubro, no un e-commerce distinto por rubro. Lo común
 (catálogo, carrito, pago, envíos, POS, panel) se comparte. Lo que cambia por rubro son piezas configurables: variantes,
@@ -445,6 +446,12 @@ Lo que cambió respecto de §5.3 al implementarla:
 - **En `/plataforma/nueva-tienda` el rubro es obligatorio y no viene elegido**; en la API es opcional.
 - **Fuera de alcance:** varios rubros a la vez (se elige uno, se agrega lo suyo y se pasa al otro), eliminar un atributo con todos
   sus valores de una vez, y ver o cambiar el rubro desde la API de tiendas de la plataforma.
+- **Rubro «Alimentos» (`FOOD`), agregado el 17-dic-2026** a raíz de la pregunta por una chocolatería, que ya podía abrir con
+  «Otro». Sirve también a pastelería, café o miel. Atributos Tamaño y Sabor (botones, sin valores); características Ingredientes,
+  Alérgenos, Peso neto, Conservación, Duración e Información nutricional; ninguna filtrable de partida. Migración
+  `V46__store_business_type_food.sql` (amplía el `CHECK` de V43). Aviso para el POS: `businessType` acepta `FOOD`. Lo que la
+  plataforma no hace para alimentos, con o sin rubro: cajas con sabores a elección, vencimiento y lotes, venta por gramo (§6.2) y
+  un campo para los sellos «ALTO EN». El día de entrega se agregó después (§6.4).
 
 ## 6. Etapa 5: lo propio de cada rubro
 
@@ -510,6 +517,35 @@ mostraba el método.
     tarea de órdenes vencidas, igual que con un cambio de precio.
 - **Fuera de alcance:** no pedir la dirección a quien retira, varias sucursales con stock propio, el correo «tu pedido está
   listo para retirar» y las tarifas por volumen.
+
+### 6.4 Elegir el día de entrega o de retiro
+
+Pedido del usuario el 17-dic-2026, a raíz de la chocolatería (§5.3.1): una torta o una caja para San Valentín se piden para un
+día. Antes se escribía en las notas, sin validación. Decisiones del usuario: se activa **en cada método**, con un **calendario**
+(días de la semana, preparación, hora de corte, días adelante y días cerrados), es **obligatorio** cuando el método lo pide, y el
+panel lo **muestra y filtra**.
+
+#### 6.4.1 Cómo quedó (18-dic-2026)
+
+- **Migración `V47__delivery_date.sql`:**
+  - en `shipping_methods`, `delivery_date_enabled`, `delivery_weekdays` (bits de lunes = 1 a domingo = 64; 63 = lunes a
+    sábado), `delivery_lead_days`, `delivery_cutoff_time` y `delivery_window_days`, con un `CHECK` de rangos;
+  - la tabla `delivery_closed_dates` (`store_id`, `closed_on`, única por tienda y día), incluida en la purga de tiendas cerradas;
+  - `orders.delivery_date`, con un índice parcial por tienda y día para el filtro del panel.
+- **Los días cerrados son de la tienda, no del método:** un feriado se cierra una vez. Se gestionan al pie de «Métodos de
+  envío» (`/api/admin/shipping/closed-dates`; ver con `shipping.view`, cambiar con `shipping.manage`). No se auditan.
+- **La preparación es en días corridos**, y la hora de corte suma un día. «Hoy» es el de Chile (`ReportZone`), no el de UTC.
+- **La cotización trae los días** de cada opción que los pide (`shippingOptions[].deliveryDates`; `null` si no los pide).
+- **El checkout lo valida en el servidor:** sin día, 400; con uno que ya no se ofrece (pasó el corte, se cerró), 409 y la
+  tienda vuelve a cotizar; con un método que no lo pide, se ignora. Un método que lo pide y no tiene ningún día no se puede
+  confirmar.
+- **Cambiar el día al volver de la pasarela no hace otra orden:** es un dato del comprador, como las notas.
+- **El día se ve** en el checkout (una lista, no un calendario), el seguimiento, los dos correos, el detalle y la lista de
+  órdenes, que además se filtra por día.
+- **Un cliente de la API que no conoce los campos nuevos no borra nada:** en el formulario del método, lo que no viene no
+  cambia, y la hora de corte vacía la quita.
+- **Fuera de alcance:** franjas horarias, cupos por día (un máximo de pedidos), días cerrados por método, un aviso al comprador
+  cuando se cierra un día que ya eligió, y elegir el día en una tienda con el envío apagado.
 
 ## 7. Riesgos y cuidados
 

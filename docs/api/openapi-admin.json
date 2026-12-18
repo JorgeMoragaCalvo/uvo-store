@@ -200,6 +200,10 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "discountAmount" : {
             "type" : "number"
           },
@@ -375,6 +379,10 @@
             "type" : "string"
           },
           "customerLastName" : {
+            "type" : "string"
+          },
+          "deliveryDate" : {
+            "format" : "date",
             "type" : "string"
           },
           "fulfillmentStatus" : {
@@ -692,7 +700,7 @@
             "type" : "array"
           },
           "businessType" : {
-            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "FOOD", "OTHER" ],
             "type" : "string"
           },
           "filters" : {
@@ -707,7 +715,7 @@
       "BusinessTypeRequest" : {
         "properties" : {
           "businessType" : {
-            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "FOOD", "OTHER" ],
             "type" : "string"
           }
         },
@@ -842,6 +850,16 @@
         },
         "type" : "object"
       },
+      "ClosedDateRequest" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "date" ],
+        "type" : "object"
+      },
       "CouponDto" : {
         "properties" : {
           "active" : {
@@ -953,6 +971,19 @@
           "outcome" : {
             "enum" : [ "DELETED", "DISCONTINUED" ],
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DeliveryClosedDateDto" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -2642,6 +2673,26 @@
             },
             "type" : "object"
           },
+          "deliveryCutoffTime" : {
+            "type" : "string"
+          },
+          "deliveryDateEnabled" : {
+            "type" : "boolean"
+          },
+          "deliveryLeadDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "deliveryWeekdays" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "deliveryWindowDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "description" : {
             "type" : "string"
           },
@@ -2688,6 +2739,26 @@
           "code" : {
             "minLength" : 1,
             "type" : "string"
+          },
+          "deliveryCutoffTime" : {
+            "type" : "string"
+          },
+          "deliveryDateEnabled" : {
+            "type" : "boolean"
+          },
+          "deliveryLeadDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "deliveryWeekdays" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "deliveryWindowDays" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "description" : {
             "type" : "string"
@@ -3538,7 +3609,7 @@
   "paths" : {
     "/api/admin/attributes" : {
       "get" : {
-        "operationId" : "index_11",
+        "operationId" : "index_12",
         "responses" : {
           "200" : {
             "content" : {
@@ -3560,7 +3631,7 @@
         "tags" : [ "Atributos (admin)" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3869,7 +3940,7 @@
     },
     "/api/admin/brands" : {
       "get" : {
-        "operationId" : "index_10",
+        "operationId" : "index_11",
         "responses" : {
           "200" : {
             "content" : {
@@ -3891,7 +3962,7 @@
         "tags" : [ "Marcas (admin)" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -4054,7 +4125,7 @@
     },
     "/api/admin/categories" : {
       "get" : {
-        "operationId" : "index_9",
+        "operationId" : "index_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "discontinued",
@@ -4085,7 +4156,7 @@
         "tags" : [ "Categorías (admin)" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_9",
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
@@ -4300,7 +4371,7 @@
     },
     "/api/admin/coupons" : {
       "get" : {
-        "operationId" : "index_8",
+        "operationId" : "index_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4344,7 +4415,7 @@
         "tags" : [ "Cupones (admin)" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_8",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -4494,7 +4565,7 @@
     },
     "/api/admin/customers" : {
       "get" : {
-        "operationId" : "index_14",
+        "operationId" : "index_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4728,7 +4799,7 @@
     },
     "/api/admin/home/banners" : {
       "get" : {
-        "operationId" : "index_7",
+        "operationId" : "index_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -4758,7 +4829,7 @@
         "tags" : [ "Banners (admin)" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
@@ -4930,7 +5001,7 @@
     },
     "/api/admin/orders" : {
       "get" : {
-        "operationId" : "index_13",
+        "operationId" : "index_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "tab",
@@ -4951,6 +5022,14 @@
           "name" : "paymentStatus",
           "required" : false,
           "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deliveryDate",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
             "type" : "string"
           }
         }, {
@@ -5585,7 +5664,7 @@
     },
     "/api/admin/payment-gateways" : {
       "get" : {
-        "operationId" : "index_12",
+        "operationId" : "index_13",
         "responses" : {
           "200" : {
             "content" : {
@@ -5826,7 +5905,7 @@
     },
     "/api/admin/products" : {
       "get" : {
-        "operationId" : "index_6",
+        "operationId" : "index_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "search",
@@ -5938,7 +6017,7 @@
         "tags" : [ "Productos (admin)" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "multipart/form-data" : {
@@ -7262,7 +7341,7 @@
     },
     "/api/admin/roles" : {
       "get" : {
-        "operationId" : "index_5",
+        "operationId" : "index_6",
         "responses" : {
           "200" : {
             "content" : {
@@ -7284,7 +7363,7 @@
         "tags" : [ "Roles (admin)" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7550,6 +7629,82 @@
           "bearerAuth" : [ ]
         } ],
         "tags" : [ "Transportistas (admin)" ]
+      }
+    },
+    "/api/admin/shipping/closed-dates" : {
+      "get" : {
+        "operationId" : "index_5",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeliveryClosedDateDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Días sin entregas (admin)" ]
+      },
+      "post" : {
+        "operationId" : "create_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClosedDateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryClosedDateDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Días sin entregas (admin)" ]
+      }
+    },
+    "/api/admin/shipping/closed-dates/{id}" : {
+      "delete" : {
+        "operationId" : "delete_13",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Días sin entregas (admin)" ]
       }
     },
     "/api/admin/shipping/methods" : {
@@ -8517,6 +8672,9 @@
   }, {
     "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
     "name" : "Envíos fallidos (admin)"
+  }, {
+    "description" : "Feriados y vacaciones de la tienda: el checkout no los ofrece como día de entrega o de retiro. JWT bearer con rol ADMIN",
+    "name" : "Días sin entregas (admin)"
   }, {
     "description" : "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN",
     "name" : "Métodos de envío (admin)"

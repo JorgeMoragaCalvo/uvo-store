@@ -450,6 +450,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "expectedTotal" : {
             "type" : "number"
           },
@@ -652,6 +656,10 @@
           },
           "deliveredAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveryDate" : {
+            "format" : "date",
             "type" : "string"
           },
           "fulfillmentStatus" : {
@@ -1252,6 +1260,13 @@
         "properties" : {
           "cost" : {
             "type" : "number"
+          },
+          "deliveryDates" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "deliveryTime" : {
             "type" : "string"

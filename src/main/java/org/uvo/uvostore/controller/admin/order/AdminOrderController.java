@@ -3,6 +3,7 @@ package org.uvo.uvostore.controller.admin.order;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,8 @@ import org.uvo.uvostore.service.order.AdminOrderSummaryDto;
 import org.uvo.uvostore.service.payment.RefundCommand;
 import org.uvo.uvostore.service.payment.RefundService;
 import org.uvo.uvostore.service.payment.ResolveRefundCommand;
+
+import java.time.LocalDate;
 
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Órdenes (admin)", description = "Gestión de órdenes de la tienda, JWT bearer con rol ADMIN")
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
@@ -51,6 +54,8 @@ public class AdminOrderController {
             @RequestParam(defaultValue = "all") String tab,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String paymentStatus,
+            // V47. AAAA-MM-DD: las órdenes para entregar o retirar ese día.
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate deliveryDate,
             @RequestParam(defaultValue = "createdAt") String sortField,
             @RequestParam(defaultValue = "desc") String sortDirection,
             @RequestParam(defaultValue = "1") int page
@@ -58,7 +63,7 @@ public class AdminOrderController {
         String safeSort = ALLOWED_SORTS.contains(sortField) ? sortField : "createdAt";
         Sort.Direction direction = "asc".equalsIgnoreCase(sortDirection) ? Sort.Direction.ASC : Sort.Direction.DESC;
         return adminOrderQueryService.search(
-                new AdminOrderSearchCriteria(tab, search, paymentStatus),
+                new AdminOrderSearchCriteria(tab, search, paymentStatus, deliveryDate),
                 PageRequest.of(Math.max(page - 1, 0), 20, Sort.by(direction, safeSort)));
     }
 

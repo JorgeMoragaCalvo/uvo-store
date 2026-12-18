@@ -44,6 +44,7 @@ function tracking(paymentStatus: string): OrderTracking {
     shippingMethod: null,
     pickup: false,
     pickupInstructions: null,
+    deliveryDate: null,
   }
 }
 

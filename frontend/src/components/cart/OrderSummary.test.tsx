@@ -93,7 +93,7 @@ describe('OrderSummary', () => {
   })
 
   it('dice qué envío se cobra', () => {
-    const option = { description: null, deliveryTime: null }
+    const option = { description: null, deliveryTime: null, deliveryDates: null }
     renderSummary(
       {
         shippingAvailable: true,

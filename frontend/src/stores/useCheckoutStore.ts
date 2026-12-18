@@ -41,6 +41,8 @@ export interface PendingPayment {
   couponCode: string
   // Opcional por lo guardado antes de este campo.
   shippingMethodId?: number | null
+  // V47. Opcional por lo guardado antes de este campo.
+  deliveryDate?: string | null
   customer: CheckoutCustomer
   shippingAddress: CheckoutAddress
   customerNotes: string
@@ -49,14 +51,16 @@ export interface PendingPayment {
 // Etapa 5 por rubro: también el envío elegido y lo que escribió el comprador. Antes no estaban, y quien volvía de la pasarela a
 // corregir su dirección iba directo a pagar la orden guardada, con la dirección equivocada: el servidor nunca se enteraba.
 // Con otra firma se pasa por /checkout, que reutiliza la misma orden con los datos nuevos.
+// V47: y el día de entrega. Si cambió, o dejó de ofrecerse y se eligió otro, la orden guardada se actualiza por /checkout.
 function orderSignature(customer: CheckoutCustomer, address: CheckoutAddress, customerNotes: string) {
-  const { items, region, commune, couponCode, totals } = useCartStore.getState()
+  const { items, region, commune, couponCode, totals, deliveryDate } = useCartStore.getState()
   return JSON.stringify({
     items: (items ?? []).map((item) => [item.type, item.id, item.quantity]),
     region: region ?? '',
     commune: commune ?? '',
     couponCode: couponCode ?? '',
     shippingMethodId: totals.shippingMethodId ?? null,
+    deliveryDate: deliveryDate ?? null,
     customer: [customer.email, customer.firstName, customer.lastName, customer.phone],
     address: [address.addressLine1, address.addressLine2 ?? '', address.city, address.state, address.postalCode ?? ''],
     customerNotes,
@@ -228,6 +232,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
         expectedTotal: cartState.totals.total,
         // Etapa 5 por rubro: el que está en el total, no el último que se marcó: es el que el comprador ve cobrado.
         shippingMethodId: cartState.totals.shippingMethodId ?? undefined,
+        // V47: el día elegido para esa forma; el servidor lo ignora si no lo pide.
+        deliveryDate: cartState.deliveryDate ?? undefined,
       }
 
       const confirmation = await api.checkout.createOrder(payload)
@@ -250,6 +256,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
         commune: cartState.commune ?? '',
         couponCode: cartState.couponCode ?? '',
         shippingMethodId: cartState.totals.shippingMethodId ?? null,
+        deliveryDate: cartState.deliveryDate ?? null,
         customer,
         shippingAddress,
         customerNotes,
@@ -290,6 +297,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       commune: pending.commune,
       couponCode: pending.couponCode,
       shippingMethodId: pending.shippingMethodId ?? null,
+      // Antes de cotizar: la cotización lo deja solo si todavía se ofrece.
+      deliveryDate: pending.deliveryDate ?? null,
     })
     await useCartStore.getState().calculateTotals()
     return pending

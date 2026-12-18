@@ -15,8 +15,13 @@ import org.uvo.uvostore.service.shipping.AdminShippingMethodService;
 import org.uvo.uvostore.service.shipping.ShippingMethodCommand;
 import org.uvo.uvostore.service.shipping.ShippingMethodDto;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Métodos de envío (admin)", description = "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN")
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
@@ -75,6 +80,40 @@ public class AdminShippingMethodController {
 
     private ShippingMethodCommand toCommand(ShippingMethodRequest r) {
         return new ShippingMethodCommand(r.name(), r.code(), r.description(), r.type(), r.hasApiIntegration(), r.carrier(),
-                r.minDeliveryDays(), r.maxDeliveryDays(), r.active(), r.sortOrder());
+                r.minDeliveryDays(), r.maxDeliveryDays(), r.active(), r.sortOrder(),
+                r.deliveryDateEnabled(), weekdays(r.deliveryWeekdays()), r.deliveryLeadDays(),
+                cutoffTime(r.deliveryCutoffTime()), r.deliveryWindowDays());
+    }
+
+    // En inglés (MONDAY … SUNDAY), como los devuelve el DTO. Un nombre que no es un día es un 400 (IllegalArgumentException).
+    private static List<DayOfWeek> weekdays(List<String> names) {
+        if (names == null) {
+            return null;
+        }
+        return names.stream().map(AdminShippingMethodController::weekday).toList();
+    }
+
+    private static DayOfWeek weekday(String name) {
+        try {
+            return DayOfWeek.valueOf(name.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new IllegalArgumentException("«" + name + "» no es un día de la semana.");
+        }
+    }
+
+    // Null: no cambia; vacío: sin hora de corte.
+    @SuppressWarnings("OptionalAssignedToNull")
+    private static Optional<LocalTime> cutoffTime(String text) {
+        if (text == null) {
+            return null;
+        }
+        if (text.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(LocalTime.parse(text.trim()));
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("La hora de corte debe tener el formato HH:MM, por ejemplo 14:00.");
+        }
     }
 }

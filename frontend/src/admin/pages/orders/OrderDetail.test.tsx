@@ -83,6 +83,7 @@ function order(refunds: AdminOrderRefund[], overrides: Partial<AdminOrderDetail>
     taxIncluded: false,
     shippingMethod: 'Despacho a domicilio',
     pickup: false,
+    deliveryDate: null,
     ...overrides,
   }
 }
@@ -369,5 +370,19 @@ describe('OrderDetail: entrega', () => {
     expect(screen.getByText(/lo retira en la tienda: no lo despaches/i)).toBeInTheDocument()
     expect(screen.getByText('Dirección del comprador')).toBeInTheDocument()
     expect(screen.queryByText('Dirección de envío')).not.toBeInTheDocument()
+  })
+
+  // V47.
+  it('muestra el día que eligió el comprador', async () => {
+    await renderOrder(order([], { shippingMethod: 'Bodega Matta', pickup: true, deliveryDate: '2027-02-13' }))
+
+    expect(screen.getByText('Día de retiro:')).toBeInTheDocument()
+    expect(screen.getByText('sábado, 13 de febrero de 2027')).toBeInTheDocument()
+  })
+
+  it('sin día elegido no muestra la línea', async () => {
+    await renderOrder(order([], { shippingAddress: address }))
+
+    expect(screen.queryByText(/Día de (entrega|retiro)/)).not.toBeInTheDocument()
   })
 })

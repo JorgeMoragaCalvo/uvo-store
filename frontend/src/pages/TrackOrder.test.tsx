@@ -24,6 +24,7 @@ function tracking(overrides: Partial<OrderTracking> = {}): OrderTracking {
     shippingMethod: null,
     pickup: false,
     pickupInstructions: null,
+    deliveryDate: null,
     ...overrides,
   }
 }
@@ -52,5 +53,20 @@ describe('TrackOrder: entrega', () => {
     await search(tracking())
 
     expect(screen.queryByText('Entrega')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Día de/)).not.toBeInTheDocument()
+  })
+
+  // V47.
+  it('dice el día de entrega elegido, con el año', async () => {
+    await search(tracking({ shippingMethod: 'Despacho', deliveryDate: '2027-02-13' }))
+
+    expect(screen.getByText('Día de entrega')).toBeInTheDocument()
+    expect(screen.getByText('sábado, 13 de febrero de 2027')).toBeInTheDocument()
+  })
+
+  it('en un retiro dice el día de retiro', async () => {
+    await search(tracking({ shippingMethod: 'Retiro en bodega', pickup: true, deliveryDate: '2027-02-13' }))
+
+    expect(screen.getByText('Día de retiro')).toBeInTheDocument()
   })
 })

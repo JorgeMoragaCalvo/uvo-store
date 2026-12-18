@@ -225,13 +225,43 @@ describe('useCartStore', () => {
 
   // Etapa 5 por rubro.
   describe('la forma de recibir el pedido', () => {
-    const option = { description: null, deliveryTime: null }
+    const option = { description: null, deliveryTime: null, deliveryDates: null }
     const despacho = { ...option, methodId: 1, name: 'Despacho', pickup: false, cost: 3990 }
     const retiro = { ...option, methodId: 2, name: 'Retiro', pickup: true, cost: 0 }
 
     beforeEach(async () => {
       const { useCartStore } = await import('./useCartStore')
-      useCartStore.setState({ shippingMethodId: null })
+      useCartStore.setState({ shippingMethodId: null, deliveryDate: null })
+    })
+
+    // V47.
+    it('el día elegido sigue mientras la forma aplicada lo ofrezca, y se olvida al cambiar de forma', async () => {
+      const api = (await import('@/services/api')).default
+      const { useCartStore } = await import('./useCartStore')
+      const conDias = { ...despacho, deliveryDates: ['2027-02-13', '2027-02-15'] }
+      vi.mocked(api.cart.calculate).mockResolvedValue({
+        ...calculationResult,
+        shippingOptions: [conDias, retiro],
+        shippingMethodId: 1,
+      })
+      useCartStore.getState().addItem(product)
+      useCartStore.getState().setDeliveryDate('2027-02-15')
+
+      await useCartStore.getState().calculateTotals()
+      expect(useCartStore.getState().deliveryDate).toBe('2027-02-15')
+
+      // Pasó la hora de corte, o el comerciante cerró ese día: ya no está en la lista.
+      vi.mocked(api.cart.calculate).mockResolvedValue({
+        ...calculationResult,
+        shippingOptions: [{ ...conDias, deliveryDates: ['2027-02-13'] }, retiro],
+        shippingMethodId: 1,
+      })
+      await useCartStore.getState().calculateTotals()
+      expect(useCartStore.getState().deliveryDate).toBeNull()
+
+      useCartStore.getState().setDeliveryDate('2027-02-13')
+      await useCartStore.getState().setShippingMethod(2)
+      expect(useCartStore.getState().deliveryDate).toBeNull()
     })
 
     it('cotiza con la elegida, y no manda ninguna mientras el comprador no elija', async () => {

@@ -33,12 +33,16 @@ import org.uvo.uvostore.service.payment.PaymentPlatformPolicy;
 import org.uvo.uvostore.service.outbox.OutboxService;
 import org.uvo.uvostore.service.pos.PosSaleCoverage;
 import org.uvo.uvostore.service.settings.SettingValues;
+import org.uvo.uvostore.entity.shipping.ShippingMethod;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
+import org.uvo.uvostore.service.shipping.DeliveryCalendar;
 import org.uvo.uvostore.service.shipping.ShippingOption;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -78,6 +82,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final PaymentPlatformPolicy gatewayPolicy;
     private final org.uvo.uvostore.service.payment.transfer.BankTransferService bankTransferService;
     private final EntityManager entityManager;
+    private final DeliveryCalendar deliveryCalendar;
     private final int retryWindowMinutes;
 
     public CheckoutServiceImpl(
@@ -99,6 +104,7 @@ public class CheckoutServiceImpl implements CheckoutService {
             PaymentPlatformPolicy gatewayPolicy,
             org.uvo.uvostore.service.payment.transfer.BankTransferService bankTransferService,
             EntityManager entityManager,
+            DeliveryCalendar deliveryCalendar,
             @org.springframework.beans.factory.annotation.Value("${app.abandoned-orders.retry-window-minutes:60}") int retryWindowMinutes) {
         this.cartPricingService = cartPricingService;
         this.cartService = cartService;
@@ -118,6 +124,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         this.gatewayPolicy = gatewayPolicy;
         this.bankTransferService = bankTransferService;
         this.entityManager = entityManager;
+        this.deliveryCalendar = deliveryCalendar;
         this.retryWindowMinutes = retryWindowMinutes;
     }
 
@@ -189,7 +196,8 @@ public class CheckoutServiceImpl implements CheckoutService {
             // sigue como si no la hubiera.
             if (sameDelivery
                     && (command.expectedTotal() == null || existing.getTotal().compareTo(command.expectedTotal()) == 0)
-                    && refreshBuyerDetails(existing.getId(), command)) {
+                    && refreshBuyerDetails(existing.getId(), command,
+                            deliveryDateFor(existing.getShippingMethodRef(), command.deliveryDate()))) {
                 // No se vuelve a cotizar ni a reclamar el cupón: la reserva ya es de esta orden, y su total es
                 // el precio que el cliente ve. Tampoco se encola otro acuse de recibo, que mandaría un segundo
                 // "recibimos tu pedido".
@@ -290,6 +298,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setShippingRegion(canonicalRegion(command));
         order.setShippingCommune(canonicalCommune(command));
         applyShipping(order, applied);
+        order.setDeliveryDate(deliveryDateFor(order.getShippingMethodRef(), command.deliveryDate()));
 
         // F05: aquí ya no se vuelve a validar nada. El cupón es el que entró en el total, decidido en
         // el mismo cálculo que lo fijó — antes esta segunda validación podía discrepar de la primera y
@@ -501,7 +510,7 @@ public class CheckoutServiceImpl implements CheckoutService {
      *
      * @return false si la orden dejó de estar pendiente entretanto: no se toca, y ya no sirve para este intento.
      */
-    private boolean refreshBuyerDetails(Long orderId, CheckoutCommand command) {
+    private boolean refreshBuyerDetails(Long orderId, CheckoutCommand command, LocalDate deliveryDate) {
         entityManager.flush();
         Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
         if (order == null) {
@@ -512,7 +521,36 @@ public class CheckoutServiceImpl implements CheckoutService {
             return false;
         }
         applyBuyerDetails(order, command);
+        // V47. Otro día no cambia lo que se paga: la misma orden queda con el día nuevo, como con las notas.
+        order.setDeliveryDate(deliveryDate);
         return true;
+    }
+
+    /**
+     * V47. El día que se guarda en la orden, o null si su método no lo pide: lo que mande el comprador se ignora. Sin día, 400.
+     * Con uno que ya no se ofrece (pasó la hora de corte, el comerciante cerró ese día), 409: la tienda vuelve a cotizar y
+     * muestra los días de ahora. Se comprueba aquí y no solo en la tienda: una llamada directa a la API podría pedir cualquiera.
+     */
+    private LocalDate deliveryDateFor(ShippingMethod method, LocalDate requested) {
+        if (method == null) {
+            return null;
+        }
+        List<LocalDate> offered = deliveryCalendar.offered(method);
+        if (offered == null) {
+            return null;
+        }
+        if (offered.isEmpty()) {
+            throw ShippingUnavailableException.noDeliveryDates(method.getName());
+        }
+        if (requested == null) {
+            throw new BusinessException(method.getType() == ShippingMethodType.PICKUP
+                    ? "Elige el día en que quieres retirar tu pedido."
+                    : "Elige el día en que quieres recibir tu pedido.");
+        }
+        if (!offered.contains(requested)) {
+            throw ShippingUnavailableException.deliveryDateGone();
+        }
+        return requested;
     }
 
     /** Lo que el comprador escribió y no cambia lo que paga. */

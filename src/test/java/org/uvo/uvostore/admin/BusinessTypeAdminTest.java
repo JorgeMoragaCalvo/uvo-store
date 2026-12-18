@@ -192,6 +192,26 @@ class BusinessTypeAdminTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("Una chocolatería elige «Alimentos» (V46): Tamaño y Sabor como botones y sin valores, sin filtros")
+    void aFoodStoreGetsSizeAndFlavor() throws Exception {
+        choose("FOOD").andExpect(status().isOk())
+                .andExpect(jsonPath("$.attributes[*].name").value(contains("Tamaño", "Sabor")))
+                .andExpect(jsonPath("$.filters").value(empty()))
+                .andExpect(jsonPath("$.benefits[*].icon").value(contains("truck", "store", "gift", "shield-check")));
+        addSuggestions().andExpect(status().isOk());
+        // Al escribir, el CHECK de la base tiene que admitir FOOD.
+        reload();
+
+        assertThat(storeRepository.findById(store.getId()).orElseThrow().getBusinessType()).isEqualTo(BusinessType.FOOD);
+        assertThat(attributes()).extracting(Attribute::getType).containsOnly(AttributeType.BUTTON);
+        assertThat(attribute("tamano").getValues()).isEmpty();
+        assertThat(attribute("sabor").getValues()).isEmpty();
+        assertThat(filterNames()).isEmpty();
+        perform(get("/api/admin/products/spec-suggestions")).andExpect(jsonPath("$").value(contains("Ingredientes",
+                "Alérgenos", "Peso neto", "Conservación", "Duración", "Información nutricional")));
+    }
+
+    @Test
     @DisplayName("Cada llamada pide su permiso, y agregar pide el del catálogo")
     void everyCallNeedsItsPermission() throws Exception {
         choose("APPAREL");

@@ -318,6 +318,8 @@ class ClosedStorePurgeProcedureTest {
                 + "VALUES (?, 'Envío', ?, 'COURIER', false, true, 0) RETURNING id", id, "envio-" + seq);
         jdbc.update("INSERT INTO shipping_rates (store_id, shipping_method_id, shipping_zone_id, name, rate_type, is_active, sort_order) "
                 + "VALUES (?, ?, ?, 'Tarifa', 'FLAT', true, 0)", id, methodId, zoneId);
+        // V47. Un día sin entregas.
+        jdbc.update("INSERT INTO delivery_closed_dates (store_id, closed_on) VALUES (?, DATE '2030-12-25')", id);
         long couponId = insert("INSERT INTO coupons (store_id, code, name, type, value, times_used, is_active) "
                 + "VALUES (?, ?, 'Cupón', 'FIXED', 100, 1, true) RETURNING id", id, "CUP-" + seq);
 

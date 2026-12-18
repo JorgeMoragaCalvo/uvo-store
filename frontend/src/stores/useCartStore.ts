@@ -138,6 +138,9 @@ interface CartState {
   // Etapa 5 por rubro. La forma de recibir el pedido que eligió el comprador, o null si no tocó nada: entonces vale la que
   // marca el servidor (`totals.shippingMethodId`).
   shippingMethodId: number | null
+  // V47. El día de entrega o de retiro (AAAA-MM-DD) que eligió para la opción aplicada, o null. Se olvida al cambiar de opción y
+  // cuando deja de ofrecerse.
+  deliveryDate: string | null
   loading: boolean
   // PROD-24b. Lo que el carrito guardado en localStorage no sabe: si el producto sigue a la venta y
   // cuánto hay. Lo llena validateCart() (o el 409 de stock del checkout) y lo pinta cada línea.
@@ -160,6 +163,7 @@ interface CartState {
   setDestination: (region: string, commune: string) => Promise<void>
   setCouponCode: (couponCode: string) => Promise<void>
   setShippingMethod: (shippingMethodId: number) => Promise<void>
+  setDeliveryDate: (deliveryDate: string | null) => void
   calculateTotals: () => Promise<void>
   validateCart: () => Promise<{ valid: boolean }>
   applyStockErrors: (errors: Record<string, string> | null | undefined) => void
@@ -172,6 +176,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   commune: '',
   couponCode: '',
   shippingMethodId: null,
+  deliveryDate: null,
   loading: false,
   lineErrors: {},
   maxQuantities: {},
@@ -252,6 +257,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       commune: '',
       couponCode: '',
       shippingMethodId: null,
+      deliveryDate: null,
       lineErrors: {},
       maxQuantities: {},
       priceChanges: {},
@@ -271,9 +277,14 @@ export const useCartStore = create<CartState>((set, get) => ({
     await get().calculateTotals()
   },
 
+  // V47. Otra forma de recibirlo tiene otros días: el elegido no se arrastra.
   async setShippingMethod(shippingMethodId) {
-    set({ shippingMethodId })
+    set({ shippingMethodId, deliveryDate: null })
     await get().calculateTotals()
+  },
+
+  setDeliveryDate(deliveryDate) {
+    set({ deliveryDate })
   },
 
   async calculateTotals() {
@@ -297,11 +308,17 @@ export const useCartStore = create<CartState>((set, get) => ({
         shippingMethodId ?? undefined,
       )
       if (calculation !== lastCalculation) return
+      // V47. El día elegido sigue solo si la opción aplicada todavía lo ofrece (pasó la hora de corte, el comerciante lo
+      // cerró, o se aplica otra opción). Se lee ahora y no antes de la llamada: el comprador pudo elegirlo mientras tanto.
+      const deliveryDate = get().deliveryDate
+      const applied = result.shippingOptions.find((option) => option.methodId === result.shippingMethodId)
+      const keepsDate = deliveryDate !== null && (applied?.deliveryDates ?? []).includes(deliveryDate)
       set({
         totals: mapTotals(result),
         totalsError: false,
         // Lo elegido ya no se ofrece (otra comuna, o el comerciante lo apagó): se olvida, y queda marcada la que se cobró.
         ...(shippingMethodId !== null && result.shippingMethodId !== shippingMethodId ? { shippingMethodId: null } : {}),
+        ...(deliveryDate !== null && !keepsDate ? { deliveryDate: null } : {}),
       })
     } catch (error) {
       if (calculation !== lastCalculation) return

@@ -2,6 +2,7 @@ package org.uvo.uvostore.service.order;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 // Public, unauthenticated lookup — deliberately narrower than AdminOrderDetailDto:
 // no customer PII beyond what the requester already supplied (the order number itself),
@@ -22,6 +23,8 @@ public record OrderTrackingDto(
         // del método: dónde y cuándo retirarlo.
         String shippingMethod,
         boolean pickup,
-        String pickupInstructions
+        String pickupInstructions,
+        // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pedía.
+        LocalDate deliveryDate
 ) {
 }

@@ -33,6 +33,18 @@ public class ShippingUnavailableException extends RuntimeException {
                 + describe(region, commune) + ". Quítalo del carrito o elige otra dirección.");
     }
 
+    /** V47. El día elegido ya no se ofrece: pasó la hora de corte, o el comerciante cerró ese día o cambió su calendario. */
+    public static ShippingUnavailableException deliveryDateGone() {
+        return new ShippingUnavailableException(
+                "El día que elegiste ya no está disponible. Elige otro y confirma de nuevo.");
+    }
+
+    /** V47. El método pide el día y no queda ninguno para elegir. */
+    public static ShippingUnavailableException noDeliveryDates(String methodName) {
+        return new ShippingUnavailableException("«" + methodName + "» no tiene días disponibles por ahora. Elige otra forma de "
+                + "recibir tu pedido.");
+    }
+
     private static String describe(String region, String commune) {
         if (commune != null && !commune.isBlank()) {
             return commune + (region != null && !region.isBlank() ? ", " + region : "");

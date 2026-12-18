@@ -1528,6 +1528,7 @@ DELETE FROM coupons WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from methods and zones: shipping_rates.
 DELETE FROM shipping_methods WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM shipping_zones WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM delivery_closed_dates WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM home_banners WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_settings WHERE store_id IN (SELECT id FROM purge_store);

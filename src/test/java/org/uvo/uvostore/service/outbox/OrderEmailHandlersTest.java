@@ -181,6 +181,28 @@ class OrderEmailHandlersTest {
     }
 
     @Test
+    @DisplayName("V47: los dos correos dicen el día elegido, de entrega o de retiro, con el año")
+    void bothEmailsSayTheChosenDay() {
+        Order delivery = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        delivery.setShippingMethod("Despacho a domicilio");
+        delivery.setShippingMethodRef(method(ShippingMethodType.COURIER, null));
+        delivery.setDeliveryDate(java.time.LocalDate.of(2027, 2, 13));
+
+        assertThat(composer(true).placedBody(delivery))
+                .contains("Entrega: Despacho a domicilio\nDía de entrega: sábado 13 de febrero de 2027\n");
+        assertThat(composer(true).confirmationBody(delivery)).contains("Día de entrega: sábado 13 de febrero de 2027\n");
+
+        Order pickup = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        pickup.setShippingMethod("Retiro en tienda");
+        pickup.setShippingMethodRef(method(ShippingMethodType.PICKUP, "Av. Matta 123"));
+        pickup.setDeliveryDate(java.time.LocalDate.of(2027, 2, 13));
+
+        assertThat(composer(true).placedBody(pickup))
+                .contains("Entrega: Retiro en tienda\nDía de retiro: sábado 13 de febrero de 2027\nAv. Matta 123\n")
+                .doesNotContain("Día de entrega");
+    }
+
+    @Test
     @DisplayName("Etapa 5 por rubro: sin envío configurado, los correos no hablan de la entrega")
     void theEmailsOmitTheDeliveryWithoutAMethod() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);

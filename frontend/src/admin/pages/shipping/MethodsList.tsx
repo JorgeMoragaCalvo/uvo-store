@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useAdminShippingMethodsStore } from '@/admin/stores/useAdminShippingMethodsStore'
 import type { ShippingMethodDto } from '@/admin/types/admin'
+import ClosedDatesCard from './ClosedDatesCard'
 
 const TYPE_LABEL: Record<string, string> = {
   COURIER: 'Courier',
@@ -147,6 +148,8 @@ export default function MethodsList() {
           </TableBody>
         </Table>
       </div>
+
+      <ClosedDatesCard />
     </div>
   )
 }

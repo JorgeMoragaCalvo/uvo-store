@@ -1,6 +1,7 @@
 package org.uvo.uvostore.service.order;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public record CheckoutCommand(
@@ -18,6 +19,8 @@ public record CheckoutCommand(
         // GAP-07: el total que el comprador vio, o null si el cliente no lo manda.
         BigDecimal expectedTotal,
         // Etapa 5 por rubro: el envío elegido, o null si el cliente no lo manda.
-        Long shippingMethodId
+        Long shippingMethodId,
+        // V47: el día de entrega o de retiro. Obligatorio si el método lo pide; si no, se ignora.
+        LocalDate deliveryDate
 ) {
 }

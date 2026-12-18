@@ -225,6 +225,10 @@ public class Order {
     @Column(name = "customer_notes", columnDefinition = "text")
     private String customerNotes;
 
+    // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pide.
+    @Column(name = "delivery_date")
+    private java.time.LocalDate deliveryDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")
     private Store store;

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import DeliveryOptions from './DeliveryOptions'
 import { useCartStore } from '@/stores/useCartStore'
 import type { CartLine, CartTotals } from '@/stores/useCartStore'
@@ -14,20 +15,32 @@ const retiro: ShippingOption = {
   pickup: true,
   cost: 0,
   deliveryTime: 'el mismo día',
+  deliveryDates: null,
+}
+
+// V47. Un despacho que pide el día: el sábado 13 y el lunes 15 de febrero de 2027.
+const despacho: ShippingOption = {
+  methodId: 1,
+  name: 'Despacho',
+  description: null,
+  pickup: false,
+  cost: 3990,
+  deliveryTime: '2-4 días hábiles',
+  deliveryDates: ['2027-02-13', '2027-02-15'],
 }
 
 function line(id: number, name: string, lineId = id, type: CartLine['type'] = 'product'): CartLine {
   return { id: lineId, type, product: { id, name } as Product, variation: null, quantity: 1 }
 }
 
-function show(items: CartLine[], totals: Partial<CartTotals>) {
+function show(items: CartLine[], totals: Partial<CartTotals>, deliveryDateError?: string) {
   useCartStore.setState({
     ...useCartStore.getInitialState(),
     items,
     commune: 'Santiago',
     totals: { ...useCartStore.getInitialState().totals, shippingEnabled: true, shippingAvailable: true, ...totals },
   })
-  return render(<DeliveryOptions />)
+  return render(<DeliveryOptions deliveryDateError={deliveryDateError} />)
 }
 
 describe('DeliveryOptions', () => {
@@ -80,5 +93,59 @@ describe('DeliveryOptions', () => {
     show([line(2, 'Martillo')], { shippingAvailable: false })
 
     expect(screen.getByRole('alert')).toHaveTextContent('No hay envío disponible para la dirección seleccionada.')
+  })
+
+  // V47.
+  describe('el día de entrega', () => {
+    it('ofrece los días de la forma marcada, y elegir uno lo guarda', async () => {
+      const user = userEvent.setup()
+      show([line(2, 'Martillo')], { shippingOptions: [despacho, retiro], shippingMethodId: 1 })
+
+      const select = screen.getByLabelText('Día de entrega')
+      expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Elige un día',
+        'Sábado, 13 de febrero',
+        'Lunes, 15 de febrero',
+      ])
+      // Con la lista de días, el plazo en días hábiles sobra.
+      expect(screen.queryByText('Entrega: 2-4 días hábiles')).not.toBeInTheDocument()
+
+      await user.selectOptions(select, '2027-02-15')
+
+      expect(useCartStore.getState().deliveryDate).toBe('2027-02-15')
+    })
+
+    it('un retiro marcado que no pide el día no muestra la lista', () => {
+      show([line(2, 'Martillo')], { shippingOptions: [despacho, retiro], shippingMethodId: 2 })
+
+      expect(screen.queryByLabelText(/Día de/)).not.toBeInTheDocument()
+    })
+
+    it('un retiro que lo pide dice «Día de retiro», también si es la única forma', () => {
+      show([line(1, 'Cemento 25 kg')], {
+        shippingOptions: [{ ...retiro, deliveryDates: ['2027-02-13'] }],
+        shippingMethodId: 2,
+        pickupOnlyProductIds: [1],
+      })
+
+      expect(screen.getByLabelText('Día de retiro')).toBeInTheDocument()
+    })
+
+    it('el aviso de que falta va unido a la lista', () => {
+      show([line(2, 'Martillo')], { shippingOptions: [despacho], shippingMethodId: 1 }, 'Elige el día en que quieres recibir tu pedido.')
+
+      const select = screen.getByLabelText('Día de entrega')
+      expect(select).toHaveAttribute('aria-invalid', 'true')
+      expect(select).toHaveAccessibleDescription('Elige el día en que quieres recibir tu pedido.')
+    })
+
+    it('sin días que elegir, lo dice', () => {
+      show([line(2, 'Martillo')], { shippingOptions: [{ ...despacho, deliveryDates: [] }], shippingMethodId: 1 })
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '«Despacho» no tiene días disponibles por ahora. Elige otra forma de recibir tu pedido.',
+      )
+      expect(screen.queryByLabelText('Día de entrega')).not.toBeInTheDocument()
+    })
   })
 })

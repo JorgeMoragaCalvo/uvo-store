@@ -13,6 +13,7 @@ import adminApi from '@/admin/services/adminApi'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
 import type { AdminOrderDetail, AdminOrderRefund } from '@/admin/types/admin'
+import { formatDeliveryDate } from '@/utils/deliveryDate'
 
 // G4: REFUNDED no está en ninguna de las dos listas a propósito. Marcarlo a mano dejaba la base
 // diciendo "devuelto" con el dinero cobrado; ahora se llega ahí por la tarjeta de reembolsos, que
@@ -217,6 +218,13 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
                   <p className="font-medium text-foreground">{order.shippingMethod}</p>
                 )}
                 {order.pickup && <p>El comprador lo retira en la tienda: no lo despaches a su dirección.</p>}
+                {/* V47. El día que eligió el comprador, si su envío lo pedía. */}
+                {order.deliveryDate && (
+                  <p className="mt-2">
+                    <span className="font-medium text-foreground">{order.pickup ? 'Día de retiro' : 'Día de entrega'}:</span>{' '}
+                    {formatDeliveryDate(order.deliveryDate, true)}
+                  </p>
+                )}
                 {order.shippingAddress && (
                   <div className={order.shippingMethod ? 'mt-3' : undefined}>
                     <p className="font-medium text-foreground">

@@ -3,7 +3,8 @@
 // comerciante lo sabían.
 //
 // El comprador elige cómo recibirlo, un producto «solo retiro» obliga a retirar todo el pedido, y quien vuelve de la pasarela a
-// corregir su dirección paga la misma orden con la dirección nueva. El panel dice cómo se entrega cada una.
+// corregir su dirección paga la misma orden con la dirección nueva. El panel dice cómo se entrega cada una. Al final (V47), el
+// despacho pasa a pedir el día de entrega.
 //
 // Las demás pruebas apagan el envío (disableShipping): esta es la única que pasa por las tarifas. Solo en escritorio
 // (playwright.config.ts), con una mirada al paso «Pago» en un celular.
@@ -213,4 +214,93 @@ test('el panel dice cómo se entrega cada pedido', async ({ page }, testInfo) =>
   await openOrder(page, SLUG, shop.corrected)
   await expect(page.getByText('Los Aromos 999')).toBeVisible()
   await expect(page.getByText('Los Aromos 321')).toHaveCount(0)
+})
+
+// V47. Una pastelería que entrega el día que pide el cliente. El despacho pasa a pedir el día, todos los días de la semana y
+// hasta 7 días adelante, desde mañana y sin hora de corte: así la prueba no depende del día ni de la hora en que corra. La
+// tienda cierra mañana.
+
+/** Hoy más `offset` días en Chile, como AAAA-MM-DD: el «hoy» del servidor. */
+function santiagoDay(offset: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date())
+  const [year, month, day] = today.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
+}
+
+function noonUtc(isoDate: string): Date {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day, 12))
+}
+
+/** Como lo muestran la tienda y el panel: «sábado, 13 de febrero de 2027». */
+function longDay(isoDate: string): string {
+  return new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(noonUtc(isoDate))
+}
+
+/** Como lo escribe el correo: «sábado 13 de febrero de 2027». */
+function mailDay(isoDate: string): string {
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('es-CL', { ...options, timeZone: 'UTC' }).format(noonUtc(isoDate))
+  return `${part({ weekday: 'long' })} ${part({ day: 'numeric' })} de ${part({ month: 'long' })} de ${part({ year: 'numeric' })}`
+}
+
+test('el despacho pide el día: el cerrado no se ofrece, y el elegido queda en el pedido y en el panel', async ({ page }, testInfo) => {
+  test.setTimeout(150_000)
+  const closed = santiagoDay(1)
+  const chosen = santiagoDay(2)
+  await restorePanelSession(page, SLUG, shop.session)
+
+  await page.goto(storeUrl(SLUG, '/admin/shipping/methods'))
+  await page.getByRole('link', { name: `Editar ${DELIVERY}` }).click()
+  await page.getByRole('switch', { name: 'El comprador elige el día en que lo recibe' }).click()
+  await page.getByRole('group', { name: 'Días en que entregas' }).getByRole('checkbox', { name: 'Domingo' }).check()
+  await page.getByLabel('Días adelante').fill('7')
+  await expectAccessible(page, testInfo, 'metodo-dia-entrega')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('Método actualizado')).toBeVisible()
+
+  await page.getByLabel('Día', { exact: true }).fill(closed)
+  await page.getByRole('button', { name: 'Cerrar este día' }).click()
+  await expect(page.getByText('Día cerrado', { exact: true })).toBeVisible()
+  // Recargada, la lista viene del servidor, y axe no mide el aviso mientras aparece (a medio fundido no tiene su contraste).
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Días cerrados' })).toContainText(longDay(closed))
+  await expectAccessible(page, testInfo, 'dias-cerrados')
+
+  // El comprador: el día cerrado no está, y sin elegir uno no se confirma.
+  const who = buyer('dia')
+  await openProduct(page, SLUG, HAMMER.name)
+  await fillCheckoutUntilPayment(page, who)
+  const day = page.getByLabel('Día de entrega')
+  // «Elige un día» y los 6 que quedan: de pasado mañana a 7 días desde hoy.
+  await expect(day.locator('option')).toHaveCount(7)
+  await expect(day.locator(`option[value="${closed}"]`)).toHaveCount(0)
+  await expect(deliveryChoice(page)).not.toContainText('Entrega: 2-4 días hábiles')
+  await page.getByLabel('Transferencia bancaria').check()
+  await page.getByRole('button', { name: 'Confirmar Pedido' }).click()
+  await expect(day).toBeFocused()
+  await expect(page.getByText('Elige el día en que quieres recibir tu pedido.')).toBeVisible()
+  await expectAccessible(page, testInfo, 'checkout-dia-entrega')
+
+  await day.selectOption(chosen)
+  const orderNumber = await payByTransfer(page)
+
+  const mail = await waitForMail(who.email, orderNumber)
+  expect(mail.body).toContain(`Día de entrega: ${mailDay(chosen)}`)
+  await trackOrder(page, SLUG, orderNumber)
+  await expect(page.getByText('Día de entrega', { exact: true })).toBeVisible()
+  await expect(page.getByText(longDay(chosen))).toBeVisible()
+
+  // El comerciante ve los pedidos de ese día.
+  await page.goto(storeUrl(SLUG, '/admin/orders'))
+  await page.getByLabel('Día de entrega o retiro').fill(chosen)
+  await expect(page.getByRole('link', { name: orderNumber })).toBeVisible()
+  await expect(page.getByRole('link', { name: shop.delivered })).toHaveCount(0)
+  // La página entera, pestañas incluidas: la activa controla el panel con la lista (antes apuntaba a uno que no existía).
+  await expect(page.getByRole('tabpanel', { name: 'Todas' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'ordenes-por-dia')
+  await page.getByRole('link', { name: orderNumber }).click()
+  await expect(page.getByText('Día de entrega:')).toBeVisible()
+  await expect(page.getByText(longDay(chosen))).toBeVisible()
 })

@@ -140,6 +140,7 @@ const despacho: ShippingOption = {
   pickup: false,
   cost: 3990,
   deliveryTime: '2-4 días hábiles',
+  deliveryDates: null,
 }
 
 const retiro: ShippingOption = {
@@ -149,6 +150,7 @@ const retiro: ShippingOption = {
   pickup: true,
   cost: 0,
   deliveryTime: 'el mismo día',
+  deliveryDates: null,
 }
 
 // Como el servidor: marca la primera y cobra la pedida.
@@ -399,6 +401,61 @@ describe('Checkout page', () => {
       expect(section).toHaveTextContent('Despacho a domicilio')
       expect(section).toHaveTextContent('$3.990')
       expect(within(section).queryByRole('radio')).not.toBeInTheDocument()
+    })
+
+    // V47.
+    it('asks for the delivery day next to the list when confirming without one, and sends the chosen day', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockImplementation(
+        offer([{ ...despacho, deliveryDates: ['2027-02-13', '2027-02-15'] }, retiro]),
+      )
+      vi.mocked(api.checkout.createOrder).mockReset()
+      vi.mocked(api.checkout.createOrder).mockResolvedValue({ orderId: 1, orderNumber: 'ORD-1', total: 8990 })
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      await user.click(screen.getByRole('button', { name: /confirmar pedido/i }))
+
+      const day = screen.getByLabelText('Día de entrega')
+      expect(day).toHaveFocus()
+      expect(day).toHaveAccessibleDescription('Elige el día en que quieres recibir tu pedido.')
+      expect(api.checkout.createOrder).not.toHaveBeenCalled()
+
+      await user.selectOptions(day, '2027-02-15')
+      expect(day).not.toHaveAttribute('aria-invalid')
+      await user.click(screen.getByRole('button', { name: /confirmar pedido/i }))
+
+      await vi.waitFor(() =>
+        expect(api.checkout.createOrder).toHaveBeenCalledWith(
+          expect.objectContaining({ shippingMethodId: 1, deliveryDate: '2027-02-15' }),
+        ),
+      )
+    })
+
+    it('does not send a day for an option that does not ask for one', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockImplementation(offer([despacho]))
+      vi.mocked(api.checkout.createOrder).mockReset()
+      vi.mocked(api.checkout.createOrder).mockResolvedValue({ orderId: 1, orderNumber: 'ORD-1', total: 8990 })
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      expect(screen.queryByLabelText(/Día de/)).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /confirmar pedido/i }))
+
+      await vi.waitFor(() =>
+        expect(api.checkout.createOrder).toHaveBeenCalledWith(expect.objectContaining({ deliveryDate: undefined })),
+      )
+    })
+
+    it('cannot confirm an option with no days left', async () => {
+      const api = (await import('@/services/api')).default
+      vi.mocked(api.cart.calculate).mockImplementation(offer([{ ...despacho, deliveryDates: [] }]))
+      const user = userEvent.setup()
+      await reachPayment(user)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('«Despacho a domicilio» no tiene días disponibles por ahora.')
+      expect(screen.getByRole('button', { name: /confirmar pedido/i })).toBeDisabled()
     })
 
     it('blocks a pickup-only product where there is no pickup, and says why', async () => {

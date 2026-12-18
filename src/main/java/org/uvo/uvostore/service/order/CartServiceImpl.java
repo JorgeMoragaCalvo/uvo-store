@@ -15,12 +15,16 @@ import org.uvo.uvostore.security.TenantContext;
 import org.uvo.uvostore.service.catalog.FileStorageService;
 import org.uvo.uvostore.service.pos.PosSaleCoverage;
 import org.uvo.uvostore.service.settings.SettingValues;
+import org.uvo.uvostore.service.shipping.DeliveryCalendar;
+import org.uvo.uvostore.service.shipping.ShippingOption;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 public class CartServiceImpl implements CartService {
@@ -31,16 +35,19 @@ public class CartServiceImpl implements CartService {
     private final SettingRepository settingRepository;
     private final FileStorageService fileStorageService;
     private final PosSaleCoverage posSaleCoverage;
+    private final DeliveryCalendar deliveryCalendar;
 
     public CartServiceImpl(ProductRepository productRepository, ProductVariationRepository variationRepository,
                             CartPricingService cartPricingService, SettingRepository settingRepository,
-                            FileStorageService fileStorageService, PosSaleCoverage posSaleCoverage) {
+                            FileStorageService fileStorageService, PosSaleCoverage posSaleCoverage,
+                            DeliveryCalendar deliveryCalendar) {
         this.productRepository = productRepository;
         this.variationRepository = variationRepository;
         this.cartPricingService = cartPricingService;
         this.settingRepository = settingRepository;
         this.fileStorageService = fileStorageService;
         this.posSaleCoverage = posSaleCoverage;
+        this.deliveryCalendar = deliveryCalendar;
     }
 
     @Override
@@ -140,12 +147,16 @@ public class CartServiceImpl implements CartService {
         BigDecimal freeShippingThreshold = decimalSetting(storeId, "free_shipping_threshold", BigDecimal.ZERO);
         boolean shippingEnabled = settingRepository.findByStoreIdAndSettingKey(storeId, "shipping_enabled")
                 .map(s -> Boolean.parseBoolean(s.getValue())).orElse(true);
+        // V47. Los días que se pueden elegir en cada opción que pide el día, con una sola lectura de los días cerrados.
+        List<ShippingOption> options = totals.shipping().options();
+        Map<Long, List<LocalDate>> deliveryDates = deliveryCalendar.offeredByMethod(storeId,
+                options.stream().map(ShippingOption::methodId).filter(Objects::nonNull).toList());
 
         return new CartCalculationResult(
                 totals.subtotalWithoutTax(), totals.subtotalWithTax(), totals.shippingCost(), totals.taxAmount(),
                 totals.discountAmount(), totals.total(), pricesIncludeTax, taxRate, freeShippingThreshold, shippingEnabled,
                 totals.shippingAvailable(), totals.couponApplied(),
-                totals.shipping().options().stream().map(ShippingOptionDto::of).toList(),
+                options.stream().map(option -> ShippingOptionDto.of(option, deliveryDates.get(option.methodId()))).toList(),
                 totals.shipping().applied() == null ? null : totals.shipping().applied().methodId(),
                 totals.pickupOnlyProducts().stream().map(Product::getId).toList()
         );

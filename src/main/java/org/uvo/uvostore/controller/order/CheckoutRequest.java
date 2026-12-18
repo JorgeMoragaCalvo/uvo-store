@@ -9,6 +9,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public record CheckoutRequest(
@@ -26,6 +27,9 @@ public record CheckoutRequest(
         @PositiveOrZero BigDecimal expectedTotal,
         // Etapa 5 por rubro: el envío que el comprador vio marcado al confirmar. Si ya no se ofrece, 409: nunca se cambia por
         // otro en silencio. Sin él (clientes de la API anteriores) se aplica el que viene marcado.
-        Long shippingMethodId
+        Long shippingMethodId,
+        // V47: el día de entrega o de retiro (AAAA-MM-DD). Obligatorio si el método lo pide: sin él, 400; si ya no se ofrece,
+        // 409 y la tienda vuelve a cotizar. Con un método que no lo pide se ignora.
+        LocalDate deliveryDate
 ) {
 }

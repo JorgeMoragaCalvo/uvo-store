@@ -254,6 +254,9 @@ export interface ShippingOption {
   cost: number
   // null si el comerciante no puso días.
   deliveryTime: string | null
+  // V47. Los días que se pueden elegir (AAAA-MM-DD), en orden; null si el método no pide el día. Vacía si lo pide y no queda
+  // ninguno: con ella no se puede confirmar.
+  deliveryDates: string[] | null
 }
 
 // One region the store delivers to, with the communes a buyer can pick in it — never empty: a region
@@ -331,6 +334,9 @@ export interface CheckoutRequestPayload {
   expectedTotal?: number
   // Etapa 5 por rubro: cómo quiere recibirlo, de las `shippingOptions` de la cotización. Si ya no se ofrece, responde 409.
   shippingMethodId?: number
+  // V47: el día de entrega o de retiro (AAAA-MM-DD), de los `deliveryDates` de esa opción. Si falta, 400; si ya no se
+  // ofrece, 409.
+  deliveryDate?: string
 }
 
 export interface OrderConfirmation {
@@ -494,4 +500,6 @@ export interface OrderTracking {
   shippingMethod: string | null
   pickup: boolean
   pickupInstructions: string | null
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }

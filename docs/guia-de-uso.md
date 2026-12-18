@@ -19,7 +19,7 @@ limitaciones que conviene conocer antes de abrir una tienda.
    - **Nick (subdominio interno):** en minúsculas, por ejemplo `tiendadejuan`. Define la dirección `tiendadejuan.<dominio de la plataforma>`.
    - **Dominio propio:** opcional, por ejemplo `tiendadejuan.cl`.
    - **Nombre de la tienda.**
-   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería u Otro. La tienda parte con los atributos y filtros de su rubro
+   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería, Alimentos u Otro. La tienda parte con los atributos y filtros de su rubro
      (ver «Rubro de la tienda», en la sección 5). Con «Otro» parte vacía. El cliente lo puede cambiar después.
    - **Nombre del cliente** y **correo del cliente**.
 3. Pulsa **Crear tienda**. La pantalla muestra la dirección de la tienda y la del panel. El cliente recibe un
@@ -99,6 +99,7 @@ El rubro le dice al panel qué sugerirte. No limita nada: puedes vender lo que q
 | Calzado | Número (35 a 45) y Color | Material, Suela, Origen | Material |
 | Cosméticos | Tono y Contenido, sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel |
 | Ferretería | Medida y Largo, sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje |
+| Alimentos | Tamaño y Sabor, sin valores: los agregas tú | Ingredientes, Alérgenos, Peso neto, Conservación, Duración, Información nutricional | Ninguno |
 | Otro | Ninguno | Ninguna | Ninguno |
 
 Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya están puestos. Para elegirlo o cambiarlo:
@@ -539,6 +540,27 @@ Si a una dirección le sirven varias tarifas **del mismo método**, se usa la m�
   checkout lo explica y no deja confirmar.
 - El método elegido queda en el detalle de la orden, en el correo y en el seguimiento.
 
+**Día de entrega o de retiro**
+
+Sirve para lo que se prepara para un día: una torta de cumpleaños, flores, una caja para San Valentín. Se activa en cada método,
+en la tarjeta **Día de entrega** (o **Día de retiro**) del método:
+- **El comprador elige el día:** con esto encendido, el checkout le muestra una lista de días debajo de ese método, y no se puede
+  confirmar sin elegir uno.
+- **Días en que entregas:** los días de la semana en que trabajas. Viene de lunes a sábado.
+- **Días de preparación:** días corridos desde la compra. Con 1, lo comprado hoy se puede pedir desde mañana; con 0, para hoy
+  mismo.
+- **Hora de corte (opcional):** hora de Chile. Desde esa hora, la preparación se cuenta desde mañana: con 1 día de preparación y
+  corte a las 14:00, lo comprado a las 15:00 se puede pedir desde pasado mañana.
+- **Días adelante:** hasta cuántos días desde hoy se puede elegir (de 1 a 180). Viene en 30.
+
+**Días sin entregas ni retiros** (al pie de `Métodos de envío`): feriados y vacaciones. Se agregan una vez y valen para todos
+los métodos que piden el día. Un día cerrado deja de ofrecerse enseguida; las órdenes que ya lo habían elegido no cambian:
+búscalas con el filtro por día de la lista de órdenes y avísales a esos compradores.
+
+El día elegido queda en el detalle de la orden, en la lista de órdenes, en los dos correos y en el seguimiento. Si al confirmar
+ese día ya no se ofrece (pasó la hora de corte, o lo cerraste), el checkout se lo dice al comprador y le muestra los días de
+ahora.
+
 **Envío gratis: dos formas**
 - **Para toda la tienda:** Config. general → Envío gratis, con un monto mínimo. Además, se anuncia en el encabezado de la tienda.
 - **Solo para una tarifa:** «Envío gratis desde» en esa tarifa. Sirve, por ejemplo, para regalar el despacho en Santiago desde $30.000 y en regiones desde $60.000.
@@ -603,12 +625,14 @@ sección 10.
 ### Órdenes (`Órdenes`)
 
 En la lista puedes buscar por número de orden o por cliente, y filtrar con las pestañas **Todas**, **Pendientes**,
-**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. En el detalle de una orden:
+**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. Con **Día de entrega o retiro** ves solo los
+pedidos de ese día, por ejemplo para armar los de mañana; la columna **Entrega** muestra el día de cada uno. En el detalle de
+una orden:
 
 - **Productos y totales:** subtotal, descuento, envío y total. Si tus precios incluyen IVA, el impuesto no se
   suma: bajo el total aparece **«IVA incluido: $X»**. Si no lo incluyen, aparece la línea «Impuesto».
-- **Entrega:** el método que eligió el comprador. Si es un retiro, dice que no lo despaches y la dirección se llama
-  «Dirección del comprador». Una orden sin método es de cuando el envío estaba apagado.
+- **Entrega:** el método que eligió el comprador y, si el método lo pide, el día. Si es un retiro, dice que no lo despaches y
+  la dirección se llama «Dirección del comprador». Una orden sin método es de cuando el envío estaba apagado.
 - **Datos del cliente.**
 - **Botones rápidos:**
   - **Marcar en proceso**, **Marcar enviada** y **Marcar entregada**;
@@ -800,9 +824,9 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 - **Si un precio cambia mientras compra:** el checkout no crea la orden y dice «El total de tu pedido cambió de
   $X a $Y. Revisa el carrito y confirma de nuevo.» El carrito marca el producto con su precio anterior y el
   nuevo. Siempre se cobra el precio vigente.
-- **Si vuelve de la pasarela sin pagar:** sus datos siguen ahí. Si corrige la dirección, el teléfono o las notas y confirma
-  de nuevo, es el mismo pedido con los datos nuevos. Si cambia de comuna, de forma de entrega o de correo, es un pedido
-  nuevo.
+- **Si vuelve de la pasarela sin pagar:** sus datos siguen ahí. Si corrige la dirección, el teléfono, las notas o el día de
+  entrega y confirma de nuevo, es el mismo pedido con los datos nuevos. Si cambia de comuna, de forma de entrega o de correo,
+  es un pedido nuevo.
 - **Si la forma de entrega que eligió deja de estar disponible** antes de confirmar, el checkout se lo dice y le muestra las
   que quedan. Nunca se cambia sin avisar.
 - **Si la pasarela todavía no confirma el pago:** ve «Tu pago está en proceso», con el aviso de que recibirá un
