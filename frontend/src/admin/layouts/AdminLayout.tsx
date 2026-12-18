@@ -7,6 +7,7 @@ import {
   CreditCard,
   Image,
   LayoutDashboard,
+  ListFilter,
   LogOut,
   Map,
   Menu,
@@ -39,6 +40,7 @@ const NAV_ITEMS: { to: string; label: string; icon: LucideIcon; end?: boolean; p
   { to: '/admin/categories', permission: 'categories.view', label: 'Categorías', icon: Tags },
   { to: '/admin/attributes', permission: 'products.view', label: 'Atributos', icon: SlidersHorizontal },
   { to: '/admin/brands', permission: 'products.view', label: 'Marcas', icon: Award },
+  { to: '/admin/filters', permission: 'products.view', label: 'Filtros', icon: ListFilter },
   { to: '/admin/orders', permission: 'orders.view', label: 'Órdenes', icon: Receipt },
   { to: '/admin/outbox', permission: 'orders.view', label: 'Envíos fallidos', icon: SendHorizontal },
   { to: '/admin/customers', permission: 'customers.view', label: 'Clientes', icon: Users },
@@ -78,7 +80,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           className={({ isActive }) =>
             cn(
               'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-              isActive ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              // sidebar-primary y no secondary: en este proyecto secondary es un color de la marca, y con el texto oscuro
+              // encima quedaba en 3,13:1 (el mínimo es 4,5:1).
+              isActive
+                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )
           }
         >

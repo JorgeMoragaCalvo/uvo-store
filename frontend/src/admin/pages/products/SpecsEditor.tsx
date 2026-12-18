@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { MAX_SPECS, MAX_SPEC_NAME, MAX_SPEC_VALUE, newRow } from '@/admin/pages/products/specs'
+import { MAX_SPECS, MAX_SPEC_NAME, MAX_SPEC_VALUE, newRow, sameName } from '@/admin/pages/products/specs'
 import type { SpecRow } from '@/admin/pages/products/specs'
 
 const NAMES_LIST = 'spec-names'
@@ -13,33 +13,45 @@ const NAMES_LIST = 'spec-names'
  * Etapa 2 por rubro. Las características del producto («Material: Algodón»), una fila por dato, en el orden en que las
  * verá el comprador. `names` son los nombres que la tienda ya usó: se sugieren al escribir, para que «Material» no termine
  * escrito de tres formas.
+ *
+ * Etapa 4 por rubro: `suggested` son los de la plantilla del rubro. Además de sugerirse al escribir, se ofrecen como
+ * botones, porque una lista que solo aparece al escribir no la ve quien carga su primer producto.
  */
 export default function SpecsEditor({
   rows,
   names,
+  suggested = [],
   onChange,
 }: {
   rows: SpecRow[]
   names: string[]
+  suggested?: string[]
   onChange: (rows: SpecRow[]) => void
 }) {
   const addRef = useRef<HTMLButtonElement>(null)
-  // Al agregar una fila, el foco va a su nombre: se escribe de inmediato, sin buscarla.
+  // Al agregar una fila, el foco va a su nombre, o a su valor si el nombre ya viene puesto: se escribe de inmediato.
   const focusKey = useRef<number | null>(null)
   const nameInputs = useRef(new Map<number, HTMLInputElement>())
+  const valueInputs = useRef(new Map<number, HTMLTextAreaElement>())
 
   useEffect(() => {
     if (focusKey.current === null) return
-    nameInputs.current.get(focusKey.current)?.focus()
+    const key = focusKey.current
+    const named = rows.find((row) => row.key === key)?.name
+    ;(named ? valueInputs : nameInputs).current.get(key)?.focus()
     focusKey.current = null
   }, [rows])
+
+  const options = [...names, ...suggested.filter((name) => !names.some((used) => sameName(used, name)))]
+  const offered =
+    rows.length >= MAX_SPECS ? [] : suggested.filter((name) => !rows.some((row) => sameName(row.name, name)))
 
   function edit(key: number, change: Partial<SpecRow>) {
     onChange(rows.map((row) => (row.key === key ? { ...row, ...change } : row)))
   }
 
-  function add() {
-    const row = newRow()
+  function add(name = '') {
+    const row = newRow(name)
     focusKey.current = row.key
     onChange([...rows, row])
   }
@@ -92,6 +104,10 @@ export default function SpecsEditor({
                   </Label>
                   <Textarea
                     id={`spec-value-${row.key}`}
+                    ref={(element) => {
+                      if (element) valueInputs.current.set(row.key, element)
+                      else valueInputs.current.delete(row.key)
+                    }}
                     rows={1}
                     // La altura de un campo de una línea; crece con el texto (una lista de ingredientes).
                     className="min-h-8 py-1"
@@ -139,13 +155,36 @@ export default function SpecsEditor({
       )}
 
       <datalist id={NAMES_LIST}>
-        {names.map((name) => (
+        {options.map((name) => (
           <option key={name} value={name} />
         ))}
       </datalist>
 
+      {offered.length > 0 && (
+        <div role="group" aria-labelledby="suggested-specs" className="flex flex-col gap-2">
+          <p id="suggested-specs" className="text-sm">
+            Sugeridas para tu rubro
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {offered.map((name) => (
+              <Button
+                key={name}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Agregar ${name}`}
+                onClick={() => add(name)}
+              >
+                <Plus className="size-4" />
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
-        <Button ref={addRef} type="button" variant="outline" disabled={rows.length >= MAX_SPECS} onClick={add}>
+        <Button ref={addRef} type="button" variant="outline" disabled={rows.length >= MAX_SPECS} onClick={() => add()}>
           <Plus className="size-4" />
           Agregar característica
         </Button>

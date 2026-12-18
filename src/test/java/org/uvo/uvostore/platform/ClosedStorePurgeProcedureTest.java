@@ -111,7 +111,7 @@ class ClosedStorePurgeProcedureTest {
 
         List<String> imagePaths = runPurge(filled.storeId);
         assertThat(imagePaths).contains("products/p.png", "products/gallery.png", "variations/v.png",
-                "categories/c.png", "banners/b.png", "banners/mobile/b.png", "logos/l.png", "favicons/f.png",
+                "categories/c.png", "size-guides/g.png", "banners/b.png", "banners/mobile/b.png", "logos/l.png", "favicons/f.png",
                 "avatars/a.png");
         runAuditPurge(filled.storeId);
 
@@ -279,8 +279,8 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("INSERT INTO pos_webhook_receipts (key_id, nonce) VALUES (?, ?)", "purga-" + companyId,
                 "nonce-de-la-purga-" + seq);
 
-        long categoryId = insert("INSERT INTO categories (store_id, name, slug, active, is_featured, sort_order, image) "
-                + "VALUES (?, 'Cat', ?, true, false, 0, 'categories/c.png') RETURNING id", id, "cat-" + seq);
+        long categoryId = insert("INSERT INTO categories (store_id, name, slug, active, is_featured, sort_order, image, "
+                + "size_guide_image) VALUES (?, 'Cat', ?, true, false, 0, 'categories/c.png', 'size-guides/g.png') RETURNING id", id, "cat-" + seq);
         long productId = insert("INSERT INTO products (store_id, category_id, name, slug, sku, product_type, price, stock, "
                 + "manage_stock, active, featured, is_featured, is_new, is_on_sale, sort_order, views_count, sales_count, featured_image) "
                 + "VALUES (?, ?, 'Prod', ?, ?, 'VARIABLE', 1000, 5, true, true, false, false, false, false, 0, 0, 0, 'products/p.png') "
@@ -290,6 +290,8 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("UPDATE products SET brand_id = ? WHERE id = ?", brandId, productId);
         jdbc.update("INSERT INTO product_specs (store_id, product_id, name, value, sort_order) VALUES (?, ?, 'Material', 'Algodón', 1)",
                 id, productId);
+        // V42. Un filtro de la tienda.
+        jdbc.update("INSERT INTO spec_filters (store_id, name, name_key, sort_order) VALUES (?, 'Material', 'material', 1)", id);
         jdbc.update("INSERT INTO product_images (store_id, product_id, image_path, sort_order, is_featured, type) "
                 + "VALUES (?, ?, 'products/gallery.png', 0, false, 'GALLERY')", id, productId);
         long attributeId = insert("INSERT INTO attributes (store_id, name, slug, type) VALUES (?, 'Talla', ?, 'SELECT') RETURNING id",
@@ -316,6 +318,8 @@ class ClosedStorePurgeProcedureTest {
                 + "VALUES (?, 'Envío', ?, 'COURIER', false, true, 0) RETURNING id", id, "envio-" + seq);
         jdbc.update("INSERT INTO shipping_rates (store_id, shipping_method_id, shipping_zone_id, name, rate_type, is_active, sort_order) "
                 + "VALUES (?, ?, ?, 'Tarifa', 'FLAT', true, 0)", id, methodId, zoneId);
+        // V47. Un día sin entregas.
+        jdbc.update("INSERT INTO delivery_closed_dates (store_id, closed_on) VALUES (?, DATE '2030-12-25')", id);
         long couponId = insert("INSERT INTO coupons (store_id, code, name, type, value, times_used, is_active) "
                 + "VALUES (?, ?, 'Cupón', 'FIXED', 100, 1, true) RETURNING id", id, "CUP-" + seq);
 

@@ -3,6 +3,7 @@ package org.uvo.uvostore.service.shipping;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.shipping.ShippingZone;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.repository.ShippingMethodRepository;
 import org.uvo.uvostore.repository.ShippingRateRepository;
 import org.uvo.uvostore.repository.ShippingZoneRepository;
@@ -65,7 +66,8 @@ public class ShippingCoverageService {
         return methodRepository.findActiveRowsForStore(storeId).stream()
                 .filter(m -> withRates.contains(m.id())
                         || (m.hasApiIntegration() && carrierPolicy.isAvailable(m.carrier())))
-                .map(m -> new PublicShippingMethodDto(m.name(), m.description(), m.minDeliveryDays(), m.maxDeliveryDays()))
+                .map(m -> new PublicShippingMethodDto(m.name(), m.description(), m.minDeliveryDays(), m.maxDeliveryDays(),
+                        m.type() == ShippingMethodType.PICKUP))
                 .toList();
     }
 

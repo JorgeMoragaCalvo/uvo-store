@@ -211,7 +211,7 @@ class StoreOnboardingCommitTest {
         String slug = "pos6-commit-" + seq;
         slugs.add(slug);
         long companyId = 770_000_000_000L + seq % 1_000_000_000L;
-        return new StoreOnboardingCommand(slug, null, "Tienda confirmada", "Dueño", "dueno-" + seq + "@test.local",
+        return new StoreOnboardingCommand(slug, null, "Tienda confirmada", "Dueño", "dueno-" + seq + "@test.local", null,
                 new StoreOnboardingCommand.PosLink(companyId, "Empresa del POS", "http://pos.internal/api",
                         "out-" + companyId, org.uvo.uvostore.support.PosSigning.secret("out-" + companyId),
                         "in-" + companyId, org.uvo.uvostore.support.PosSigning.secret("in-" + companyId)));

@@ -1,5 +1,6 @@
 package org.uvo.uvostore.service.platform;
 
+import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 
 import java.time.Instant;
@@ -19,6 +20,8 @@ import java.time.Instant;
  *
  * <p>PROD-23 añade {@code status}: un reintento del alta sobre una tienda suspendida no la reactiva, y el POS lo ve
  * aquí ({@code SUSPENDED}) para reactivarla con {@code POST /api/platform/stores/{id}/reactivate}.
+ *
+ * <p>La Etapa 4 por rubro añade {@code businessType}, el de la tienda: en un reintento del alta, el que ya tenía.
  */
 public record StoreOnboardingResponse(
         Long storeId,
@@ -31,6 +34,7 @@ public record StoreOnboardingResponse(
         String storefrontUrl,
         String adminUrl,
         boolean created,
-        StoreStatus status
+        StoreStatus status,
+        BusinessType businessType
 ) {
 }

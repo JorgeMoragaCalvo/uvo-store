@@ -1,0 +1,14 @@
+{
+  "attributes": [
+    { "name": "Tamaño", "type": "BUTTON", "values": [] },
+    { "name": "Sabor", "type": "BUTTON", "values": [] }
+  ],
+  "specs": ["Ingredientes", "Alérgenos", "Peso neto", "Conservación", "Duración", "Información nutricional"],
+  "filters": [],
+  "benefits": [
+    { "icon": "truck", "title": "Despacho a domicilio", "description": "Recibe tu compra donde estés" },
+    { "icon": "store", "title": "Retiro en tienda", "description": "Compra en línea y retira" },
+    { "icon": "gift", "title": "Listo para regalar", "description": "Deja tu mensaje en las notas del pedido" },
+    { "icon": "shield-check", "title": "Compra segura", "description": "Tus datos y tu pago, protegidos" }
+  ]
+}

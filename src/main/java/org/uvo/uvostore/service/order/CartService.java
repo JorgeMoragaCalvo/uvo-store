@@ -8,5 +8,6 @@ public interface CartService {
 
     // Ports CartController::calculate() but reuses CartPricingService (the single authoritative
     // calculator) instead of the controller's own duplicate subtotal/shipping/tax math.
-    CartCalculationResult calculate(List<CartItemCommand> items, String region, String commune, String couponCode);
+    CartCalculationResult calculate(List<CartItemCommand> items, String region, String commune, String couponCode,
+                                    Long shippingMethodId);
 }

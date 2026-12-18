@@ -24,6 +24,20 @@ export function toRows(specs: ProductSpec[] | undefined): SpecRow[] {
   return (specs ?? []).map((spec) => newRow(spec.name, spec.value))
 }
 
+/** «Tipo de piel» y «tipo de Piel» son la misma, como para SpecKeys en el backend. */
+export function sameName(a: string, b: string): boolean {
+  return nameKey(a) === nameKey(b)
+}
+
+function nameKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
 /** Lo que se envía: sin las filas vacías, que el comerciante agregó y no llenó. */
 export function filledSpecs(rows: SpecRow[]): ProductSpec[] {
   return rows

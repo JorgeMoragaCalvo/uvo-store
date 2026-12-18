@@ -6,12 +6,16 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 
 /**
  * El cuerpo de {@code POST /api/platform/stores}.
  *
  * <p>POS-6: sin {@code adminPassword}. Nadie elige la contraseña de otro: el dueño recibe una invitación.
  * {@code pos} va cuando el alta la pide UvoPOS al activar el módulo.
+ *
+ * <p>{@code businessType} es opcional (Etapa 4 por rubro): sin él la tienda nace como {@code OTHER}, sin sugerencias, y su
+ * dueño elige el rubro en el panel.
  */
 public record StoreOnboardingRequest(
         @NotBlank @Pattern(regexp = "^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$",
@@ -21,6 +25,7 @@ public record StoreOnboardingRequest(
         @NotBlank String storeName,
         @NotBlank String adminName,
         @NotBlank @Email String adminEmail,
+        BusinessType businessType,
         // Sin @Valid aquí, ninguna anotación del bloque se evalúa.
         @Valid PosLinkRequest pos
 ) {

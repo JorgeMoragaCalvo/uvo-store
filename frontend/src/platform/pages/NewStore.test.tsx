@@ -29,6 +29,7 @@ describe('NewStore', () => {
     await user.type(screen.getByLabelText('API key de plataforma'), 'clave-plataforma')
     await user.type(screen.getByLabelText('Nick (subdominio interno)'), 'tiendadejuan')
     await user.type(screen.getByLabelText('Nombre de la tienda'), 'Tienda de Juan')
+    await user.selectOptions(screen.getByLabelText('Rubro'), 'Vestuario')
     await user.type(screen.getByLabelText('Nombre del cliente'), 'Juan')
     await user.type(screen.getByLabelText('Email del cliente'), 'juan@tienda.cl')
     await user.click(screen.getByRole('button', { name: 'Crear tienda' }))
@@ -38,7 +39,7 @@ describe('NewStore', () => {
     vi.mocked(platformApi.createStore).mockResolvedValue({
       storeId: 1, storeName: 'Tienda de Juan', slug: 'tiendadejuan', domain: null, adminUserId: 2,
       adminEmail: 'juan@tienda.cl', domainVerifiedAt: null, storefrontUrl: 'https://tiendadejuan.uvostore.cl',
-      adminUrl: 'https://tiendadejuan.uvostore.cl/admin/login', created: true,
+      adminUrl: 'https://tiendadejuan.uvostore.cl/admin/login', created: true, businessType: 'APPAREL',
     })
     render(<NewStore />)
 
@@ -50,15 +51,31 @@ describe('NewStore', () => {
     expect(key).toBe('clave-plataforma')
     expect(body).not.toHaveProperty('adminPassword')
     expect(body).toEqual({
-      slug: 'tiendadejuan', domain: '', storeName: 'Tienda de Juan', adminName: 'Juan', adminEmail: 'juan@tienda.cl',
+      slug: 'tiendadejuan', domain: '', storeName: 'Tienda de Juan', businessType: 'APPAREL', adminName: 'Juan',
+      adminEmail: 'juan@tienda.cl',
     })
+  })
+
+  it('pide el rubro, sin uno puesto, y al terminar dice cuál quedó', async () => {
+    vi.mocked(platformApi.createStore).mockResolvedValue({
+      storeId: 1, storeName: 'Tienda de Juan', slug: 'tiendadejuan', domain: null, adminUserId: 2,
+      adminEmail: 'juan@tienda.cl', domainVerifiedAt: null, storefrontUrl: 'https://tiendadejuan.uvostore.cl',
+      adminUrl: 'https://tiendadejuan.uvostore.cl/admin/login', created: true, businessType: 'FOOTWEAR',
+    })
+    render(<NewStore />)
+    expect(screen.getByLabelText('Rubro')).toBeRequired()
+    expect(screen.getByLabelText('Rubro')).toHaveDisplayValue('Elige el rubro')
+
+    await fillAndSubmit()
+
+    expect(await screen.findByText('Calzado')).toBeInTheDocument()
   })
 
   it('al terminar dice a dónde fue la invitación y qué hacer si no llega', async () => {
     vi.mocked(platformApi.createStore).mockResolvedValue({
       storeId: 1, storeName: 'Tienda de Juan', slug: 'tiendadejuan', domain: null, adminUserId: 2,
       adminEmail: 'juan@tienda.cl', domainVerifiedAt: null, storefrontUrl: 'https://tiendadejuan.uvostore.cl',
-      adminUrl: 'https://tiendadejuan.uvostore.cl/admin/login', created: true,
+      adminUrl: 'https://tiendadejuan.uvostore.cl/admin/login', created: true, businessType: 'APPAREL',
     })
     render(<NewStore />)
 

@@ -120,6 +120,10 @@
           },
           "region" : {
             "type" : "string"
+          },
+          "shippingMethodId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -135,6 +139,13 @@
           "freeShippingThreshold" : {
             "type" : "number"
           },
+          "pickupOnlyProductIds" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "pricesIncludeTax" : {
             "type" : "boolean"
           },
@@ -146,6 +157,16 @@
           },
           "shippingEnabled" : {
             "type" : "boolean"
+          },
+          "shippingMethodId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shippingOptions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ShippingOptionDto"
+            },
+            "type" : "array"
           },
           "subtotalWithTax" : {
             "type" : "number"
@@ -286,6 +307,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "sizeGuideImage" : {
+            "type" : "string"
+          },
+          "sizeGuideText" : {
+            "type" : "string"
+          },
           "slug" : {
             "type" : "string"
           },
@@ -423,6 +450,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "expectedTotal" : {
             "type" : "number"
           },
@@ -443,6 +474,10 @@
           },
           "shippingAddress" : {
             "$ref" : "#/components/schemas/CheckoutAddressRequest"
+          },
+          "shippingMethodId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "required" : [ "customer", "shippingAddress" ],
@@ -478,6 +513,44 @@
           }
         },
         "required" : [ "orderId" ],
+        "type" : "object"
+      },
+      "FacetGroupDto" : {
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetOptionDto"
+            },
+            "type" : "array"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FacetOptionDto" : {
+        "properties" : {
+          "colorHex" : {
+            "type" : "string"
+          },
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "HomeBannerDto" : {
@@ -585,6 +658,10 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "deliveryDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "fulfillmentStatus" : {
             "type" : "string"
           },
@@ -598,8 +675,17 @@
           "paymentStatus" : {
             "type" : "string"
           },
+          "pickup" : {
+            "type" : "boolean"
+          },
+          "pickupInstructions" : {
+            "type" : "string"
+          },
           "shippedAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "shippingMethod" : {
             "type" : "string"
           },
           "status" : {
@@ -762,6 +848,9 @@
           "name" : {
             "type" : "string"
           },
+          "pickupOnly" : {
+            "type" : "boolean"
+          },
           "price" : {
             "type" : "number"
           },
@@ -770,6 +859,9 @@
           },
           "shortDescription" : {
             "type" : "string"
+          },
+          "sizeGuide" : {
+            "$ref" : "#/components/schemas/SizeGuideDto"
           },
           "sku" : {
             "type" : "string"
@@ -806,6 +898,32 @@
           "variationsCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "weight" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "ProductFacetsDto" : {
+        "properties" : {
+          "attributes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetGroupDto"
+            },
+            "type" : "array"
+          },
+          "brands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetOptionDto"
+            },
+            "type" : "array"
+          },
+          "specs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FacetGroupDto"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -915,6 +1033,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "pickup" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -1130,6 +1251,48 @@
             "type" : "array"
           },
           "region" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ShippingOptionDto" : {
+        "properties" : {
+          "cost" : {
+            "type" : "number"
+          },
+          "deliveryDates" : {
+            "items" : {
+              "format" : "date",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "deliveryTime" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "methodId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pickup" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "SizeGuideDto" : {
+        "properties" : {
+          "image" : {
+            "type" : "string"
+          },
+          "text" : {
             "type" : "string"
           }
         },
@@ -1585,7 +1748,30 @@
           "name" : "brand",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "attr",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "spec",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }, {
           "in" : "query",
@@ -1681,6 +1867,122 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PageProductDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Catálogo (público)" ]
+      }
+    },
+    "/api/v1/products/facets" : {
+      "get" : {
+        "operationId" : "facets",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "brand",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "attr",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "spec",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "featured",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "in_stock",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "is_new",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "on_sale",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "min_price",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "max_price",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductFacetsDto"
                 }
               }
             },

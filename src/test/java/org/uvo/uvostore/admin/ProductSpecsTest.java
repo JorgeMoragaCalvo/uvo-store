@@ -117,7 +117,7 @@ class ProductSpecsTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("Un nombre puede repetirse con otro valor; la misma pareja no, ni con otras mayúsculas")
+    @DisplayName("Un nombre puede repetirse con otro valor; la misma pareja no, ni con otras mayúsculas o tildes")
     void aNameMayRepeatWithAnotherValue() throws Exception {
         Product product = product();
 
@@ -127,6 +127,11 @@ class ProductSpecsTest extends IntegrationTestSupport {
         save(product, with("specs", specs("Material", "Algodón", "material", "ALGODÓN")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("La característica «material: ALGODÓN» está repetida."));
+        // Etapa 3: en el filtro de la tienda serían la misma opción.
+        save(product, with("specs", specs("Material", "Algodón", "Matérial", "algodon")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("La característica «Matérial: algodon» está repetida."));
+        save(product, with("specs", specs("Eficiencia", "A", "Eficiencia", "A+++"))).andExpect(status().isOk());
     }
 
     @Test

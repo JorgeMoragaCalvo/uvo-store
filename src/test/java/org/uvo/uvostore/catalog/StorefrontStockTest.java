@@ -11,6 +11,7 @@ import org.uvo.uvostore.support.IntegrationTestSupport;
 
 import java.math.BigDecimal;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,6 +66,23 @@ class StorefrontStockTest extends IntegrationTestSupport {
         mockMvc.perform(get("/api/v1/products").param("in_stock", "true").header("Host", hostHeader(store)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].slug", not(hasItem(soldOut.getSlug()))));
+    }
+
+    // Etapa 3 por rubro. El filtro dejaba pasar todo producto con variantes, aunque su tarjeta dijera «Agotado».
+    @Test
+    @DisplayName("Con variantes, sale en «En stock» solo si una variante activa tiene unidades")
+    void aVariableProductNeedsAnActiveVariantWithUnits() throws Exception {
+        Product soldOut = createVariableProduct(store, category, "Agotada");
+        createVariation(soldOut, "AGO-" + nextSeq(), BigDecimal.valueOf(1000), 0);
+        createVariation(soldOut, "AGO-" + nextSeq(), BigDecimal.valueOf(1000), 5).setActive(false);
+        Product available = createVariableProduct(store, category, "Disponible");
+        createVariation(available, "DIS-" + nextSeq(), BigDecimal.valueOf(1000), 0);
+        createVariation(available, "DIS-" + nextSeq(), BigDecimal.valueOf(1000), 2);
+        productRepository.flush();
+
+        mockMvc.perform(get("/api/v1/products").param("in_stock", "true").header("Host", hostHeader(store)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].slug", contains(available.getSlug())));
     }
 
     @Test

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
+import api from '@/services/api'
 import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
 import type { BrandRef } from '@/types/api'
 import SpecsEditor from '@/admin/pages/products/SpecsEditor'
@@ -43,6 +44,8 @@ interface FormState {
   // En el formato de <input type="datetime-local">, en la hora local del navegador.
   saleStartsAt: string
   saleEndsAt: string
+  weight: string
+  pickupOnly: boolean
 }
 
 const EMPTY_FORM: FormState = {
@@ -61,6 +64,8 @@ const EMPTY_FORM: FormState = {
   salePrice: '',
   saleStartsAt: '',
   saleEndsAt: '',
+  weight: '',
+  pickupOnly: false,
 }
 
 const NO_LOCKS: ReadonlySet<PosOwnedField> = new Set()
@@ -143,6 +148,10 @@ export default function ProductForm() {
   const createBrandRef = useRef<HTMLButtonElement>(null)
   const [specRows, setSpecRows] = useState<SpecRow[]>([])
   const [specNames, setSpecNames] = useState<string[]>([])
+  const [suggestedSpecs, setSuggestedSpecs] = useState<string[]>([])
+  // Etapa 5 por rubro. La tienda cobra envío y no tiene ningún retiro con tarifa: un producto «solo retiro» no se podría
+  // comprar.
+  const [noPickupMethod, setNoPickupMethod] = useState(false)
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
@@ -153,6 +162,12 @@ export default function ProductForm() {
       .catch(() => toast.error('No se pudieron cargar las marcas'))
     // Solo son sugerencias: sin ellas se escribe igual.
     adminApi.products.specNames().then(setSpecNames).catch(() => {})
+    adminApi.products.specSuggestions().then(setSuggestedSpecs).catch(() => {})
+    // Lo que ve el comprador: los métodos activos con alguna tarifa. Con el envío apagado no se elige cómo recibir el pedido.
+    // Si la consulta falla, no se avisa nada.
+    Promise.all([api.storeSettings.get(), api.shipping.methods()])
+      .then(([settings, methods]) => setNoPickupMethod(settings.shippingEnabled && !methods.some((method) => method.pickup)))
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -187,6 +202,8 @@ export default function ProductForm() {
           salePrice: pricing.salePrice != null ? String(pricing.salePrice) : '',
           saleStartsAt: toLocalInput(pricing.saleStartsAt),
           saleEndsAt: toLocalInput(pricing.saleEndsAt),
+          weight: product.weight ? String(product.weight) : '',
+          pickupOnly: product.pickupOnly,
         })
         const brand = product.brand
         if (brand) setBrands((prev) => addBrand(prev, brand))
@@ -233,7 +250,10 @@ export default function ProductForm() {
       appendUnlessLocked('price', form.price || '0')
       appendUnlessLocked('stock', form.stock || '0')
       appendUnlessLocked('manageStock', String(form.manageStock))
+      // Etapa 5 por rubro. Si no viene, el backend conserva el guardado: para borrarlo hay que mandar 0.
+      data.append('weight', form.weight || '0')
     }
+    data.append('pickupOnly', String(form.pickupOnly))
     // Sent on both create and update: PUT /api/admin/products/{id} accepts them and
     // ProductServiceImpl.updateProduct persists them, so photos can be added or replaced after
     // creation. Empty inputs mean nothing is sent, and nothing changes.
@@ -467,7 +487,7 @@ export default function ProductForm() {
             <CardTitle>Características</CardTitle>
           </CardHeader>
           <CardContent>
-            <SpecsEditor rows={specRows} names={specNames} onChange={setSpecRows} />
+            <SpecsEditor rows={specRows} names={specNames} suggested={suggestedSpecs} onChange={setSpecRows} />
           </CardContent>
         </Card>
 
@@ -603,6 +623,56 @@ export default function ProductForm() {
               </p>
             </CardContent>
           )}
+        </Card>
+
+        {/* Es de la tienda: también se edita en un producto de UvoPOS. */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Despacho</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                <Label htmlFor="pickupOnly">Solo retiro en tienda</Label>
+                <Switch
+                  id="pickupOnly"
+                  checked={form.pickupOnly}
+                  aria-describedby="pickupOnly-hint"
+                  onCheckedChange={(checked) => setForm({ ...form, pickupOnly: checked })}
+                />
+              </div>
+              <p id="pickupOnly-hint" className="text-xs text-muted-foreground">
+                Para lo que no se puede despachar. Quien lo lleve retira todo su pedido en la tienda.
+              </p>
+            </div>
+            {isVariable ? (
+              <p className="text-sm text-muted-foreground">El peso va en cada variante.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="weight">Peso (kg)</Label>
+                <Input
+                  id="weight"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.weight}
+                  aria-describedby="weight-hint"
+                  onChange={(event) => setForm({ ...form, weight: event.target.value })}
+                />
+                <p id="weight-hint" className="text-xs text-muted-foreground">
+                  Lo usan las tarifas de envío por peso. Vacío cuenta como 0 kg.
+                </p>
+              </div>
+            )}
+            <div role="status" className="sm:col-span-2 empty:hidden">
+              {form.pickupOnly && noPickupMethod && (
+                <p className="rounded-md border border-border bg-muted p-3 text-sm">
+                  Tu tienda no tiene un método de retiro con tarifa. Nadie podrá comprar este producto hasta que crees uno en
+                  «Métodos de envío» y le pongas una tarifa.
+                </p>
+              )}
+            </div>
+          </CardContent>
         </Card>
 
         <Card>

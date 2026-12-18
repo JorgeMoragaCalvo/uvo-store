@@ -37,6 +37,10 @@ public record ProductRequest(
         // Con un campo por dato (specs[0].name…) el formulario pasaba de las 50 partes que acepta Tomcat
         // (server.tomcat.max-part-count) y se rechazaba entero. Si no llega, se conservan; "[]" las borra.
         String specs,
+        // Etapa 5 por rubro. Si no llegan, se conservan los guardados. El peso es de un producto simple: en uno con variantes
+        // va en cada variante.
+        BigDecimal weight,
+        Boolean pickupOnly,
         MultipartFile featuredImage,
         List<MultipartFile> images
 ) {

@@ -81,6 +81,9 @@ function order(refunds: AdminOrderRefund[], overrides: Partial<AdminOrderDetail>
     refunds,
     stockShortage: false,
     taxIncluded: false,
+    shippingMethod: 'Despacho a domicilio',
+    pickup: false,
+    deliveryDate: null,
     ...overrides,
   }
 }
@@ -322,5 +325,64 @@ describe('OrderDetail: IVA de la orden', () => {
 
     expect(screen.getByText('Impuesto')).toBeInTheDocument()
     expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument()
+  })
+})
+
+// Etapa 5 por rubro. El panel no decía cómo se entregaba el pedido, y un retiro se podía despachar por error.
+describe('OrderDetail: entrega', () => {
+  const address = {
+    firstName: 'Ana',
+    lastName: 'Rojas',
+    addressLine1: 'Calle Uno 123',
+    addressLine2: null,
+    city: 'Santiago',
+    state: 'Metropolitana de Santiago',
+    postalCode: null,
+    phone: '+56911111111',
+  } as unknown as AdminOrderDetail['shippingAddress']
+
+  async function renderOrder(detail: AdminOrderDetail) {
+    useAdminOrdersStore.setState({ detail: null })
+    vi.mocked(adminApi.orders.getById).mockResolvedValue(detail)
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('Productos')
+  }
+
+  it('un despacho muestra el método y la dirección de envío', async () => {
+    await renderOrder(order([], { shippingMethod: 'Despacho a domicilio', pickup: false, shippingAddress: address }))
+
+    expect(screen.getByText('Entrega')).toBeInTheDocument()
+    expect(screen.getByText('Despacho a domicilio')).toBeInTheDocument()
+    expect(screen.getByText('Dirección de envío')).toBeInTheDocument()
+    expect(screen.queryByText(/no lo despaches/i)).not.toBeInTheDocument()
+  })
+
+  it('un retiro avisa que no se despacha, y no llama «de envío» a la dirección', async () => {
+    await renderOrder(order([], { shippingMethod: 'Bodega Matta', pickup: true, shippingAddress: address }))
+
+    expect(screen.getByText('Bodega Matta')).toBeInTheDocument()
+    expect(screen.getByText(/lo retira en la tienda: no lo despaches/i)).toBeInTheDocument()
+    expect(screen.getByText('Dirección del comprador')).toBeInTheDocument()
+    expect(screen.queryByText('Dirección de envío')).not.toBeInTheDocument()
+  })
+
+  // V47.
+  it('muestra el día que eligió el comprador', async () => {
+    await renderOrder(order([], { shippingMethod: 'Bodega Matta', pickup: true, deliveryDate: '2027-02-13' }))
+
+    expect(screen.getByText('Día de retiro:')).toBeInTheDocument()
+    expect(screen.getByText('sábado, 13 de febrero de 2027')).toBeInTheDocument()
+  })
+
+  it('sin día elegido no muestra la línea', async () => {
+    await renderOrder(order([], { shippingAddress: address }))
+
+    expect(screen.queryByText(/Día de (entrega|retiro)/)).not.toBeInTheDocument()
   })
 })

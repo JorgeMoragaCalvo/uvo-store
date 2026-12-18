@@ -6,6 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { cartLineKey, useCartStore } from '../stores/useCartStore'
 import { clearPendingPayment, loadPendingPayment, useCheckoutStore } from '../stores/useCheckoutStore'
 import OrderSummary from '../components/cart/OrderSummary'
+import DeliveryOptions from '../components/checkout/DeliveryOptions'
+import { missingDeliveryDateMessage } from '../utils/deliveryDate'
 import PaymentInProcess from '../components/PaymentInProcess'
 import BankTransferInstructions from '../components/BankTransferInstructions'
 import api from '../services/api'
@@ -93,6 +95,8 @@ export default function Checkout() {
   const region = useCartStore((state) => state.region)
   const commune = useCartStore((state) => state.commune)
   const couponCode = useCartStore((state) => state.couponCode)
+  const shippingMethodId = useCartStore((state) => state.shippingMethodId)
+  const deliveryDate = useCartStore((state) => state.deliveryDate)
   const lineErrors = useCartStore((state) => state.lineErrors)
   const totalsError = useCartStore((state) => state.totalsError)
   const setDestination = useCartStore((state) => state.setDestination)
@@ -113,6 +117,8 @@ export default function Checkout() {
   const [couponInput, setCouponInput] = useState('')
   const [couponChecked, setCouponChecked] = useState(false)
   const [selectedRegion, setSelectedRegion] = useState(region)
+  // V47. Se intentó confirmar sin elegir el día. El aviso se va solo al elegir uno.
+  const [deliveryDateMissing, setDeliveryDateMissing] = useState(false)
   const [returnNotice] = useState<ReturnNotice>(() => returnNoticeFrom(searchParams))
   // El número de la orden cuyo pago quedó en proceso; se lee una sola vez, antes de limpiar lo guardado.
   const [pendingOrderNumber] = useState(() => (returnNotice === 'pending' ? loadPendingPayment()?.orderNumber ?? null : null))
@@ -225,6 +231,14 @@ export default function Checkout() {
   // A7: the store ships but doesn't reach the chosen address. Distinct from free shipping, which is
   // how it used to look — and used to be priced.
   const shippingUnavailable = totals.shippingEnabled && !totals.shippingAvailable
+  // Etapa 5 por rubro. Recién eligió otra forma de recibirlo y el total todavía es el de la anterior: confirmar ahora haría la
+  // orden con la que ya no está marcada.
+  const deliveryPending = shippingMethodId !== null && shippingMethodId !== totals.shippingMethodId
+  // V47. La forma aplicada pide el día: sin días que elegir no se puede confirmar; sin elegir uno, se avisa al confirmar.
+  const appliedOption = totals.shippingOptions.find((option) => option.methodId === totals.shippingMethodId)
+  const noDeliveryDates = appliedOption?.deliveryDates?.length === 0
+  const deliveryDateError =
+    deliveryDateMissing && appliedOption && !deliveryDate ? missingDeliveryDateMessage(appliedOption) : undefined
   // IMP-07. El pago manual ya no se ofrece siempre: es una transferencia que la tienda tiene que configurar.
   const offered: Record<typeof paymentMethod, boolean> = {
     stripe: Boolean(config?.stripeEnabled),
@@ -269,6 +283,12 @@ export default function Checkout() {
   async function handleConfirm() {
     // Un segundo clic mientras la primera confirmación sigue en vuelo crearía otra orden.
     if (useCheckoutStore.getState().loading) return
+    // El botón no se deshabilita por esto: deshabilitado no diría qué falta. Se avisa junto a la lista y se lleva el foco ahí.
+    if (appliedOption?.deliveryDates && !deliveryDate) {
+      setDeliveryDateMissing(true)
+      document.getElementById('deliveryDate')?.focus()
+      return
+    }
     const result = await processCheckout()
     if (!result.success) return
 
@@ -500,11 +520,7 @@ export default function Checkout() {
 
         {step === 2 && (
           <div className="space-y-4">
-            {shippingUnavailable && (
-              <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-                No hay envío disponible para la dirección seleccionada. Vuelve atrás y elige otra.
-              </p>
-            )}
+            <DeliveryOptions deliveryDateError={deliveryDateError} />
 
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-dark">Método de pago</legend>
@@ -542,7 +558,9 @@ export default function Checkout() {
               </button>
               <button
                 type="button"
-                disabled={loading || shippingUnavailable || totalsError || !methodAvailable}
+                disabled={
+                  loading || shippingUnavailable || deliveryPending || noDeliveryDates || totalsError || !methodAvailable
+                }
                 onClick={handleConfirm}
                 className="rounded bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
               >
