@@ -102,7 +102,9 @@ describe('FiltersPage', () => {
     expect(longTexts).toHaveAccessibleDescription('Sus valores son textos largos: no sirve como filtro.')
     const unused = screen.getByRole('switch', { name: 'Mostrar Material como filtro' })
     expect(unused).toBeEnabled()
-    expect(unused).toHaveAccessibleDescription('Ningún producto la usa.')
+    expect(unused).toHaveAccessibleDescription(
+      'Ningún producto la usa todavía: aparecerá en la tienda cuando la agregues a alguno.',
+    )
   })
 
   it('shows the server message when it rejects the change, and leaves the list as it was', async () => {

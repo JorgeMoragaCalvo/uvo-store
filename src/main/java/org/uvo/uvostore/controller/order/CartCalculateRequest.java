@@ -9,6 +9,8 @@ public record CartCalculateRequest(
         @NotEmpty @Valid List<CartItemRequest> items,
         String region,
         String commune,
-        String couponCode
+        String couponCode,
+        // Etapa 5 por rubro: el envío elegido. Opcional; uno que ya no se ofrece no es un error, se aplica el que viene marcado.
+        Long shippingMethodId
 ) {
 }

@@ -115,6 +115,25 @@ class PosStoreOnboardingTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("El POS puede decir el rubro; un reintento con otro no cambia la tienda ni le agrega nada")
+    void aRetryWithAnotherBusinessTypeChangesNothing() throws Exception {
+        Alta alta = Alta.nueva();
+        String first = mockMvc.perform(onboard(alta.bodyWithType("APPAREL")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.businessType").value("APPAREL"))
+                .andReturn().getResponse().getContentAsString();
+        long storeId = objectMapper.readTree(first).get("storeId").asLong();
+
+        mockMvc.perform(onboard(alta.bodyWithType("FOOTWEAR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(false))
+                .andExpect(jsonPath("$.businessType").value("APPAREL"));
+
+        assertThat(attributeRepository.findByStoreIdAndSlug(storeId, "talla")).isPresent();
+        assertThat(attributeRepository.findByStoreIdAndSlug(storeId, "numero")).isEmpty();
+    }
+
+    @Test
     @DisplayName("Un reintento con el mismo cuerpo devuelve la misma tienda y no duplica nada")
     void aRetryWithTheSameBodyDuplicatesNothing() throws Exception {
         Alta alta = Alta.nueva();
@@ -342,6 +361,10 @@ class PosStoreOnboardingTest extends IntegrationTestSupport {
 
         Alta withApiUrl(String newApiUrl) {
             return new Alta(slug, email, companyId, newApiUrl, outboundKeyId, outboundSecret, inboundKeyId, inboundSecret);
+        }
+
+        String bodyWithType(String businessType) {
+            return body().replace("\"adminName\"", "\"businessType\": \"" + businessType + "\", \"adminName\"");
         }
 
         String body() {

@@ -1,9 +1,10 @@
 # Plan: una tienda que se adapta al rubro (vestuario, cosméticos, ferretería y otros)
 
-Estado al 16-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6), **Etapa 2 commiteada**
-(`5ed8d36`, §5.1.1) y **Etapa 3 implementada** en la rama `feature/template-by-category-03`, sin commitear (§5.2.1). Las
-etapas 4 y 5 siguen siendo plan. Responde a una pregunta del usuario: no es lo mismo un e-commerce de ferretería que uno de
-cosméticos o de vestuario.
+Estado al 18-dic-2026: **Etapa 1 mergeada** (PR #166; lo que cambió respecto del plan, en §4.6) y **Etapas 2, 3 y 4 commiteadas**
+(`5ed8d36`, §5.1.1; `e736226`, §5.2.1; `32d815a`, §5.3.1). De la **Etapa 5**, la guía de tallas (`3d56234`, §6.1.1) y la
+elección del envío (`eefea14`, §6.3.1) están commiteadas. El rubro «Alimentos» (§5.3.1) y el día de entrega (§6.4.1) están
+implementados en la rama `feature/template-by-category-05`, sin commitear. Responde a una pregunta del usuario: no es lo mismo un
+e-commerce de ferretería que uno de cosméticos o de vestuario.
 
 **Enfoque:** una sola plataforma que cada tienda configura según su rubro, no un e-commerce distinto por rubro. Lo común
 (catálogo, carrito, pago, envíos, POS, panel) se comparte. Lo que cambia por rubro son piezas configurables: variantes,
@@ -15,7 +16,7 @@ marca, datos del producto, filtros y una plantilla inicial.
 | 2. Marca y datos del producto | Marca y una lista de características (Material, Ingredientes, Voltaje…) | Los tres rubros | Mediana |
 | 3. Filtros en la tienda | Filtrar por talla, color, marca y características | Los tres, sobre todo con catálogos grandes | Mediana |
 | 4. Plantilla de rubro | La tienda nueva parte con los atributos, datos y textos de su rubro | Todas las tiendas nuevas | Pequeña a mediana |
-| 5. Lo propio de cada rubro | Guía de tallas; venta por metro o kilo; retiro de productos voluminosos | Vestuario y ferretería | Pequeña (guía) a grande (metro o kilo) |
+| 5. Lo propio de cada rubro | Guía de tallas; elegir despacho o retiro; productos que solo se retiran. La venta por metro o kilo queda como diseño | Vestuario y ferretería. Elegir el envío, a todas | Pequeña (guía) y mediana (envío) |
 
 ## 1. Lo que hay hoy
 
@@ -99,15 +100,20 @@ del mismo lado, **sin cambiar el contrato**. La venta por metro o kilo sí lo ca
   - marca y atributos aparecen solos: no se encienden ni se apagan;
   - entrar a una categoría muestra también los productos de sus subcategorías activas;
   - el filtro «Tipo» (Simple / Con variaciones) sale de la tienda. La API lo sigue aceptando.
+- Etapa 4 (16-dic):
+  - decisión 1: los rubros son Vestuario, Calzado, Cosméticos, Ferretería y Otro;
+  - decisión 2: la plantilla **no** crea categorías, porque una categoría activa se ve en el menú aunque esté vacía;
+  - los beneficios los pone el comerciante con un botón y se publican al guardar. Al crear la tienda no se pone ninguno;
+  - en Calzado el atributo es «Número», aparte de «Talla».
+- Etapa 5 (17-dic):
+  - decisión 5: la venta por metro o kilo **no** se hace por ahora. Mientras tanto, paquetes fijos («rollo de 10 m») como
+    variantes, sin código;
+  - decisión 6: la guía de tallas es una imagen con un texto opcional, va en la categoría, y la subcategoría sin guía usa la
+    de su categoría padre;
+  - el comprador elige cómo recibe su pedido, y un producto puede marcarse «solo retiro en tienda» (§6.3).
 
-**Pendientes** (las decide el usuario antes de la etapa indicada):
-
-| # | Decisión | Propuesta | Antes de |
-|---|---|---|---|
-| 1 | ¿Qué rubros tiene la plantilla? | Vestuario, Calzado, Cosméticos, Ferretería y Otro | Etapa 4 |
-| 2 | ¿La plantilla crea también categorías sugeridas, o solo atributos y datos? | Solo atributos y datos; las categorías, opcionales | Etapa 4 |
-| 5 | ¿Se necesita ya la venta por metro o kilo? | No. Mientras tanto, paquetes fijos («rollo de 10 m») como variantes, sin código | Etapa 5 |
-| 6 | Guía de tallas: ¿imagen o tabla, y por categoría o por producto? | Una imagen por categoría | Etapa 5 |
+No quedan decisiones pendientes. La venta por metro o kilo se retoma cuando el equipo del POS confirme si vende por unidad de
+medida (§6.2).
 
 ## 3. Orden de trabajo
 
@@ -118,7 +124,7 @@ Cada etapa es una rama y un PR propios. Cada uno se cierra con la suite completa
 2. Etapa 2 (§5.1).
 3. Etapa 3 (§5.2).
 4. Etapa 4 (§5.3).
-5. Etapa 5 (§6), por partes y según las decisiones 5 y 6.
+5. Etapa 5 (§6), en dos partes: la guía de tallas (§6.1) y la elección del envío (§6.3).
 
 ## 4. Etapa 1: variantes en el panel y en la tienda
 
@@ -421,6 +427,32 @@ El botón agrega lo que falte y no borra nada.
 **Terminado cuando:** una tienda nueva de vestuario parte con Talla y Color, y con los datos sugeridos al crear su
 primer producto.
 
+#### 5.3.1 Cómo quedó (17-dic-2026)
+
+Lo que cambió respecto de §5.3 al implementarla:
+
+- **Migración `V43__store_business_type.sql`:** solo `stores.business_type`. Las tiendas que ya existían quedan en «Otro».
+- **Las características sugeridas no se guardan en la base:** salen de la plantilla del rubro
+  (`GET /api/admin/products/spec-suggestions`). Corregir una plantilla llega a todas las tiendas.
+- **En el formulario de producto son botones** («Sugeridas para tu rubro»), además de sugerirse al escribir: una lista que solo
+  aparece al escribir no la ve quien carga su primer producto.
+- **Las plantillas se leen y se validan al arrancar** (`BusinessTemplates`): con una mal escrita, el servidor no parte.
+- **Los valores que faltan se intercalan:** con S, M y L, la talla queda XS, S, M, L, XL, XXL. Si la tienda los reordenó, van al
+  final.
+- **«Agregar lo sugerido» muestra antes qué va a crear.** Elegir el rubro se guarda solo y no toca el catálogo.
+- **No cambia lo que existe:** un atributo con el mismo nombre y otro tipo conserva el suyo, y a uno de colores no se le agregan
+  valores sin color. Los filtros respetan el tope de 10.
+- **Un reintento del POS no escribe nada**, aunque traiga otro rubro, y la respuesta trae el que la tienda tiene.
+- **En `/plataforma/nueva-tienda` el rubro es obligatorio y no viene elegido**; en la API es opcional.
+- **Fuera de alcance:** varios rubros a la vez (se elige uno, se agrega lo suyo y se pasa al otro), eliminar un atributo con todos
+  sus valores de una vez, y ver o cambiar el rubro desde la API de tiendas de la plataforma.
+- **Rubro «Alimentos» (`FOOD`), agregado el 17-dic-2026** a raíz de la pregunta por una chocolatería, que ya podía abrir con
+  «Otro». Sirve también a pastelería, café o miel. Atributos Tamaño y Sabor (botones, sin valores); características Ingredientes,
+  Alérgenos, Peso neto, Conservación, Duración e Información nutricional; ninguna filtrable de partida. Migración
+  `V46__store_business_type_food.sql` (amplía el `CHECK` de V43). Aviso para el POS: `businessType` acepta `FOOD`. Lo que la
+  plataforma no hace para alimentos, con o sin rubro: cajas con sabores a elección, vencimiento y lotes, venta por gramo (§6.2) y
+  un campo para los sellos «ALTO EN». El día de entrega se agregó después (§6.4).
+
 ## 6. Etapa 5: lo propio de cada rubro
 
 ### 6.1 Guía de tallas (vestuario y calzado)
@@ -429,6 +461,17 @@ Según la decisión 6:
 - Propuesta: una imagen por categoría (`categories.size_guide_image`).
 - En la ficha, un enlace «Guía de tallas» abre un diálogo. Se reutiliza el componente `Dialog` del proyecto.
 - Es pequeña.
+
+#### 6.1.1 Cómo quedó (17-dic-2026)
+
+- **Migración `V44__category_size_guide.sql`:** `categories.size_guide_image` y `size_guide_text`. Un `CHECK` impide el texto sin
+  imagen: el texto acompaña a la imagen.
+- **Se hereda al leer, no se copia:** `SizeGuides` busca en la categoría y sube por sus padres hasta encontrar una. La más
+  cercana va entera: su imagen no se mezcla con el texto de otra.
+- **Una categoría padre inactiva también la presta:** sus subcategorías se siguen vendiendo.
+- **`ProductDto.sizeGuide` solo viene en la ficha.** En los listados es `null`, para no sumar consultas por producto.
+- **En el panel**, una categoría sin guía propia dice de cuál la hereda.
+- **Fuera de alcance:** guía por producto o por marca, y guía como tabla editable.
 
 ### 6.2 Venta por metro, kilo o litro (ferretería y otros)
 
@@ -443,10 +486,66 @@ Es la más cara y depende del POS. Por eso queda **como diseño**:
 Mientras tanto, la alternativa sin código son paquetes fijos como variantes: «Cable 2,5 mm: rollo de 10 m / 25 m /
 100 m».
 
-### 6.3 Productos pesados o voluminosos
+### 6.3 Elegir el envío y productos «solo retiro»
 
-El envío por peso ya existe. Queda como nota un producto «solo retiro en tienda», que oculta el despacho a domicilio en
-el checkout si el carrito lo contiene.
+El envío por peso ya existía. La idea inicial era solo un producto «solo retiro en tienda». Al revisarla apareció algo mayor,
+que afecta a cualquier tienda: **el comprador no elegía cómo recibir su pedido.** El checkout cobraba la opción más barata sin
+decir cuál. Con despacho a $3.990 y retiro gratis en la misma zona, todos los pedidos salían como retiro, y el panel no
+mostraba el método.
+
+#### 6.3.1 Cómo quedó (17-dic-2026)
+
+- **Migración `V45__product_pickup_only.sql`:** `products.pickup_only`. El peso ya tenía columna (`products.weight`).
+- **Una opción por método.** Si un método tiene varias tarifas que sirven, la más barata.
+- **La que viene marcada es el despacho más barato**, y un retiro solo si no hay otra cosa: quien no toca nada recibe el pedido en
+  su dirección. El envío gratis de la configuración general vale solo para esa.
+- **Un producto «solo retiro» deja solo los retiros, para todo el pedido.** No se divide en dos.
+- **El checkout nunca cambia el método en silencio.** Si el elegido ya no se ofrece, responde 409 y se vuelven a mostrar las
+  opciones. La cotización del carrito sí es tolerante: aplica el marcado.
+- **El pedido dice cómo se entrega** en el resumen, el seguimiento, los correos y el panel. Con retiro, los correos llevan la
+  descripción del método: la dirección y el horario.
+- **Tres problemas que ya existían y se corrigieron:**
+  - quien volvía de la pasarela y corregía su dirección pagaba la orden con la dirección equivocada. Ahora la misma orden queda
+    con el contacto, la dirección y las notas nuevas. Otra comuna u otro método hacen una orden nueva;
+  - con «Envío habilitado» apagado se cobraba igual la tarifa de la zona, sin mostrarla en el resumen;
+  - un producto simple no tenía dónde escribir su peso, así que las tarifas por peso no servían.
+- **Para avisar al publicar:** una tienda con despacho pagado y retiro gratis en la misma zona cobraba $0 a todos. Desde esta
+  versión, el despacho viene marcado y se cobra.
+- **Límites que quedan:**
+  - corregir el **correo** hace una orden nueva, porque las órdenes se buscan por cliente;
+  - si la orden anterior ya había abierto una sesión de pago, no se cancela al cambiar de método o de comuna: la cierra la
+    tarea de órdenes vencidas, igual que con un cambio de precio.
+- **Fuera de alcance:** no pedir la dirección a quien retira, varias sucursales con stock propio, el correo «tu pedido está
+  listo para retirar» y las tarifas por volumen.
+
+### 6.4 Elegir el día de entrega o de retiro
+
+Pedido del usuario el 17-dic-2026, a raíz de la chocolatería (§5.3.1): una torta o una caja para San Valentín se piden para un
+día. Antes se escribía en las notas, sin validación. Decisiones del usuario: se activa **en cada método**, con un **calendario**
+(días de la semana, preparación, hora de corte, días adelante y días cerrados), es **obligatorio** cuando el método lo pide, y el
+panel lo **muestra y filtra**.
+
+#### 6.4.1 Cómo quedó (18-dic-2026)
+
+- **Migración `V47__delivery_date.sql`:**
+  - en `shipping_methods`, `delivery_date_enabled`, `delivery_weekdays` (bits de lunes = 1 a domingo = 64; 63 = lunes a
+    sábado), `delivery_lead_days`, `delivery_cutoff_time` y `delivery_window_days`, con un `CHECK` de rangos;
+  - la tabla `delivery_closed_dates` (`store_id`, `closed_on`, única por tienda y día), incluida en la purga de tiendas cerradas;
+  - `orders.delivery_date`, con un índice parcial por tienda y día para el filtro del panel.
+- **Los días cerrados son de la tienda, no del método:** un feriado se cierra una vez. Se gestionan al pie de «Métodos de
+  envío» (`/api/admin/shipping/closed-dates`; ver con `shipping.view`, cambiar con `shipping.manage`). No se auditan.
+- **La preparación es en días corridos**, y la hora de corte suma un día. «Hoy» es el de Chile (`ReportZone`), no el de UTC.
+- **La cotización trae los días** de cada opción que los pide (`shippingOptions[].deliveryDates`; `null` si no los pide).
+- **El checkout lo valida en el servidor:** sin día, 400; con uno que ya no se ofrece (pasó el corte, se cerró), 409 y la
+  tienda vuelve a cotizar; con un método que no lo pide, se ignora. Un método que lo pide y no tiene ningún día no se puede
+  confirmar.
+- **Cambiar el día al volver de la pasarela no hace otra orden:** es un dato del comprador, como las notas.
+- **El día se ve** en el checkout (una lista, no un calendario), el seguimiento, los dos correos, el detalle y la lista de
+  órdenes, que además se filtra por día.
+- **Un cliente de la API que no conoce los campos nuevos no borra nada:** en el formulario del método, lo que no viene no
+  cambia, y la hora de corte vacía la quita.
+- **Fuera de alcance:** franjas horarias, cupos por día (un máximo de pedidos), días cerrados por método, un aviso al comprador
+  cuando se cierra un día que ya eligió, y elegir el día en una tienda con el envío apagado.
 
 ## 7. Riesgos y cuidados
 

@@ -80,7 +80,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           className={({ isActive }) =>
             cn(
               'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-              isActive ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              // sidebar-primary y no secondary: en este proyecto secondary es un color de la marca, y con el texto oscuro
+              // encima quedaba en 3,13:1 (el mínimo es 4,5:1).
+              isActive
+                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )
           }
         >

@@ -2,10 +2,10 @@ import FieldHelp from '@/admin/components/FieldHelp'
 
 /**
  * Medida, formato y peso recomendados para cada imagen del panel, según cómo la muestra la tienda.
- * Las medidas salen de los componentes de la tienda (ProductCard, Home, HeroSlider, Header). El servidor
+ * Las medidas salen de los componentes de la tienda (ProductCard, SizeGuide, Home, HeroSlider, Header). El servidor
  * acepta JPG, PNG, GIF y WebP de hasta 10 MB (UploadedImageValidator) y no achica ni comprime nada.
  */
-export type ImageKind = 'product' | 'productGallery' | 'category' | 'bannerDesktop' | 'bannerMobile' | 'logo' | 'favicon'
+export type ImageKind = 'product' | 'productGallery' | 'category' | 'sizeGuide' | 'bannerDesktop' | 'bannerMobile' | 'logo' | 'favicon'
 
 interface Guidance {
   summary: string
@@ -29,6 +29,14 @@ const GUIDANCE: Record<ImageKind, Guidance> = {
   category: {
     summary: '300×300 px, WebP o JPG, hasta 50 KB',
     tips: ['Se ve como un círculo pequeño en la portada: funciona mejor un objeto simple y centrado que una foto con muchos detalles.'],
+  },
+  sizeGuide: {
+    summary: '1200 px de ancho, PNG o WebP, hasta 150 KB',
+    tips: [
+      'Es la tabla con las medidas de cada talla. Se ve entera, sin recortes.',
+      'En el celular se ve a unos 350 px de ancho: usa letra grande y pocas columnas. El cliente también puede abrirla completa y ampliarla.',
+      'Un PNG deja las letras más nítidas que un JPG.',
+    ],
   },
   bannerDesktop: {
     summary: '1920×840 px (16:7), WebP o JPG, hasta 300 KB',

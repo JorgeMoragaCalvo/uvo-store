@@ -10,6 +10,10 @@ public record CategoryRequest(
         int sortOrder,
         boolean isFeatured,
         String icon,
-        MultipartFile image
+        MultipartFile image,
+        // V44. La guía de tallas. Sin archivo se conserva la guardada; para quitarla, DELETE /{id}/size-guide. El texto
+        // ausente también se conserva, y vacío se borra.
+        MultipartFile sizeGuideImage,
+        String sizeGuideText
 ) {
 }

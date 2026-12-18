@@ -41,6 +41,10 @@ function tracking(paymentStatus: string): OrderTracking {
     createdAt: '2026-11-06T00:00:00Z',
     shippedAt: null,
     deliveredAt: null,
+    shippingMethod: null,
+    pickup: false,
+    pickupInstructions: null,
+    deliveryDate: null,
   }
 }
 

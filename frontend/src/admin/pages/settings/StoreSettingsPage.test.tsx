@@ -1,13 +1,25 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import StoreSettingsPage from './StoreSettingsPage'
 import { BENEFIT_ICONS } from '@/utils/benefitIcons'
 import { suggestPalettes } from '@/utils/brandPalette'
+import adminApi from '@/admin/services/adminApi'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
-import type { StoreSettingsDto } from '@/admin/types/admin'
+import type { BusinessTypeDto, StoreSettingsDto } from '@/admin/types/admin'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+// Etapa 4 por rubro. La tarjeta «Rubro» tiene sus propias pruebas (BusinessTypeCard.test.tsx).
+vi.mock('@/admin/services/adminApi', () => ({
+  default: { businessType: { get: vi.fn() } },
+}))
+
+const NO_TYPE: BusinessTypeDto = { businessType: 'OTHER', attributes: [], filters: [], benefits: [] }
+
+beforeEach(() => {
+  vi.mocked(adminApi.businessType.get).mockResolvedValue(NO_TYPE)
+})
 
 /**
  * GAP-19. Cada tienda elige sus colores, y el storefront pone texto blanco sobre el primario. El rosa que venía por
@@ -354,5 +366,73 @@ describe('StoreSettingsPage: vaciar un beneficio', () => {
     expect(sent.get('benefit1Icon')).toBe('')
     expect(sent.get('benefit1Title')).toBe('')
     expect(sent.get('benefit1Description')).toBe('')
+  })
+})
+
+/**
+ * Etapa 4 por rubro. Los beneficios son promesas al comprador: los del rubro llenan el formulario, y la tienda los muestra
+ * solo cuando el comerciante guarda.
+ */
+describe('StoreSettingsPage: beneficios sugeridos por el rubro', () => {
+  const APPAREL: BusinessTypeDto = {
+    ...NO_TYPE,
+    businessType: 'APPAREL',
+    benefits: [
+      { icon: 'truck', title: 'Despacho a domicilio', description: 'Recibe tu compra donde estés' },
+      { icon: 'refresh', title: 'Cambios de talla', description: 'Si no te quedó bien, la cambiamos' },
+      { icon: 'shield-check', title: 'Compra segura', description: 'Tus datos y tu pago, protegidos' },
+      { icon: 'chat', title: 'Te ayudamos a elegir', description: 'Escríbenos si dudas de tu talla' },
+    ],
+  }
+
+  function titles() {
+    return [1, 2, 3, 4].map((n) => (screen.getByLabelText(`Beneficio ${n}: título`) as HTMLInputElement).value)
+  }
+
+  it('fills only the empty ones, skips one the store already has, and saves nothing by itself', async () => {
+    vi.mocked(adminApi.businessType.get).mockResolvedValue(APPAREL)
+    const user = userEvent.setup()
+    const update = vi.fn<(data: FormData) => Promise<void>>().mockResolvedValue(undefined)
+    const own = { ...BASE, benefit2Icon: 'gift', benefit2Title: 'despacho a domicilio', benefit2Description: 'En Santiago' }
+    useAdminStoreSettingsStore.setState({ settings: own, loading: false, fetch: async () => {}, update })
+    render(<StoreSettingsPage />)
+
+    const use = await screen.findByRole('button', { name: 'Usar los sugeridos' })
+    await user.click(use)
+
+    expect(titles()).toEqual(['Cambios de talla', 'despacho a domicilio', 'Compra segura', 'Te ayudamos a elegir'])
+    expect(screen.getByRole('combobox', { name: 'Beneficio 1: ícono' })).toHaveTextContent('Flechas (cambios y devoluciones)')
+    expect(screen.getByLabelText('Beneficio 2: descripción')).toHaveValue('En Santiago')
+    expect(use).toBeDisabled()
+    expect(update).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].get('benefit1Title')).toBe('Cambios de talla')
+  })
+
+  it('goes away with «Descartar cambios»', async () => {
+    vi.mocked(adminApi.businessType.get).mockResolvedValue(APPAREL)
+    const user = userEvent.setup()
+    renderWith(BASE)
+
+    await user.click(await screen.findByRole('button', { name: 'Usar los sugeridos' }))
+    expect(titles()[0]).toBe('Despacho a domicilio')
+    await user.click(screen.getByRole('button', { name: 'Descartar cambios' }))
+    await user.click(await screen.findByRole('button', { name: 'Descartar' }))
+
+    expect(titles()).toEqual(['', '', '', ''])
+  })
+
+  it('is not offered with «Otro», and the page still works if the type cannot be loaded', async () => {
+    const { unmount } = renderWith(BASE)
+    expect(await screen.findByRole('combobox', { name: 'Rubro de la tienda' })).toHaveTextContent('Otro')
+    expect(screen.queryByRole('button', { name: 'Usar los sugeridos' })).not.toBeInTheDocument()
+    unmount()
+
+    vi.mocked(adminApi.businessType.get).mockRejectedValue(new Error('sin red'))
+    renderWith(BASE)
+    expect(await screen.findByLabelText('Nombre de la tienda')).toHaveValue('Tienda')
+    expect(screen.queryByRole('combobox', { name: 'Rubro de la tienda' })).not.toBeInTheDocument()
   })
 })

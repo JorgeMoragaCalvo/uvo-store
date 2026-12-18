@@ -9,15 +9,17 @@
 //
 // Solo en escritorio: el proyecto móvil corre únicamente las pasarelas (playwright.config.ts).
 
-import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { expectAccessible } from '../support/axe.ts'
 import { queryE2e } from '../support/database.ts'
 import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  chooseBusinessType,
   createAttribute,
   createBanner,
+  createCategory,
   createProduct,
   createShippingZone,
   createVariableProduct,
@@ -25,7 +27,9 @@ import {
   enableBankTransfer,
   enableSpecFilter,
   generateVariants,
+  login,
   setBrandAndSpecs,
+  setProductCategory,
   updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
@@ -51,30 +55,8 @@ const BUYER: Buyer = {
   region: REGION,
   commune: 'Santiago',
 }
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
-const BLOCKING = new Set(['serious', 'critical'])
 
 const shop = { orderNumber: '' }
-
-/**
- * Corre axe sobre la página tal como está y falla con un resumen legible si hay violaciones bloqueantes.
- * El resultado completo (también lo menor y lo incompleto) va adjunto al reporte.
- */
-async function expectAccessible(page: Page, testInfo: TestInfo, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  await testInfo.attach(`axe-${label}.json`, {
-    body: JSON.stringify({ violations: results.violations, incomplete: results.incomplete }, null, 2),
-    contentType: 'application/json',
-  })
-  const blocking = results.violations
-    .filter((violation) => BLOCKING.has(violation.impact ?? ''))
-    .map((violation) => {
-      const nodes = violation.nodes.map((node) => `${node.html}\n      ${node.failureSummary ?? ''}`.trimEnd())
-      return `${violation.id} (${violation.impact}): ${violation.help}\n    ${nodes.join('\n    ')}`
-    })
-  // Suave: el test sigue con las demás páginas y el reporte las muestra todas juntas.
-  expect.soft(blocking, `${label}: violaciones de axe`).toEqual([])
-}
 
 // La tienda se prepara una vez. Si un escaneo falla, Playwright reinicia el worker y vuelve a correr el beforeAll:
 // la tienda ya existe y no se repite. Así una página con violaciones no impide revisar las demás.
@@ -109,6 +91,9 @@ test.beforeAll(async ({ browser }) => {
       { name: 'Origen', value: 'Chile' },
     ])
     await enableSpecFilter(page, SLUG, 'Material')
+    // Etapa 5 por rubro. La guía de tallas, con su botón en la ficha.
+    await createCategory(page, SLUG, 'Mujer', { sizeGuideText: 'Si estás entre dos tallas, elige la mayor.' })
+    await setProductCategory(page, SLUG, variableId, 'Mujer')
     // Dos banners: con uno solo no hay flechas, puntos ni botón de pausa.
     await createBanner(page, SLUG, 'Temporada de té', 0)
     await createBanner(page, SLUG, 'Envíos a todo Chile', 1)
@@ -154,6 +139,11 @@ test('producto con variantes', async ({ page }, testInfo) => {
   await expect(page.getByText('Precio anterior:')).toBeAttached()
   await expect(page.getByRole('heading', { name: 'Características' })).toBeVisible()
   await expectAccessible(page, testInfo, 'producto-variantes')
+
+  // Etapa 5 por rubro.
+  await page.getByRole('button', { name: 'Guía de tallas' }).click()
+  await expect(page.getByRole('dialog', { name: 'Guía de tallas' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'guia-de-tallas')
 })
 
 test('carrito: diálogo y página', async ({ page }, testInfo) => {
@@ -212,4 +202,43 @@ test('páginas legales y 404', async ({ page }, testInfo) => {
   await page.goto(storeUrl(SLUG, '/no-existe-esta-pagina'))
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expectAccessible(page, testInfo, '404')
+})
+
+// Etapa 4 por rubro. La tarjeta «Rubro», su diálogo con los círculos de color y las características sugeridas del producto.
+// Son las únicas páginas del panel que revisa axe, enteras: también el menú lateral, cuya opción activa no llegaba a 4,5:1, y
+// «Atributos», por las etiquetas grises (Badge secondary), que tenían el mismo defecto en todo el panel.
+// Se entra con la contraseña y no con una sesión guardada: si otro escaneo falla, el worker nuevo no la tendría.
+test('panel: rubro de la tienda y lo que sugiere', async ({ page }, testInfo) => {
+  await login(page, SLUG, OWNER_EMAIL, PASSWORD)
+  const dialog = await chooseBusinessType(page, SLUG, 'Vestuario')
+  await expect(dialog.getByText('Morado')).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-dialogo')
+
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Usar los sugeridos' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-tarjeta')
+
+  // Con la lista abierta, la opción elegida está resaltada: antes, letra oscura sobre el color de acento (4,08:1).
+  // Solo la lista: Radix oculta el resto con aria-hidden y no deja salir con Tab, y axe no sabe lo segundo (aria-hidden-focus).
+  await page.getByRole('combobox', { name: 'Rubro de la tienda' }).click()
+  await expect(page.getByRole('option', { name: 'Vestuario', exact: true })).toBeFocused()
+  await expectAccessible(page, testInfo, 'rubro-lista', '[role="listbox"]')
+
+  await page.goto(storeUrl(SLUG, '/admin/products/new'))
+  await expect(page.getByRole('group', { name: 'Sugeridas para tu rubro' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'rubro-caracteristicas')
+
+  await page.goto(storeUrl(SLUG, '/admin/attributes'))
+  await expect(page.getByText('Botones', { exact: true })).toBeVisible()
+  await expectAccessible(page, testInfo, 'atributos')
+})
+
+// Etapa 5 por rubro. La tarjeta «Guía de tallas» de una categoría que tiene una.
+test('panel: guía de tallas de una categoría', async ({ page }, testInfo) => {
+  await login(page, SLUG, OWNER_EMAIL, PASSWORD)
+  await page.goto(storeUrl(SLUG, '/admin/categories'))
+  await page.getByRole('link', { name: 'Editar Mujer' }).click()
+  await expect(page.getByRole('img', { name: 'Guía de tallas actual' })).toBeVisible()
+  await expectAccessible(page, testInfo, 'guia-de-tallas-panel')
 })

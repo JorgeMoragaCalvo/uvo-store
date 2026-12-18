@@ -73,7 +73,9 @@ curl -X POST http://localhost:8080/api/platform/stores \
        "adminEmail":"admin@mitienda.local"}'
 ```
 
-`domain` is optional (a custom domain, used once it is marked verified). The response carries the
+`domain` is optional (a custom domain, used once it is marked verified). So is `businessType` (`APPAREL`,
+`FOOTWEAR`, `COSMETICS`, `HARDWARE`, `FOOD` or `OTHER`, the default): the store starts with the attributes and
+filters of that line of business. The response carries the
 store's `storefrontUrl` and `adminUrl`. The same form exists as a page at
 `http://localhost:5173/plataforma/nueva-tienda`.
 

@@ -84,6 +84,11 @@ public class Product {
     @Column(precision = 10, scale = 2)
     private BigDecimal weight;
 
+    // V45. No se despacha: un carrito que lo lleva solo se puede retirar en tienda.
+    @Column(name = "pickup_only", nullable = false)
+    @Builder.Default
+    private boolean pickupOnly = false;
+
     @Column(name = "manage_stock", nullable = false)
     @Builder.Default
     private boolean manageStock = true;

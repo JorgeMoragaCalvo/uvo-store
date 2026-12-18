@@ -4,6 +4,7 @@ import api from '../services/api'
 import { friendlyError } from '../services/errors'
 import type { ApiFailure } from '../services/errors'
 import { formatCurrency } from '../utils/currency'
+import { formatDeliveryDate } from '../utils/deliveryDate'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
 import type { OrderTracking } from '../types/api'
 
@@ -113,6 +114,21 @@ export default function TrackOrder() {
               <span>Fecha</span>
               <span>{new Date(result.createdAt).toLocaleDateString('es-CL')}</span>
             </div>
+            {result.shippingMethod && (
+              <div className="flex justify-between gap-3">
+                <span>Entrega</span>
+                <span className="min-w-0 break-words text-right">{result.shippingMethod}</span>
+              </div>
+            )}
+            {result.deliveryDate && (
+              <div className="flex justify-between gap-3">
+                <span>{result.pickup ? 'Día de retiro' : 'Día de entrega'}</span>
+                <span className="text-right font-medium text-dark">{formatDeliveryDate(result.deliveryDate, true)}</span>
+              </div>
+            )}
+            {result.pickup && result.pickupInstructions && (
+              <p className="whitespace-pre-line break-words rounded bg-gray-50 p-3 text-dark">{result.pickupInstructions}</p>
+            )}
             {result.trackingNumber && (
               <div className="flex justify-between">
                 <span>N° de seguimiento</span>

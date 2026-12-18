@@ -78,7 +78,9 @@ export const api = {
       region?: string,
       commune?: string,
       couponCode?: string,
-    ): Promise<CartCalculationResult> => client.post('/cart/calculate', { items, region, commune, couponCode }),
+      shippingMethodId?: number,
+    ): Promise<CartCalculationResult> =>
+      client.post('/cart/calculate', { items, region, commune, couponCode, shippingMethodId }),
   },
   shipping: {
     // A7: the regions/communes the store actually delivers to, in the catalogue's canonical names.

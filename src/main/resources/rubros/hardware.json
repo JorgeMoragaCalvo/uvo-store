@@ -1,0 +1,14 @@
+{
+  "attributes": [
+    { "name": "Medida", "type": "SELECT", "values": [] },
+    { "name": "Largo", "type": "SELECT", "values": [] }
+  ],
+  "specs": ["Material", "Medidas", "Peso", "Voltaje", "Potencia", "Garantía"],
+  "filters": ["Material", "Voltaje"],
+  "benefits": [
+    { "icon": "truck", "title": "Despacho a domicilio", "description": "Recibe tu compra donde estés" },
+    { "icon": "store", "title": "Retiro en tienda", "description": "Compra en línea y retira" },
+    { "icon": "shield-check", "title": "Compra segura", "description": "Tus datos y tu pago, protegidos" },
+    { "icon": "headset", "title": "Asesoría técnica", "description": "Te ayudamos a elegir el producto" }
+  ]
+}

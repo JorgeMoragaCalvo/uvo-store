@@ -8,6 +8,11 @@
 // Etapa 3 (§5.2). El comerciante enciende «Material» en «Filtros» y el comprador filtra por color, talla y material, en
 // el computador y en un celular.
 //
+// Etapa 4 (§5.3). La tienda, que ya vende, elige el rubro «Vestuario» y agrega lo sugerido: se suma lo que falta, en su
+// lugar, sin tocar sus variantes. Los beneficios del rubro llegan a la portada solo al guardar.
+//
+// Etapa 5 (§6.1). La guía de tallas se sube a «Mujer» y la muestra la ficha de un producto de «Poleras», su subcategoría.
+//
 // Una tienda sin POS: con el POS conectado solo se venden las variantes vinculadas, y eso ya lo cubren las pruebas
 // del backend (PosVariantsTest). Solo en escritorio (playwright.config.ts).
 
@@ -16,17 +21,21 @@ import { storeUrl } from '../support/env.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  chooseBusinessType,
   createAttribute,
+  createCategory,
   createProduct,
   createShippingZone,
   createVariableProduct,
   disableShipping,
   enableSpecFilter,
+  expectAttributeValues,
   generateVariants,
   openOrder,
   panelSession,
   restorePanelSession,
   setBrandAndSpecs,
+  setProductCategory,
   updateVariant,
 } from '../support/panel.ts'
 import { createStoreViaApi } from '../support/platform.ts'
@@ -43,6 +52,7 @@ const REGION = 'Metropolitana de Santiago'
 const PRODUCT = 'Polera variantes'
 /** Sin marca ni características: lo que el filtro por marca tiene que dejar fuera. */
 const OTHER_PRODUCT = { name: 'Taza sin marca', sku: 'VAR-TAZA-01', price: 4990, stock: 8 }
+const SIZE_GUIDE_TEXT = 'Si estás entre dos tallas, elige la mayor.'
 const BUYER: Buyer = {
   email: `comprador-${SLUG}@e2e.test`,
   firstName: 'Josefa',
@@ -266,4 +276,72 @@ test('panel: la orden nombra la variante y su stock bajó', async ({ page }) => 
     await expect(page.getByLabel('Stock de Rojo / M', { exact: true })).toHaveValue('4', { timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
   await expect(page.getByLabel('Stock de Azul / S', { exact: true })).toHaveValue('3')
+})
+
+test('panel: elige su rubro y agrega solo lo que le falta, sin tocar las variantes', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+
+  const dialog = await chooseBusinessType(page, SLUG, 'Vestuario')
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Talla' })).toHaveText(
+    'Talla (ya lo tienes; se le agregan valores): XSXLXXL',
+  )
+  // «Material» ya es un filtro de la tienda: no hay filtros que agregar.
+  await expect(dialog.getByRole('heading', { name: 'Características que servirán de filtro' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Agregar', exact: true }).click()
+  await expect(page.getByText('Tu tienda ya tiene todo lo sugerido para Vestuario.')).toBeFocused()
+
+  await page.goto(storeUrl(SLUG, '/admin/attributes'))
+  await expectAttributeValues(page, 'Talla', ['XS', 'S', 'M', 'L', 'XL', 'XXL'])
+
+  await page.goto(storeUrl(SLUG, `/admin/products/${shop.productId}/edit`))
+  await expect(page.getByLabel(/^Stock de /)).toHaveCount(6)
+  await expect(page.getByLabel('Stock de Azul / S', { exact: true })).toHaveValue('3')
+})
+
+test('panel y tienda: los beneficios sugeridos se publican al guardar, no antes', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+  await page.goto(storeUrl(SLUG, '/admin/settings/store'))
+  await page.getByRole('button', { name: 'Usar los sugeridos' }).click()
+  await expect(page.getByLabel('Beneficio 2: título')).toHaveValue('Cambios de talla')
+
+  const shopper = await page.context().newPage()
+  await shopper.goto(storeUrl(SLUG, '/'))
+  await expect(shopper.getByRole('link', { name: PRODUCT }).first()).toBeVisible()
+  await expect(shopper.getByText('Cambios de talla')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  // El aviso y no «Descartar cambios», que también se deshabilita mientras guarda: la portada se recargaba antes de tiempo.
+  await expect(page.getByText('Configuración de tienda guardada')).toBeVisible()
+  await shopper.reload()
+  await expect(shopper.getByText('Cambios de talla')).toBeVisible()
+})
+
+test('panel: sube la guía de tallas a una categoría, y la subcategoría dice que la usa', async ({ page }) => {
+  await restorePanelSession(page, SLUG, shop.session)
+  await createCategory(page, SLUG, 'Mujer', { sizeGuideText: SIZE_GUIDE_TEXT })
+  await createCategory(page, SLUG, 'Poleras', { parent: 'Mujer' })
+
+  await page.getByRole('link', { name: 'Editar Poleras' }).click()
+  await expect(page.getByText('Usa la guía de «Mujer». Si subes una aquí, la reemplaza en esta categoría.')).toBeVisible()
+
+  await setProductCategory(page, SLUG, shop.productId, 'Poleras')
+})
+
+test('tienda: abre la guía de tallas desde la ficha, y sin guía no hay botón', async ({ page }) => {
+  await openProduct(page, SLUG, PRODUCT)
+  await page.getByRole('button', { name: 'Guía de tallas' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Guía de tallas' })
+  await expect(dialog.getByText(SIZE_GUIDE_TEXT)).toBeVisible()
+  // La imagen llega de verdad, no solo su etiqueta.
+  const image = dialog.getByRole('img', { name: 'Tabla de medidas por talla' })
+  await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expect(dialog.getByRole('link', { name: /Abrir la imagen completa/ })).toHaveAttribute('href', /\/size-guides\//)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Guía de tallas' })).toBeFocused()
+
+  await openProduct(page, SLUG, OTHER_PRODUCT.name)
+  await expect(page.getByRole('button', { name: 'Guía de tallas' })).toHaveCount(0)
 })

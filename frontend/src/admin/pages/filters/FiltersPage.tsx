@@ -14,7 +14,9 @@ function errorMessage(err: unknown): string | undefined {
 
 /** Por qué una característica no aporta un filtro a la tienda, o null si sirve. */
 function problem(filter: SpecFilterDto): string | null {
-  if (filter.productsCount === 0) return 'Ningún producto la usa.'
+  if (filter.productsCount === 0) {
+    return 'Ningún producto la usa todavía: aparecerá en la tienda cuando la agregues a alguno.'
+  }
   if (filter.valuesCount === 0) return 'Sus valores son textos largos: no sirve como filtro.'
   return null
 }

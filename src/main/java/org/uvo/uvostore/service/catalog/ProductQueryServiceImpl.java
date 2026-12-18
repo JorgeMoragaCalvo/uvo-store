@@ -78,7 +78,7 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         Product product = productRepository.findByStoreIdAndSlug(TenantContext.requireStoreId(), slug)
                 .filter(Product::isActive)
                 .orElseThrow(() -> new NoSuchElementException("Product " + slug + " not found"));
-        return ProductDtoMapper.toDto(product, fileStorageService);
+        return ProductDtoMapper.toDto(product, SizeGuides.of(product.getCategory(), fileStorageService), fileStorageService);
     }
 
     @Override
