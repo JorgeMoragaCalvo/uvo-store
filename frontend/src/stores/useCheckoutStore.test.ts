@@ -52,6 +52,11 @@ const product: Product = {
   variations: [],
   variationsCount: null,
   variantOptions: [],
+  brand: null,
+  specs: [],
+  sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -284,6 +289,41 @@ describe('useCheckoutStore — retrying a payment', () => {
     await useCheckoutStore.getState().processCheckout()
 
     expect(api.checkout.createOrder).toHaveBeenCalledTimes(2)
+  })
+
+  // Etapa 5 por rubro. El servidor decide si reutiliza la orden con los datos nuevos o hace otra; aquí basta con avisarle.
+  it.each([
+    ['la dirección', { shippingAddress: { addressLine1: 'Calle 2', city: 'Santiago', state: 'RM', country: 'CL' } }],
+    ['el teléfono', { customer: { email: '', firstName: '', lastName: '', phone: '+56922222222' } }],
+    ['las notas', { customerNotes: 'Dejar en conserjería' }],
+  ])('goes through /checkout again when the buyer corrects %s', async (_name, change) => {
+    const { api, useCheckoutStore } = await setup()
+    useCheckoutStore.setState({ paymentMethod: 'stripe' })
+    vi.mocked(api.payment.createCheckoutSession).mockResolvedValue({ sessionId: 'sess_1', url: 'https://stripe.test/pay' })
+
+    await useCheckoutStore.getState().processCheckout()
+    useCheckoutStore.setState(change as never)
+    await useCheckoutStore.getState().processCheckout()
+
+    expect(api.checkout.createOrder).toHaveBeenCalledTimes(2)
+    expect(api.checkout.createOrder).toHaveBeenLastCalledWith(expect.objectContaining(change))
+  })
+
+  it('goes through /checkout again with another delivery, even at the same total', async () => {
+    const { api, useCheckoutStore } = await setup()
+    useCheckoutStore.setState({ paymentMethod: 'stripe' })
+    vi.mocked(api.payment.createCheckoutSession).mockResolvedValue({ sessionId: 'sess_1', url: 'https://stripe.test/pay' })
+    const { useCartStore } = await import('@/stores/useCartStore')
+    const cart = (shippingMethodId: number) =>
+      ({ items: [cartLine], totals: { ...totals, shippingMethodId }, clearCart }) as never
+
+    vi.mocked(useCartStore.getState).mockReturnValue(cart(1))
+    await useCheckoutStore.getState().processCheckout()
+    vi.mocked(useCartStore.getState).mockReturnValue(cart(2))
+    await useCheckoutStore.getState().processCheckout()
+
+    expect(api.checkout.createOrder).toHaveBeenCalledTimes(2)
+    expect(api.checkout.createOrder).toHaveBeenLastCalledWith(expect.objectContaining({ shippingMethodId: 2 }))
   })
 
   // Webpay marca la orden fallida al rechazar el pago, y el backend responde 400 a un pago nuevo sobre ella.

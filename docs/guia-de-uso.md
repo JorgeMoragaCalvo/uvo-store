@@ -1,6 +1,6 @@
 # Guía de uso de UvoStore
 
-Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 9 de noviembre de 2026): las
+Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 17 de diciembre de 2026): las
 pantallas de `frontend/src/admin` y lo que hace el backend detrás de ellas. Al final hay una lista de
 limitaciones que conviene conocer antes de abrir una tienda.
 
@@ -18,7 +18,10 @@ limitaciones que conviene conocer antes de abrir una tienda.
    - **API key de plataforma.**
    - **Nick (subdominio interno):** en minúsculas, por ejemplo `tiendadejuan`. Define la dirección `tiendadejuan.<dominio de la plataforma>`.
    - **Dominio propio:** opcional, por ejemplo `tiendadejuan.cl`.
-   - **Nombre de la tienda**, **nombre del cliente** y **correo del cliente**.
+   - **Nombre de la tienda.**
+   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería, Alimentos u Otro. La tienda parte con los atributos y filtros de su rubro
+     (ver «Rubro de la tienda», en la sección 5). Con «Otro» parte vacía. El cliente lo puede cambiar después.
+   - **Nombre del cliente** y **correo del cliente**.
 3. Pulsa **Crear tienda**. La pantalla muestra la dirección de la tienda y la del panel. El cliente recibe un
    correo de invitación para elegir su contraseña; el operador nunca la conoce.
 4. **Dominio propio:** mientras el operador no lo marque como verificado, la tienda y los correos usan el
@@ -44,7 +47,7 @@ panel dice «No tienes permiso para ver esta sección».
 | Paso | Dónde                                        | Para qué                                              |
 |------|----------------------------------------------|-------------------------------------------------------|
 | 1    | Config. general → General, Moneda, Checkout  | Datos de contacto, impuesto y reglas de compra        |
-| 2    | Config. de tienda                            | Logo, colores, inicio, SEO e **información legal**    |
+| 2    | Config. de tienda                            | **Rubro**, logo, colores, inicio, SEO e **información legal** |
 | 3    | Categorías                                   | Para poder clasificar los productos                   |
 | 4    | Productos                                    | El catálogo                                           |
 | 5    | Zonas, métodos y tarifas de envío            | **Sin esto no se puede comprar con despacho**         |
@@ -66,12 +69,12 @@ Todo se guarda con **Guardar cambios**, al pie de la página, sin importar en qu
     en Chile. Si está apagado, el impuesto se suma en el carrito.
 - **Envío:**
   - **Envío habilitado:** con el interruptor encendido, solo pueden comprar las direcciones que alguna zona
-    cubre. Si lo apagas, el checkout deja de exigir cobertura, pero una dirección que sí cae en una zona
-    sigue pagando su tarifa (ver la sección 14).
-  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos, el
-    despacho no se cobra, sea cual sea la tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre
-    $X»). El monto se compara antes de aplicar cupones. No da cobertura: una dirección que ninguna zona
-    cubre sigue sin poder comprar.
+    cubre, y el comprador elige cómo recibir su pedido (sección 7). Si lo apagas, el checkout no pregunta por la
+    entrega, no cobra envío y no exige cobertura, aunque tengas zonas y tarifas.
+  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos no se cobra la
+    opción que viene marcada en el checkout, que es el despacho más barato. Las demás, como un despacho exprés,
+    cobran su tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre $X»). El monto se compara antes
+    de aplicar cupones. No da cobertura: una dirección que ninguna zona cubre sigue sin poder comprar.
   - **Costo de envío por defecto:** hoy no se usa (ver la sección 14).
 - **Checkout:**
   - permitir la compra como invitado;
@@ -86,7 +89,39 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
 
 ## 5. Apariencia de la tienda (`Config. de tienda` y `Banners`)
 
-**Config. de tienda**
+### Rubro de la tienda
+
+El rubro le dice al panel qué sugerirte. No limita nada: puedes vender lo que quieras.
+
+| Rubro | Atributos | Características que sugiere en el producto | Filtros |
+|---|---|---|---|
+| Vestuario | Talla (XS a XXL) y Color | Material, Cuidados, Origen | Material |
+| Calzado | Número (35 a 45) y Color | Material, Suela, Origen | Material |
+| Cosméticos | Tono y Contenido, sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel |
+| Ferretería | Medida y Largo, sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje |
+| Alimentos | Tamaño y Sabor, sin valores: los agregas tú | Ingredientes, Alérgenos, Peso neto, Conservación, Duración, Información nutricional | Ninguno |
+| Otro | Ninguno | Ninguna | Ninguno |
+
+Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya están puestos. Para elegirlo o cambiarlo:
+
+1. En el menú, pulsa **Config. de tienda**.
+2. En la tarjeta **Rubro**, abre **Rubro de la tienda** y elige uno. Aparece el aviso «Rubro guardado: Vestuario». Se guarda
+   al elegirlo, sin **Guardar cambios**, y no borra ni agrega nada.
+3. Pulsa **Agregar lo sugerido**. Se abre una ventana con lo que se va a crear, por ejemplo «Talla: XS XL XXL». Solo muestra lo
+   que te falta.
+4. Pulsa **Agregar**. Con **Cancelar**, nada cambia.
+5. La tarjeta dice «Tu tienda ya tiene todo lo sugerido para Vestuario». Revísalo en **Atributos** y en **Filtros**.
+
+- Lo que ya tienes no se borra, no se renombra ni cambia de tipo. Los valores que faltan entran en su lugar: con S, M y L, la
+  talla queda XS, S, M, L, XL, XXL. Si tú cambiaste el orden, van al final.
+- Si eliminas algo sugerido, o apagas uno de sus filtros, la tarjeta lo vuelve a ofrecer, pero no se agrega solo. Si lo
+  renombras, el panel lo reconoce y no lo ofrece de nuevo.
+- **Vendes de dos rubros**, por ejemplo ropa y zapatos: elige Vestuario, pulsa **Agregar lo sugerido**, después elige Calzado
+  y repítelo. Las características sugeridas al crear un producto son las del rubro que quede elegido.
+- Cambiar el rubro requiere `settings.manage`; agregar lo sugerido, `products.manage`.
+
+### Config. de tienda
+
 - **Identidad:**
   - nombre y descripción;
   - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
@@ -102,9 +137,10 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
   - **Ofertas:** los productos con una oferta vigente (sección 6, «Oferta»).
   - **Banda de beneficios.**
 - **Beneficios (4):**
-  - Cada uno tiene ícono, título y descripción.
-  - Íconos: `truck`, `shield-check`, `refresh` y `headset`.
-  - Ejemplo: `truck` · «Despacho a todo Chile» · «En 2 a 5 días hábiles».
+  - Cada uno tiene ícono, que se elige de una lista, título y descripción. Sin título no aparece en la tienda.
+  - Ejemplo: «Camión (envíos)» · «Despacho a todo Chile» · «En 2 a 5 días hábiles».
+  - **Usar los sugeridos** llena los que están vacíos con los de tu rubro; con «Otro» no aparece. Son promesas a tus
+    compradores: cambia o vacía los que tu tienda no cumpla antes de pulsar **Guardar cambios**. Hasta entonces no se publican.
 - **Contacto y redes:**
   - correo, teléfono y WhatsApp;
   - Facebook, Instagram, X y TikTok.
@@ -147,6 +183,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 |---|---|---|---|---|
 | Producto (destacada y galería) | Cuadrada y recortada al centro | 1200×1200 px (mínimo 800×800) | WebP o JPG | Hasta 200 KB |
 | Categoría | Círculo de 64 px en la portada | 300×300 px | WebP o JPG | Hasta 50 KB |
+| Guía de tallas | Entera, en una ventana de la ficha; unos 350 px de ancho en el celular | 1200 px de ancho | PNG o WebP | Hasta 150 KB |
 | Banner (escritorio) | Todo el ancho, en proporción 16:7 | 1920×840 px | WebP o JPG | Hasta 300 KB |
 | Banner (mobile) | Celulares, en proporción 4:3 | 1080×810 px | WebP o JPG | Hasta 200 KB |
 | Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
@@ -160,6 +197,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 - **Banner:** sin imagen mobile, el celular muestra solo la franja central de la de escritorio (unos 1120 de los
   1920 px), así que deja ahí lo importante. No pongas texto dentro de la imagen: usa Título, Descripción y Botón.
 - **Favicon:** usa una letra o un símbolo simple, no el logo completo.
+- **Guía de tallas:** usa letra grande y pocas columnas, para que se lea en el celular.
 
 ## 6. Catálogo
 
@@ -169,10 +207,9 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
   - Ejemplo: «Labiales» con padre «Maquillaje».
   - Si es una categoría principal, deja «Sin categoría padre».
   - Una categoría no puede quedar dentro de sí misma ni de una de sus subcategorías.
+  - Al entrar a la categoría padre, el comprador ve también los productos de sus subcategorías activas.
   - Por ahora la tienda muestra solo las categorías principales en el menú, el pie de página, la portada y el filtro
-    de la Tienda.
-  - Los productos de una subcategoría se encuentran en «Todos los productos», con el buscador o con su enlace directo,
-    pero no al entrar a la categoría padre.
+    de la Tienda. A una subcategoría se llega con su enlace directo.
   - Una categoría que tiene subcategorías vigentes no se puede eliminar (ver «Desactivar, eliminar o descontinuar»).
 - **Orden:** define en qué lugar aparece la categoría en la tienda.
   - El número más bajo va primero.
@@ -183,6 +220,28 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
   - Solo cuenta para las categorías principales.
 - En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
 - **Imagen** y **Activa.**
+- **Guía de tallas:** ver la sección siguiente.
+
+### Guía de tallas
+
+Es una imagen con las medidas de cada talla. En la ficha del producto aparece el botón **Guía de tallas**, sobre los colores
+y las tallas, y el comprador la abre sin salir de la página.
+
+**Subirla**
+1. En `Categorías`, pulsa el lápiz de la categoría, por ejemplo «Mujer».
+2. Baja hasta la tarjeta **Guía de tallas**.
+3. En **Imagen de la guía**, elige el archivo.
+4. En **Indicaciones (opcional)**, escribe lo que ayude a elegir: «Si estás entre dos tallas, elige la mayor». Escribe
+   también las medidas: quien usa un lector de pantalla no puede leer la imagen.
+5. Pulsa **Guardar**.
+
+**A qué productos les sirve**
+- A los de esa categoría y a los de sus subcategorías. Una guía en «Mujer» cubre «Poleras» y «Vestidos».
+- Una subcategoría con guía propia usa la suya. Mientras no tenga, su formulario dice de qué categoría la toma.
+- Un producto sin categoría no muestra guía.
+
+**Quitarla:** en la misma tarjeta, pulsa **Quitar guía**. Se borran la imagen y las indicaciones en el momento, sin
+pulsar Guardar.
 
 ### Crear un producto (`Productos → Nuevo`)
 
@@ -195,7 +254,11 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Descripción corta:** el resumen que aparece cerca del precio.
    - **Descripción.**
    - **Categoría.**
-2. **Precio e inventario** (en un producto con variantes este bloque no tiene campos: el SKU, el precio y el
+   - **Marca:** opcional. Si no está en la lista, créala ahí mismo con **Crear marca**. Ver «Marca y
+     características», más abajo.
+2. **Características:** opcional. Los datos que el comprador lee en la ficha, como «Material: Algodón». Ver «Marca y
+   características», más abajo.
+3. **Precio e inventario** (en un producto con variantes este bloque no tiene campos: el SKU, el precio y el
    stock van en cada variante):
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
@@ -206,7 +269,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
      las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
      muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
      la tarjeta «Bajo stock» del Dashboard.
-3. **Oferta:**
+4. **Oferta:**
    - **En oferta:** enciéndelo para cobrar el precio de oferta.
    - **Precio de oferta:** tiene que ser mayor que 0 y menor que el precio normal. Al lado se ve el descuento en %.
    - **Desde / Hasta:** opcionales, en tu hora local. Sin fechas, la oferta rige mientras esté encendida.
@@ -218,17 +281,23 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su «Precio normal» (el precio
      tachado) en la tabla de variantes, y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor
      que su precio.
-4. **Visibilidad:**
+5. **Despacho:**
+   - **Solo retiro en tienda:** enciéndelo si el producto no se puede despachar. Quien lo lleve retira **todo** su pedido
+     en la tienda, también lo que sí se despacha. Necesitas un método de retiro con tarifa (sección 7): si no tienes
+     ninguno, el formulario avisa que nadie podrá comprarlo.
+   - **Peso (kg):** lo usan las tarifas «Por peso» y los límites de peso. Vacío cuenta como 0 kg. En un producto con
+     variantes, el peso va en cada variante.
+6. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
-5. **Imágenes:**
+7. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-6. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
+8. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**
-- Busca por nombre o SKU.
+- Busca por nombre, SKU, marca o SKU de una variante. La marca se ve bajo el nombre del producto.
 - Filtra por estado: **Todos**, **Activos**, **Inactivos** o **Descontinuados**.
 - Activa o desactiva un producto sin entrar a editarlo.
 - Elimina productos. Los que tienen historial se descontinúan en lugar de borrarse (ver más abajo).
@@ -236,7 +305,98 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
-- Las imágenes, la descripción corta, la categoría y la visibilidad se siguen editando en la tienda.
+- Las imágenes, la descripción corta, la categoría, la marca, las características, el peso, «Solo retiro en tienda» y la
+  visibilidad se siguen editando en la tienda. Una actualización del POS no los cambia.
+
+### Marca y características
+
+La **marca** dice quién fabrica el producto (Nike, Bosch). Las **características** son datos que el comprador lee: Material,
+Voltaje, Ingredientes. Lo que el comprador **elige**, como la talla o el color, no va aquí: va en las variantes.
+
+**Ponerle marca a un producto**
+1. En el menú, pulsa **Productos**.
+2. En la fila del producto, pulsa el lápiz (**Editar**).
+3. Busca el campo **Marca**, bajo **Categoría**, y ábrelo.
+4. Elige la marca. Si no está en la lista:
+   1. cierra la lista y pulsa **Crear marca**, al lado;
+   2. escribe el nombre en **Nombre de la marca**;
+   3. pulsa **Crear**. La marca queda elegida.
+5. Pulsa **Guardar**, al final de la página. Hasta entonces el producto no cambia.
+
+Para quitarla, elige **Sin marca** en el mismo campo y pulsa **Guardar**.
+
+**Agregar características**
+1. En la edición del producto, busca la tarjeta **Características**.
+2. Pulsa **Agregar característica**. Si tu tienda tiene rubro, también puedes pulsar una de **Sugeridas para tu rubro**, por
+   ejemplo **Material**: el nombre ya viene puesto, y sigues en el paso 4.
+3. En **Característica 1** escribe el nombre, por ejemplo `Material`. Mientras escribes, aparecen los nombres que ya usaste
+   en otros productos: elígelos para no tener «Material» y «Materiales» a la vez.
+4. En **Valor 1** escribe el dato, por ejemplo `Algodón`. Puede tener varias líneas, como una lista de ingredientes.
+5. Repite desde el paso 2 por cada dato.
+6. Con las flechas **Subir** y **Bajar** de cada fila fija el orden en que las verá el comprador. Con el basurero, quita una.
+7. Pulsa **Guardar**.
+
+- Hasta 30 características por producto, con nombres de hasta 60 caracteres y valores de hasta 2000.
+- Un nombre puede repetirse con otro valor («Tipo de piel: Seca» y «Tipo de piel: Mixta»): la ficha los muestra juntos.
+- Una fila vacía se ignora. Si falta el nombre o el valor, el panel avisa cuál y no guarda.
+
+**Administrar las marcas (`Marcas`)**
+- La lista dice cuántos productos tiene cada una, contando los descontinuados.
+- **Nueva marca** crea una; el lápiz la renombra. El cambio se ve en todos sus productos.
+- Al renombrarla también cambia su dirección en la tienda (`/shop?brand=nike`): un enlace que hayas compartido con el nombre
+  anterior deja de encontrar productos.
+- El basurero la elimina, solo si ningún producto la usa. El aviso dice cuántos la usan, también los descontinuados:
+  primero quítala de esos productos. Uno descontinuado no se edita: en **Productos**, filtra por **Descontinuados**,
+  pulsa **Restaurar**, quítale la marca y elimínalo otra vez.
+- Ver la página requiere `products.view`; cambiar algo, `products.manage`.
+
+**Lo que ve el comprador**
+- La marca, sobre el nombre del producto, en las tarjetas y en la ficha. En la ficha es un enlace: al pulsarlo se ven
+  todos los productos de esa marca, con la etiqueta «Marca: Nike» y una **×** para quitar el filtro.
+- Las características, en la ficha, después de la descripción.
+- El buscador de la tienda encuentra un producto por su nombre, descripción, SKU, marca, características y el SKU de
+  cualquiera de sus variantes activas. Las tildes cuentan: «algodon» no encuentra «Algodón».
+
+### Filtros de la tienda (`Filtros`)
+
+En la **Tienda**, el comprador puede marcar marcas, tallas, colores y características para encontrar lo que busca. La marca
+y los atributos de las variantes (Talla, Color) aparecen solos. Las características, como Material, las eliges tú.
+
+**Mostrar una característica como filtro**
+1. Agrégala primero a tus productos (ver «Marca y características»). Las que puso el rubro ya vienen encendidas: aparecen en
+   la tienda cuando algún producto las tenga.
+2. En el menú, pulsa **Filtros**. Hay una fila por característica, con cuántos **Productos** la tienen y cuántos **Valores
+   distintos** suma.
+3. En la fila que quieras, enciende **Mostrar como filtro**. Aparece un aviso: «Material» ahora es un filtro de la tienda.
+   Se guarda al momento: no hay botón Guardar.
+4. Repite con las demás. Las encendidas suben al principio de la lista.
+5. Con las flechas **Subir** y **Bajar** fija el orden en que las verá el comprador.
+
+Para dejar de mostrar una, apaga su interruptor. La característica sigue en la ficha de los productos.
+
+- **Cuáles encender:** las que se repiten entre productos, como Material, Tipo de piel o Voltaje. Un texto propio de cada
+  producto, como Modo de uso, no ayuda a filtrar.
+- Hasta 10 características como filtro.
+- Un valor de más de 100 caracteres no es una opción. Si todos son así, como una lista de ingredientes, el interruptor queda
+  bloqueado y la fila lo explica.
+- «Algodón», «algodon» y «ALGODÓN» cuentan como el mismo valor. «Algodón» y «Algodón orgánico», no: escribe los valores
+  siempre igual.
+- Ver la página requiere `products.view`; cambiar algo, `products.manage`.
+
+**Lo que ve el comprador en la Tienda**
+- Una casilla por opción, con cuántos productos tiene: «Algodón (12)». Los colores llevan su círculo. Las opciones sin
+  productos no se muestran, y si hay más de 8 aparece **Ver las N**.
+- Si marca dos opciones del mismo filtro, ve los productos de ambas: Nike y Adidas. Si marca opciones de filtros distintos,
+  ve los que cumplen todo.
+- «Talla: M» con «Color: Azul» muestra solo los productos que tienen **esa combinación** en una variante activa. Si además
+  marca **Solo en stock**, esa misma variante debe tener unidades.
+- El filtro de precio y el orden por precio usan el que se ve en la tarjeta. Un producto de $10.000 en oferta a $7.000 sale
+  al pedir hasta $8.000 y se ordena como uno de $7.000, solo mientras la oferta rige.
+- Sobre los productos hay una etiqueta por cada filtro, con una **×** para quitarlo, y la cantidad de productos que quedan.
+  **Limpiar filtros** los quita todos.
+- En el celular, el botón **Filtros** los abre y dice cuántos hay puestos: «Filtros (2)». Al final, **Ver 12 productos**
+  los cierra y lleva a los resultados.
+- Los filtros quedan en la dirección de la página: puedes copiarla y compartir, por ejemplo, «poleras azules talla M».
 
 ### Productos con variantes y atributos
 
@@ -245,6 +405,7 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
 **variante**, con su propio SKU, precio, stock, peso y foto.
 
 **1. Crea los atributos (`Atributos`)**
+- Con un rubro elegido, los más comunes ya están o se agregan con un botón (sección 5, «Rubro de la tienda»).
 - Un atributo es la opción que elige el comprador: Talla, Color, Tono, Medida. Cada uno tiene sus **valores**: S, M y
   L; Rojo y Azul.
 - **Nuevo atributo:** nombre y cómo se elige en la tienda:
@@ -282,6 +443,11 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
   elimina: desactívala.
 - El precio que muestra la tienda antes de elegir es el de la variante activa más barata, y el stock del producto es la
   suma de sus variantes activas.
+
+**Vender por metro, kilo o litro**
+- La tienda vende unidades enteras: no se puede pedir 2,5 m. Vende medidas fijas, cada una como una variante.
+- Ejemplo: el producto «Cable 2,5 mm» con el atributo «Largo» y los valores «Rollo de 10 m», «Rollo de 25 m» y «Rollo de
+  100 m». Cada rollo tiene su precio y su stock.
 
 **Lo que ve el comprador**
 - Elige cada opción con botones, círculos de color o una lista, según el tipo del atributo.
@@ -348,7 +514,9 @@ seleccionada». Se configura en tres pasos.
 2. **Métodos** (`Métodos de envío → Nuevo`): cómo entregas.
    - Nombre, **código** (un identificador corto, como `courier-rm`) y descripción.
    - Tipo: Courier, Retiro en tienda o Personalizado.
-   - Días mínimo y máximo de entrega: se muestran al comprador.
+   - **En un retiro, escribe en la descripción la dirección y el horario.** Es lo que lee el comprador en el checkout, en
+     el seguimiento del pedido y en su correo.
+   - Días mínimo y máximo de entrega: se muestran al comprador. Con 0 en el máximo dice «el mismo día».
    - **Cotizar automáticamente con un transportista:** hoy no hay ningún transportista habilitado, así que se trabaja con tarifas propias.
 3. **Tarifas** (`Tarifas de envío → Nueva`): cuánto cobra cada método en cada zona.
    - **Método** y **zona.**
@@ -359,7 +527,39 @@ seleccionada». Se configura en tres pasos.
      - **Gratis.**
    - **Condiciones:** compra mínima y máxima, peso mínimo y máximo, y **Envío gratis desde**, que es el monto a partir del cual esa tarifa no cobra.
 
-Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**.
+Si a una dirección le sirven varias tarifas **del mismo método**, se usa la más barata.
+
+**Cómo elige el comprador**
+- En el paso «Pago» del checkout ve **¿Cómo quieres recibirlo?**, con una opción por método: su nombre, su costo, su plazo
+  y su descripción. Al cambiar de opción cambia el total.
+- **Viene marcado el despacho más barato.** El retiro viene marcado solo si no hay otra opción.
+- Con una sola opción no hay que elegir: el checkout dice cuál es.
+- **El retiro también necesita una tarifa en la zona de quien compra.** Si solo tiene tarifa en «RM centro», quien vive en
+  Valparaíso no lo ve, aunque quisiera ir a buscarlo.
+- Si el pedido lleva un producto **Solo retiro en tienda**, quedan solo los retiros. Si no hay ninguno para su comuna, el
+  checkout lo explica y no deja confirmar.
+- El método elegido queda en el detalle de la orden, en el correo y en el seguimiento.
+
+**Día de entrega o de retiro**
+
+Sirve para lo que se prepara para un día: una torta de cumpleaños, flores, una caja para San Valentín. Se activa en cada método,
+en la tarjeta **Día de entrega** (o **Día de retiro**) del método:
+- **El comprador elige el día:** con esto encendido, el checkout le muestra una lista de días debajo de ese método, y no se puede
+  confirmar sin elegir uno.
+- **Días en que entregas:** los días de la semana en que trabajas. Viene de lunes a sábado.
+- **Días de preparación:** días corridos desde la compra. Con 1, lo comprado hoy se puede pedir desde mañana; con 0, para hoy
+  mismo.
+- **Hora de corte (opcional):** hora de Chile. Desde esa hora, la preparación se cuenta desde mañana: con 1 día de preparación y
+  corte a las 14:00, lo comprado a las 15:00 se puede pedir desde pasado mañana.
+- **Días adelante:** hasta cuántos días desde hoy se puede elegir (de 1 a 180). Viene en 30.
+
+**Días sin entregas ni retiros** (al pie de `Métodos de envío`): feriados y vacaciones. Se agregan una vez y valen para todos
+los métodos que piden el día. Un día cerrado deja de ofrecerse enseguida; las órdenes que ya lo habían elegido no cambian:
+búscalas con el filtro por día de la lista de órdenes y avísales a esos compradores.
+
+El día elegido queda en el detalle de la orden, en la lista de órdenes, en los dos correos y en el seguimiento. Si al confirmar
+ese día ya no se ofrece (pasó la hora de corte, o lo cerraste), el checkout se lo dice al comprador y le muestra los días de
+ahora.
 
 **Envío gratis: dos formas**
 - **Para toda la tienda:** Config. general → Envío gratis, con un monto mínimo. Además, se anuncia en el encabezado de la tienda.
@@ -370,6 +570,7 @@ Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**
 - Método «Despacho a domicilio», con 1 a 3 días.
 - Tarifa de monto fijo de $3.990, con envío gratis desde $40.000.
 - Un segundo método, «Retiro en tienda», con una tarifa **Gratis** en la misma zona.
+- El comprador de Providencia ve marcado el despacho de $3.990. Si elige el retiro, paga $0 de envío.
 
 ## 8. Pagos
 
@@ -424,11 +625,15 @@ sección 10.
 ### Órdenes (`Órdenes`)
 
 En la lista puedes buscar por número de orden o por cliente, y filtrar con las pestañas **Todas**, **Pendientes**,
-**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. En el detalle de una orden:
+**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. Con **Día de entrega o retiro** ves solo los
+pedidos de ese día, por ejemplo para armar los de mañana; la columna **Entrega** muestra el día de cada uno. En el detalle de
+una orden:
 
 - **Productos y totales:** subtotal, descuento, envío y total. Si tus precios incluyen IVA, el impuesto no se
   suma: bajo el total aparece **«IVA incluido: $X»**. Si no lo incluyen, aparece la línea «Impuesto».
-- **Dirección de envío** y **datos del cliente.**
+- **Entrega:** el método que eligió el comprador y, si el método lo pide, el día. Si es un retiro, dice que no lo despaches y
+  la dirección se llama «Dirección del comprador». Una orden sin método es de cuando el envío estaba apagado.
+- **Datos del cliente.**
 - **Botones rápidos:**
   - **Marcar en proceso**, **Marcar enviada** y **Marcar entregada**;
   - **Cancelar orden.**
@@ -454,6 +659,10 @@ En la lista puedes buscar por número de orden o por cliente, y filtrar con las 
 las de pasarela, y las de transferencia el plazo que configuraste, que es el que se le dijo al comprador. El pago
 queda en FAILED, y el stock y el cupón vuelven.
 
+**Dos órdenes de la misma compra.** Si el comprador vuelve de la pasarela sin pagar y elige otro medio de pago, se crea
+otra orden con ese medio. La anterior sigue pendiente por si la estaba pagando, y se cancela sola al pasar su plazo.
+Despacha solo la que esté pagada.
+
 ### Cancelar una orden
 
 **Cancelar orden** se ejecuta con un clic, sin pedir confirmación. La orden pasa a CANCELLED, y el stock y el cupón
@@ -461,7 +670,7 @@ se devuelven.
 - **Orden ya pagada:** cancelar **no devuelve el dinero**. El pago sigue en PAID; reembolsa desde la tarjeta
   «Reembolsos».
 - **Orden con pago pendiente:** el pago pasa a FAILED. Si después la pasarela confirma el cobro, la orden no
-  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 9).
+  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 8).
 
 ### Reembolsos
 
@@ -615,6 +824,11 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 - **Si un precio cambia mientras compra:** el checkout no crea la orden y dice «El total de tu pedido cambió de
   $X a $Y. Revisa el carrito y confirma de nuevo.» El carrito marca el producto con su precio anterior y el
   nuevo. Siempre se cobra el precio vigente.
+- **Si vuelve de la pasarela sin pagar:** sus datos siguen ahí. Si corrige la dirección, el teléfono, las notas o el día de
+  entrega y confirma de nuevo, es el mismo pedido con los datos nuevos. Si cambia de comuna, de forma de entrega o de correo,
+  es un pedido nuevo.
+- **Si la forma de entrega que eligió deja de estar disponible** antes de confirmar, el checkout se lo dice y le muestra las
+  que quedan. Nunca se cambia sin avisar.
 - **Si la pasarela todavía no confirma el pago:** ve «Tu pago está en proceso», con el aviso de que recibirá un
   correo cuando se confirme y no tiene que pagar de nuevo.
 - **Si Webpay rechaza el pago:** vuelve al checkout con su carrito intacto.
@@ -624,13 +838,10 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 Son cosas que el panel muestra pero que hoy no hacen lo que parece, o que todavía no existen. Salen de la
 revisión del código, no de pruebas en producción.
 
-1. **«Envío habilitado» apagado no deja el despacho en cero.** Si una zona cubre la dirección, se cobra su
-   tarifa, y tampoco se aplica el envío gratis de toda la tienda. Para no cobrar despacho, usa tarifas «Gratis»
-   o desactiva las zonas.
-2. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
-3. **El producto simple no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
-   calcular sus productos; usa tarifas de monto fijo. Las variantes sí tienen peso («Peso (kg)» en la tabla de
-   variantes).
+1. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
+2. **Quien retira también escribe su dirección.** La región y la comuna deciden qué métodos se ofrecen y a qué precio.
+3. **No hay un aviso de «tu pedido está listo para retirar».** Tampoco existe un correo de despacho: avísale al comprador con
+   los datos de contacto de la orden.
 4. **El formulario de producto no edita «Nuevo», el orden ni los datos SEO,** y al guardar los deja en su valor
    por defecto: sin «Nuevo», orden 0 y sin título ni descripción SEO. Si se pusieron por otra vía, se pierden
    en el siguiente guardado.

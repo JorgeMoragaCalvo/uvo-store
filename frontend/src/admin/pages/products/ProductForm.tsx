@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -8,9 +8,22 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
+import api from '@/services/api'
 import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
+import type { BrandRef } from '@/types/api'
+import SpecsEditor from '@/admin/pages/products/SpecsEditor'
+import { filledSpecs, specsError, toRows } from '@/admin/pages/products/specs'
+import type { SpecRow } from '@/admin/pages/products/specs'
 import VariationsEditor from '@/admin/pages/products/VariationsEditor'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
@@ -19,6 +32,7 @@ interface FormState {
   shortDescription: string
   description: string
   categoryId: string
+  brandId: string
   sku: string
   price: string
   stock: string
@@ -30,6 +44,8 @@ interface FormState {
   // En el formato de <input type="datetime-local">, en la hora local del navegador.
   saleStartsAt: string
   saleEndsAt: string
+  weight: string
+  pickupOnly: boolean
 }
 
 const EMPTY_FORM: FormState = {
@@ -37,6 +53,7 @@ const EMPTY_FORM: FormState = {
   shortDescription: '',
   description: '',
   categoryId: '',
+  brandId: '',
   sku: '',
   price: '',
   stock: '0',
@@ -47,9 +64,19 @@ const EMPTY_FORM: FormState = {
   salePrice: '',
   saleStartsAt: '',
   saleEndsAt: '',
+  weight: '',
+  pickupOnly: false,
 }
 
 const NO_LOCKS: ReadonlySet<PosOwnedField> = new Set()
+
+// Radix no acepta una opción con valor vacío.
+const NO_BRAND = 'none'
+
+function addBrand(brands: BrandRef[], brand: BrandRef): BrandRef[] {
+  if (brands.some((b) => b.id === brand.id)) return brands
+  return [...brands, brand].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
 
 // ISO del backend → valor de datetime-local en la hora del navegador, sin segundos.
 function toLocalInput(iso: string | null): string {
@@ -113,9 +140,34 @@ export default function ProductForm() {
   // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante. Al crear lo elige el
   // comerciante; al editar no cambia (decisión 4 del plan por rubro: un simple no se convierte).
   const [isVariable, setIsVariable] = useState(false)
+  // Etapa 2 por rubro. La marca y las características son de la tienda: también se editan en un producto del POS.
+  const [brands, setBrands] = useState<BrandRef[]>([])
+  const [brandDialogOpen, setBrandDialogOpen] = useState(false)
+  const [newBrandName, setNewBrandName] = useState('')
+  const [creatingBrand, setCreatingBrand] = useState(false)
+  const createBrandRef = useRef<HTMLButtonElement>(null)
+  const [specRows, setSpecRows] = useState<SpecRow[]>([])
+  const [specNames, setSpecNames] = useState<string[]>([])
+  const [suggestedSpecs, setSuggestedSpecs] = useState<string[]>([])
+  // Etapa 5 por rubro. La tienda cobra envío y no tiene ningún retiro con tarifa: un producto «solo retiro» no se podría
+  // comprar.
+  const [noPickupMethod, setNoPickupMethod] = useState(false)
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
+    adminApi.brands
+      .list()
+      // Se suman a la del producto, que pudo llegar antes.
+      .then((list) => setBrands((prev) => prev.reduce(addBrand, list)))
+      .catch(() => toast.error('No se pudieron cargar las marcas'))
+    // Solo son sugerencias: sin ellas se escribe igual.
+    adminApi.products.specNames().then(setSpecNames).catch(() => {})
+    adminApi.products.specSuggestions().then(setSuggestedSpecs).catch(() => {})
+    // Lo que ve el comprador: los métodos activos con alguna tarifa. Con el envío apagado no se elige cómo recibir el pedido.
+    // Si la consulta falla, no se avisa nada.
+    Promise.all([api.storeSettings.get(), api.shipping.methods()])
+      .then(([settings, methods]) => setNoPickupMethod(settings.shippingEnabled && !methods.some((method) => method.pickup)))
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -137,6 +189,7 @@ export default function ProductForm() {
           shortDescription: product.shortDescription ?? '',
           description: product.description ?? '',
           categoryId: product.category ? String(product.category.id) : '',
+          brandId: product.brand ? String(product.brand.id) : '',
           sku: product.sku ?? '',
           // El precio normal sale de /pricing: product.price es el vigente, con la oferta ya aplicada, y
           // guardarlo como precio normal dejaría el de oferta en su lugar.
@@ -149,7 +202,12 @@ export default function ProductForm() {
           salePrice: pricing.salePrice != null ? String(pricing.salePrice) : '',
           saleStartsAt: toLocalInput(pricing.saleStartsAt),
           saleEndsAt: toLocalInput(pricing.saleEndsAt),
+          weight: product.weight ? String(product.weight) : '',
+          pickupOnly: product.pickupOnly,
         })
+        const brand = product.brand
+        if (brand) setBrands((prev) => addBrand(prev, brand))
+        setSpecRows(toRows(product.specs))
         setExistingImages(product.images)
         setIsVariable(product.productType === 'variable')
         setVariations(product.productType === 'variable' ? product.variations : [])
@@ -171,6 +229,11 @@ export default function ProductForm() {
     data.append('shortDescription', form.shortDescription)
     appendUnlessLocked('description', form.description)
     if (form.categoryId) data.append('categoryId', form.categoryId)
+    // Sin brandId, el producto queda sin marca.
+    if (form.brandId) data.append('brandId', form.brandId)
+    // Todas en un solo campo: Tomcat rechaza un formulario de más de 50 partes, y con dos por característica bastarían
+    // unas quince para no poder guardar.
+    data.append('specs', JSON.stringify(filledSpecs(specRows)))
     data.append('active', String(form.active))
     data.append('isFeatured', String(form.isFeatured))
     data.append('isNew', 'false')
@@ -187,7 +250,10 @@ export default function ProductForm() {
       appendUnlessLocked('price', form.price || '0')
       appendUnlessLocked('stock', form.stock || '0')
       appendUnlessLocked('manageStock', String(form.manageStock))
+      // Etapa 5 por rubro. Si no viene, el backend conserva el guardado: para borrarlo hay que mandar 0.
+      data.append('weight', form.weight || '0')
     }
+    data.append('pickupOnly', String(form.pickupOnly))
     // Sent on both create and update: PUT /api/admin/products/{id} accepts them and
     // ProductServiceImpl.updateProduct persists them, so photos can be added or replaced after
     // creation. Empty inputs mean nothing is sent, and nothing changes.
@@ -201,6 +267,11 @@ export default function ProductForm() {
     const invalidSale = isVariable ? null : saleError(form)
     if (invalidSale) {
       toast.error(invalidSale)
+      return
+    }
+    const invalidSpecs = specsError(specRows)
+    if (invalidSpecs) {
+      toast.error(invalidSpecs)
       return
     }
     setSaving(true)
@@ -225,6 +296,27 @@ export default function ProductForm() {
       toast.error(message ?? 'No se pudo guardar el producto')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleCreateBrand(event: FormEvent) {
+    event.preventDefault()
+    const name = newBrandName.trim()
+    if (!name) {
+      toast.error('Escribe el nombre de la marca')
+      return
+    }
+    setCreatingBrand(true)
+    try {
+      const created = await adminApi.brands.create({ name })
+      setBrands((prev) => addBrand(prev, created))
+      setForm((prev) => ({ ...prev, brandId: String(created.id) }))
+      setBrandDialogOpen(false)
+      toast.success(`Marca «${created.name}» creada. Guarda el producto para asignársela`)
+    } catch (err) {
+      toast.error((err as { message?: string } | null)?.message ?? 'No se pudo crear la marca')
+    } finally {
+      setCreatingBrand(false)
     }
   }
 
@@ -350,6 +442,52 @@ export default function ProductForm() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="brand">Marca</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={form.brandId || NO_BRAND}
+                  onValueChange={(value) => {
+                    // Al elegir una marca recién creada, Radix avisa un valor vacío antes de conocer la opción nueva:
+                    // sin esto, la marca se borraba sola. «Sin marca» llega como NO_BRAND, nunca vacío.
+                    if (!value) return
+                    setForm((prev) => ({ ...prev, brandId: value === NO_BRAND ? '' : value }))
+                  }}
+                >
+                  <SelectTrigger id="brand">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_BRAND}>Sin marca</SelectItem>
+                    {brands.map((brand) => (
+                      <SelectItem key={brand.id} value={String(brand.id)}>
+                        {brand.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  ref={createBrandRef}
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setNewBrandName('')
+                    setBrandDialogOpen(true)
+                  }}
+                >
+                  Crear marca
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Características</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SpecsEditor rows={specRows} names={specNames} suggested={suggestedSpecs} onChange={setSpecRows} />
           </CardContent>
         </Card>
 
@@ -487,6 +625,56 @@ export default function ProductForm() {
           )}
         </Card>
 
+        {/* Es de la tienda: también se edita en un producto de UvoPOS. */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Despacho</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                <Label htmlFor="pickupOnly">Solo retiro en tienda</Label>
+                <Switch
+                  id="pickupOnly"
+                  checked={form.pickupOnly}
+                  aria-describedby="pickupOnly-hint"
+                  onCheckedChange={(checked) => setForm({ ...form, pickupOnly: checked })}
+                />
+              </div>
+              <p id="pickupOnly-hint" className="text-xs text-muted-foreground">
+                Para lo que no se puede despachar. Quien lo lleve retira todo su pedido en la tienda.
+              </p>
+            </div>
+            {isVariable ? (
+              <p className="text-sm text-muted-foreground">El peso va en cada variante.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="weight">Peso (kg)</Label>
+                <Input
+                  id="weight"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.weight}
+                  aria-describedby="weight-hint"
+                  onChange={(event) => setForm({ ...form, weight: event.target.value })}
+                />
+                <p id="weight-hint" className="text-xs text-muted-foreground">
+                  Lo usan las tarifas de envío por peso. Vacío cuenta como 0 kg.
+                </p>
+              </div>
+            )}
+            <div role="status" className="sm:col-span-2 empty:hidden">
+              {form.pickupOnly && noPickupMethod && (
+                <p className="rounded-md border border-border bg-muted p-3 text-sm">
+                  Tu tienda no tiene un método de retiro con tarifa. Nadie podrá comprar este producto hasta que crees uno en
+                  «Métodos de envío» y le pongas una tarifa.
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Visibilidad</CardTitle>
@@ -584,6 +772,41 @@ export default function ProductForm() {
           onVariationsChange={setVariations}
         />
       )}
+
+      {/* Fuera del formulario del producto: adentro, crear la marca también guardaría el producto. */}
+      <Dialog open={brandDialogOpen} onOpenChange={setBrandDialogOpen}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            createBrandRef.current?.focus()
+          }}
+        >
+          <form className="flex flex-col gap-4" onSubmit={handleCreateBrand}>
+            <DialogHeader>
+              <DialogTitle>Crear marca</DialogTitle>
+              <DialogDescription>Queda elegida en este producto y disponible para los demás.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="new-brand-name">Nombre de la marca</Label>
+              <Input
+                id="new-brand-name"
+                required
+                maxLength={80}
+                value={newBrandName}
+                onChange={(event) => setNewBrandName(event.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBrandDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creatingBrand}>
+                {creatingBrand ? 'Creando…' : 'Crear'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

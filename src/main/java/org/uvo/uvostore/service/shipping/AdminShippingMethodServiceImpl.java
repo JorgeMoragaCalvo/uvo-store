@@ -16,6 +16,9 @@ import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
 import org.uvo.uvostore.service.shipping.carrier.ShippingCarrierPolicy;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -25,6 +28,10 @@ import java.util.NoSuchElementException;
 
 @Service
 public class AdminShippingMethodServiceImpl implements AdminShippingMethodService {
+
+    static final int MAX_LEAD_DAYS = 60;
+    static final int MAX_WINDOW_DAYS = 180;
+    private static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
     private final ShippingMethodRepository shippingMethodRepository;
     private final OrderRepository orderRepository;
@@ -150,7 +157,64 @@ public class AdminShippingMethodServiceImpl implements AdminShippingMethodServic
         fields.put("maxDeliveryDays", m.getMaxDeliveryDays());
         fields.put("active", m.isActive());
         fields.put("sortOrder", m.getSortOrder());
+        // V47. Decide qué días se pueden elegir.
+        fields.put("deliveryDateEnabled", m.isDeliveryDateEnabled());
+        fields.put("deliveryWeekdays", weekdayNames(m.getDeliveryWeekdays()));
+        fields.put("deliveryLeadDays", m.getDeliveryLeadDays());
+        fields.put("deliveryCutoffTime", cutoffText(m.getDeliveryCutoffTime()));
+        fields.put("deliveryWindowDays", m.getDeliveryWindowDays());
         return fields;
+    }
+
+    private static List<String> weekdayNames(int weekdays) {
+        return DeliveryCalendar.days(weekdays).stream().map(DayOfWeek::name).toList();
+    }
+
+    private static String cutoffText(LocalTime time) {
+        return time == null ? null : time.format(HOUR_MINUTE);
+    }
+
+    /**
+     * V47. Solo se valida con el día encendido: apagado, el calendario no se usa, y el comerciante puede dejarlo a medio
+     * configurar.
+     */
+    private static void applyDeliveryCalendar(ShippingMethod method, ShippingMethodCommand command) {
+        if (command.deliveryDateEnabled() != null) {
+            method.setDeliveryDateEnabled(command.deliveryDateEnabled());
+        }
+        if (command.deliveryWeekdays() != null) {
+            method.setDeliveryWeekdays(DeliveryCalendar.mask(command.deliveryWeekdays()));
+        }
+        if (command.deliveryLeadDays() != null) {
+            method.setDeliveryLeadDays(command.deliveryLeadDays());
+        }
+        if (command.deliveryCutoffTime() != null) {
+            method.setDeliveryCutoffTime(command.deliveryCutoffTime().map(time -> time.withSecond(0).withNano(0)).orElse(null));
+        }
+        if (command.deliveryWindowDays() != null) {
+            method.setDeliveryWindowDays(command.deliveryWindowDays());
+        }
+        if (!method.isDeliveryDateEnabled()) {
+            return;
+        }
+        if (method.getDeliveryWeekdays() == 0) {
+            throw new BusinessException("Elige al menos un día de la semana en que entregas.");
+        }
+        if (method.getDeliveryLeadDays() < 0 || method.getDeliveryLeadDays() > MAX_LEAD_DAYS) {
+            throw new BusinessException("Los días de preparación van de 0 a " + MAX_LEAD_DAYS + ".");
+        }
+        if (method.getDeliveryWindowDays() < 1 || method.getDeliveryWindowDays() > MAX_WINDOW_DAYS) {
+            throw new BusinessException("Se puede ofrecer de 1 a " + MAX_WINDOW_DAYS + " días adelante.");
+        }
+        if (method.getDeliveryWindowDays() < method.getDeliveryLeadDays()) {
+            throw new BusinessException("Los días adelante no pueden ser menos que los de preparación: no quedaría ningún día "
+                    + "para elegir.");
+        }
+        // Pasada la hora de corte se suma un día de preparación: con los mismos días adelante, no quedaría ninguno.
+        if (method.getDeliveryCutoffTime() != null && method.getDeliveryWindowDays() == method.getDeliveryLeadDays()) {
+            throw new BusinessException("Con hora de corte, los días adelante deben ser más que los de preparación: pasada esa "
+                    + "hora no quedaría ningún día para elegir.");
+        }
     }
 
     private void ensureCodeAvailable(String code, Long excludingId) {
@@ -172,6 +236,7 @@ public class AdminShippingMethodServiceImpl implements AdminShippingMethodServic
         method.setMaxDeliveryDays(command.maxDeliveryDays());
         method.setActive(command.active());
         method.setSortOrder(command.sortOrder());
+        applyDeliveryCalendar(method, command);
     }
 
     /**
@@ -208,7 +273,9 @@ public class AdminShippingMethodServiceImpl implements AdminShippingMethodServic
                 m.getId(), m.getName(), m.getCode(), m.getDescription(), m.getType().name().toLowerCase(),
                 m.isHasApiIntegration(), m.getCarrier() == null ? null : m.getCarrier().name(), credentialsSet,
                 m.getMinDeliveryDays(), m.getMaxDeliveryDays(), m.isActive(), m.getSortOrder(),
-                m.getRates().size()
+                m.getRates().size(),
+                m.isDeliveryDateEnabled(), weekdayNames(m.getDeliveryWeekdays()), m.getDeliveryLeadDays(),
+                cutoffText(m.getDeliveryCutoffTime()), m.getDeliveryWindowDays()
         );
     }
 }

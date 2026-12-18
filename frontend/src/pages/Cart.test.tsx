@@ -21,6 +21,9 @@ const { calculationResult } = vi.hoisted(() => ({
     shippingEnabled: false,
     shippingAvailable: true,
     couponApplied: false,
+    shippingOptions: [],
+    shippingMethodId: null,
+    pickupOnlyProductIds: [],
   } satisfies CartCalculationResult,
 }))
 
@@ -57,6 +60,11 @@ const product: Product = {
   variations: [],
   variationsCount: null,
   variantOptions: [],
+  brand: null,
+  specs: [],
+  sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -136,6 +144,18 @@ describe('Cart page', () => {
     await vi.waitFor(() =>
       expect(screen.getByRole('button', { name: 'Agregar uno de Producto de prueba' })).toBeDisabled(),
     )
+  })
+
+  // Etapa 5 por rubro. Según la cotización, no según el producto guardado en el carrito.
+  it('marks the lines that are only picked up in the store', () => {
+    useCartStore.setState({
+      items: [line],
+      totals: { ...useCartStore.getInitialState().totals, pickupOnlyProductIds: [product.id] },
+    })
+
+    renderCart()
+
+    expect(screen.getByText('Solo retiro en tienda')).toBeInTheDocument()
   })
 
   // GAP-07. Un carrito de hace días mostraba el precio de entonces en la línea y el de hoy en el total.

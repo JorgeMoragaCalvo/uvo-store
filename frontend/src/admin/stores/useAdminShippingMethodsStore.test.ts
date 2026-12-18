@@ -26,6 +26,11 @@ function method(overrides: Partial<ShippingMethodDto> = {}): ShippingMethodDto {
     active: true,
     sortOrder: 0,
     ratesCount: 0,
+    deliveryDateEnabled: false,
+    deliveryWeekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
+    deliveryLeadDays: 1,
+    deliveryCutoffTime: null,
+    deliveryWindowDays: 30,
     ...overrides,
   }
 }

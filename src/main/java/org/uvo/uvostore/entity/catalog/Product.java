@@ -84,6 +84,11 @@ public class Product {
     @Column(precision = 10, scale = 2)
     private BigDecimal weight;
 
+    // V45. No se despacha: un carrito que lo lleva solo se puede retirar en tienda.
+    @Column(name = "pickup_only", nullable = false)
+    @Builder.Default
+    private boolean pickupOnly = false;
+
     @Column(name = "manage_stock", nullable = false)
     @Builder.Default
     private boolean manageStock = true;
@@ -171,6 +176,11 @@ public class Product {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private Category category;
 
+    // V41. De la tienda, no del POS. Sin marca, null.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "brand_id")
+    private Brand brand;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")
     private Store store;
@@ -193,6 +203,12 @@ public class Product {
     @BatchSize(size = 50)
     @Builder.Default
     private List<ProductVariation> variations = new ArrayList<>();
+
+    // V41. Las características («Material: Algodón»). Ver ProductSpecs: ahí están sus reglas y su orden.
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 50)
+    @Builder.Default
+    private List<ProductSpec> specs = new ArrayList<>();
 
     @OneToMany(mappedBy = "product")
     @Builder.Default

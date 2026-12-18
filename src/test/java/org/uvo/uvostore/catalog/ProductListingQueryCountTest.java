@@ -69,6 +69,10 @@ class ProductListingQueryCountTest extends IntegrationTestSupport {
             addImage(store, product);
             createVariation(product, "VAR-" + nextSeq(), BigDecimal.valueOf(1200), 5, valueOf(talla, values[2 * i]));
             createVariation(product, "VAR-" + nextSeq(), BigDecimal.valueOf(1200), 5, valueOf(talla, values[2 * i + 1]));
+            // Etapa 2 por rubro: una marca propia y características en cada producto. También se cargan en lote.
+            product.setBrand(createBrand(store, "Marca " + (i + 1)));
+            addSpec(product, "Material", "Algodón");
+            addSpec(product, "Origen", "Chile");
             productRepository.save(product);
         }
 

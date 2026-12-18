@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import ProductForm from './ProductForm'
 import adminApi from '@/admin/services/adminApi'
+import api from '@/services/api'
+import type { PublicShippingMethod, PublicStoreSettings } from '@/types/api'
 import type { PosOwnedField, ProductDto, ProductImageDto, ProductPricingDto } from '@/admin/types/admin'
 
 const navigateMock = vi.fn()
@@ -32,10 +34,24 @@ vi.mock('@/admin/services/adminApi', () => ({
       create: vi.fn(),
       update: vi.fn(),
       removeImage: vi.fn(),
+      specNames: vi.fn(() => Promise.resolve(['Material', 'Origen'])),
+      specSuggestions: vi.fn(() => Promise.resolve(['Cuidados'])),
     },
     categories: {
       list: vi.fn(),
     },
+    brands: {
+      list: vi.fn(() => Promise.resolve([{ id: 4, name: 'Adidas', slug: 'adidas', productsCount: 1 }])),
+      create: vi.fn(),
+    },
+  },
+}))
+
+// Lo que ve el comprador: si la tienda cobra envío y con qué métodos.
+vi.mock('@/services/api', () => ({
+  default: {
+    storeSettings: { get: vi.fn(() => Promise.resolve({ shippingEnabled: true })) },
+    shipping: { methods: vi.fn(() => Promise.resolve([])) },
   },
 }))
 
@@ -75,6 +91,11 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     variations: [],
     variationsCount: 0,
     variantOptions: [],
+    brand: null,
+    specs: [],
+    sizeGuide: null,
+    weight: null,
+    pickupOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -440,6 +461,111 @@ describe('ProductForm sale', () => {
   })
 })
 
+// Etapa 2 por rubro. La marca y las características.
+describe('ProductForm brand and specs', () => {
+  const nike = { id: 5, name: 'Nike', slug: 'nike' }
+
+  beforeAll(() => {
+    // El Select de Radix usa estas APIs del puntero y del scroll, que jsdom no implementa.
+    Element.prototype.hasPointerCapture ??= () => false
+    Element.prototype.releasePointerCapture ??= () => {}
+    Element.prototype.scrollIntoView ??= () => {}
+  })
+
+  beforeEach(() => {
+    navigateMock.mockClear()
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+  })
+
+  async function sentForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+    return vi.mocked(adminApi.products.update).mock.calls[0][1]
+  }
+
+  it('loads both and sends them back, the specs in a single field', async () => {
+    const specs = Array.from({ length: 30 }, (_, i) => ({ name: `Dato ${i}`, value: `Valor ${i}` }))
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ brand: nike, specs }))
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    // Nike no viene en la lista de marcas de esta prueba: igual se muestra.
+    expect(await screen.findByRole('combobox', { name: 'Marca' })).toHaveTextContent('Nike')
+    expect(screen.getByLabelText('Característica 30')).toHaveValue('Dato 29')
+
+    const formData = await sentForm(user)
+    expect(formData.get('brandId')).toBe('5')
+    // Tomcat rechaza un formulario de más de 50 partes.
+    expect(formData.getAll('specs')).toHaveLength(1)
+    expect(JSON.parse(formData.get('specs') as string)).toEqual(specs)
+    expect([...formData.keys()].length).toBeLessThan(30)
+  })
+
+  it('removes the brand with «Sin marca», and the last spec with its button', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(
+      product({ brand: nike, specs: [{ name: 'Material', value: 'Algodón' }] }),
+    )
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('combobox', { name: 'Marca' }))
+    await user.click(await screen.findByRole('option', { name: 'Sin marca' }))
+    await user.click(screen.getByRole('button', { name: 'Quitar Material' }))
+
+    const formData = await sentForm(user)
+    expect(formData.has('brandId')).toBe(false)
+    expect(formData.get('specs')).toBe('[]')
+  })
+
+  it('creates a brand without leaving the form nor saving the product, and leaves it chosen', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.brands.create).mockResolvedValue({ ...nike, productsCount: 0 })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Crear marca' }))
+    const dialog = screen.getByRole('dialog', { name: 'Crear marca' })
+    await user.type(within(dialog).getByLabelText('Nombre de la marca'), 'Nike{Enter}')
+
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(adminApi.brands.create).toHaveBeenCalledWith({ name: 'Nike' })
+    expect(adminApi.products.update).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Marca' })).toHaveTextContent('Nike')
+    expect(screen.getByRole('button', { name: 'Crear marca' })).toHaveFocus()
+
+    expect((await sentForm(user)).get('brandId')).toBe('5')
+  })
+
+  it('keeps the dialog open when the brand already exists', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    vi.mocked(adminApi.brands.create).mockRejectedValue({ message: 'Ya existe la marca «Adidas».' })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Crear marca' }))
+    await user.type(screen.getByLabelText('Nombre de la marca'), 'adidas{Enter}')
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Ya existe la marca «Adidas».'))
+    expect(screen.getByRole('dialog', { name: 'Crear marca' })).toBeInTheDocument()
+  })
+
+  it('warns about a spec left halfway before saving', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar característica' }))
+    await user.type(screen.getByLabelText('Característica 1'), 'Voltaje')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(toast.error).toHaveBeenCalledWith('Indica el valor de la característica «Voltaje».')
+    expect(adminApi.products.update).not.toHaveBeenCalled()
+  })
+})
+
 // Etapa 1 por rubro. El tipo se elige al crear y no cambia después (decisión 4: un simple no se convierte).
 describe('ProductForm type', () => {
   beforeEach(() => {
@@ -508,5 +634,104 @@ describe('ProductForm type', () => {
 
     expect(await screen.findByRole('region', { name: /editor de variantes/i })).toBeInTheDocument()
     expect(screen.queryByLabelText(/^sku$/i)).not.toBeInTheDocument()
+  })
+})
+
+// Etapa 5 por rubro.
+describe('ProductForm: despacho', () => {
+  const pickupMethod = { name: 'Retiro en bodega', pickup: true } as PublicShippingMethod
+  const deliveryMethod = { name: 'Despacho', pickup: false } as PublicShippingMethod
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
+    vi.mocked(api.storeSettings.get).mockResolvedValue({ shippingEnabled: true } as PublicStoreSettings)
+    vi.mocked(api.shipping.methods).mockResolvedValue([deliveryMethod])
+  })
+
+  it('carga y guarda el peso y «solo retiro»', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ weight: 25, pickupOnly: false }))
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    const weight = await screen.findByLabelText('Peso (kg)')
+    expect(weight).toHaveValue(25)
+    await user.clear(weight)
+    await user.type(weight, '12.5')
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [, data] = vi.mocked(adminApi.products.update).mock.calls[0]
+    expect(data.get('weight')).toBe('12.5')
+    expect(data.get('pickupOnly')).toBe('true')
+  })
+
+  // Si no viajara, el backend conservaría el peso guardado y borrarlo no serviría de nada.
+  it('un peso borrado viaja como 0', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ weight: 25 }))
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.clear(await screen.findByLabelText('Peso (kg)'))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(vi.mocked(adminApi.products.update).mock.calls[0][1].get('weight')).toBe('0')
+  })
+
+  it('con variantes no pide el peso, pero sí «solo retiro»', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(
+      product({ productType: 'variable', price: null, pickupOnly: true }),
+    )
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByRole('switch', { name: 'Solo retiro en tienda' })).toBeChecked()
+    expect(screen.queryByLabelText('Peso (kg)')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [, data] = vi.mocked(adminApi.products.update).mock.calls[0]
+    expect(data.has('weight')).toBe(false)
+    expect(data.get('pickupOnly')).toBe('true')
+  })
+
+  it('en un producto de UvoPOS también se editan', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['name', 'description', 'sku', 'price', 'stock', 'manageStock'],
+    })
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByLabelText('Peso (kg)')).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Solo retiro en tienda' })).toBeEnabled()
+    expect(screen.getByLabelText('Precio')).toBeDisabled()
+  })
+
+  it('avisa que nadie podrá comprarlo si la tienda no tiene retiro', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    expect(screen.queryByText(/nadie podrá comprar este producto/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+
+    expect(await screen.findByText(/nadie podrá comprar este producto/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['tiene un método de retiro', true, [deliveryMethod, pickupMethod]],
+    ['no cobra envío', false, []],
+  ])('no avisa si la tienda %s', async (_name, shippingEnabled, methods) => {
+    vi.mocked(api.storeSettings.get).mockResolvedValue({ shippingEnabled } as PublicStoreSettings)
+    vi.mocked(api.shipping.methods).mockResolvedValue(methods)
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+
+    expect(api.shipping.methods).toHaveBeenCalled()
+    expect(screen.queryByText(/nadie podrá comprar este producto/i)).not.toBeInTheDocument()
   })
 })

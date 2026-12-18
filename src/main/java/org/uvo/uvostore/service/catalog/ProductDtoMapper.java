@@ -23,6 +23,11 @@ final class ProductDtoMapper {
     }
 
     static ProductDto toDto(Product product, FileStorageService fileStorageService) {
+        return toDto(product, null, fileStorageService);
+    }
+
+    /** Etapa 5 por rubro. Con la guía de tallas ya buscada (SizeGuides): solo la ficha la necesita. */
+    static ProductDto toDto(Product product, SizeGuideDto sizeGuide, FileStorageService fileStorageService) {
         List<ProductImageDto> images = product.getProductImages().stream()
                 .sorted(Comparator.comparingInt(ProductImage::getSortOrder))
                 .map(image -> toImageDto(image, fileStorageService))
@@ -34,6 +39,9 @@ final class ProductDtoMapper {
 
         CategoryRefDto category = product.getCategory() == null ? null
                 : new CategoryRefDto(product.getCategory().getId(), product.getCategory().getName(), product.getCategory().getSlug());
+
+        BrandRefDto brand = product.getBrand() == null ? null
+                : new BrandRefDto(product.getBrand().getId(), product.getBrand().getName(), product.getBrand().getSlug());
 
         return new ProductDto(
                 product.getId(),
@@ -56,9 +64,14 @@ final class ProductDtoMapper {
                 product.getMetaTitle(),
                 product.getMetaDescription(),
                 category,
+                brand,
                 product.getVariations().stream().map(variation -> toVariationDto(variation, fileStorageService)).toList(),
                 product.getVariations().size(),
                 product.getProductType() == ProductType.VARIABLE ? VariantOptions.of(activeVariations) : List.of(),
+                ProductSpecs.toDtos(product),
+                sizeGuide,
+                product.getWeight(),
+                product.isPickupOnly(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );

@@ -17,4 +17,6 @@ public interface ProductQueryService {
     ProductPricingDto getPricing(Long id);
     Page<ProductDto> searchAdmin(AdminProductSearchCriteria criteria, Pageable pageable);
     AdminProductStatsDto getStats();
+    // Etapa 2 por rubro: los nombres de características ya usados en la tienda, del más usado al menos.
+    List<String> specNames();
 }

@@ -251,7 +251,13 @@ class PosOwnedProductFieldsTest extends IntegrationTestSupport {
         fields.put("isFeatured", "false");
         fields.put("active", "false");
         fields.put("categoryId", String.valueOf(other.getId()));
+        // Etapa 2 por rubro: la marca y las características son de la tienda, aunque el producto sea del POS.
+        fields.put("brandId", String.valueOf(createBrand(store, "Bosch").getId()));
+        fields.put("specs", "[{\"name\":\"Voltaje\",\"value\":\"220 V\"}]");
         update(product, fields, image()).andExpect(status().isOk());
+
+        assertThat(product.getBrand().getName()).isEqualTo("Bosch");
+        assertThat(product.getSpecs()).hasSize(1);
 
         assertThat(product.getShortDescription()).isEqualTo("Comercial");
         assertThat(product.isFeatured()).isFalse();

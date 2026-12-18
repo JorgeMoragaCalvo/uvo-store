@@ -7,6 +7,7 @@ import org.uvo.uvostore.entity.audit.enums.AuditAction;
 import org.uvo.uvostore.entity.audit.enums.AuditActorType;
 import org.uvo.uvostore.entity.audit.enums.AuditResult;
 import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
+import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 import org.uvo.uvostore.support.IntegrationTestSupport;
 
@@ -36,7 +37,9 @@ class AuditCatalogConsistencyTest extends IntegrationTestSupport {
                 Arguments.of("audit_events_actor_type_valid", AuditActorType.values()),
                 Arguments.of("audit_events_result_valid", AuditResult.values()),
                 // PROD-23. No es de la auditoría, pero es la misma trampa: CLOSED sin V29 haría fallar el cierre.
-                Arguments.of("stores_status_valid", StoreStatus.values()));
+                Arguments.of("stores_status_valid", StoreStatus.values()),
+                // Etapa 4 por rubro. Un rubro nuevo sin su migración haría fallar el alta que lo pida.
+                Arguments.of("stores_business_type_valid", BusinessType.values()));
     }
 
     @ParameterizedTest(name = "{0}")

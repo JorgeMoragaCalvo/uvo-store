@@ -1,0 +1,14 @@
+{
+  "attributes": [
+    { "name": "Tono", "type": "SWATCH", "values": [] },
+    { "name": "Contenido", "type": "BUTTON", "values": [] }
+  ],
+  "specs": ["Ingredientes", "Modo de uso", "Tipo de piel", "Advertencias", "Contenido neto"],
+  "filters": ["Tipo de piel"],
+  "benefits": [
+    { "icon": "truck", "title": "Despacho a domicilio", "description": "Recibe tu compra donde estés" },
+    { "icon": "star", "title": "Productos originales", "description": "De la marca o su distribuidor" },
+    { "icon": "shield-check", "title": "Compra segura", "description": "Tus datos y tu pago, protegidos" },
+    { "icon": "chat", "title": "Asesoría", "description": "Te ayudamos a elegir tu tono" }
+  ]
+}

@@ -8,7 +8,6 @@ import org.uvo.uvostore.entity.settings.Setting;
 import org.uvo.uvostore.entity.shipping.ShippingMethod;
 import org.uvo.uvostore.entity.shipping.ShippingRate;
 import org.uvo.uvostore.entity.shipping.ShippingZone;
-import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.repository.SettingRepository;
@@ -26,6 +25,7 @@ import org.uvo.uvostore.service.shipping.carrier.ShippingCarrierQuoteRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -87,22 +87,20 @@ public class ShippingRateServiceImpl implements ShippingRateService {
                 if (!isApplicable(rate, orderAmount, totalWeight)) continue;
                 BigDecimal cost = calculateCost(rate, orderAmount, totalWeight);
                 if (cost.signum() < 0) continue;
-                options.add(new ShippingOption(
-                        rate.getMethod().getId(),
-                        rate.getMethod().getName(),
-                        cost,
-                        deliveryTimeString(rate.getMethod()),
-                        cost.signum() == 0,
-                        // F16: con qué tarifa se calculó, para que la orden lo guarde.
-                        rate.getId()
-                ));
+                // F16: con qué tarifa se calculó, para que la orden lo guarde.
+                options.add(ShippingOption.of(rate.getMethod(), cost, rate.getId()));
             }
         }
 
         options.addAll(carrierQuotes(canonicalRegion, canonicalCommune, orderAmount, totalWeight));
 
-        options.sort(Comparator.comparing(ShippingOption::cost));
-        return options;
+        // Etapa 5 por rubro. Una por método: si a un método le sirven dos tarifas, la más barata. El comprador elige cómo lo
+        // recibe, no qué tarifa. El id desempata, para que la que viene marcada no cambie entre dos cotizaciones iguales.
+        options.sort(Comparator.comparing(ShippingOption::isPickup)
+                .thenComparing(ShippingOption::cost)
+                .thenComparing(ShippingOption::methodId));
+        Set<Long> seen = new HashSet<>();
+        return options.stream().filter(option -> seen.add(option.methodId())).toList();
     }
 
     // Fase 3: methods with hasApiIntegration=true bypass the static ShippingRate table entirely —
@@ -184,13 +182,6 @@ public class ShippingRateServiceImpl implements ShippingRateService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ShippingOption> getBestOption(String region, String commune, BigDecimal orderAmount, BigDecimal totalWeight) {
-        List<ShippingOption> options = getAvailableOptions(region, commune, orderAmount, totalWeight);
-        return options.isEmpty() ? Optional.empty() : Optional.of(options.get(0));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public BigDecimal calculateTotalWeight(List<CartLineCommand> lines) {
         Long storeId = TenantContext.requireStoreId();
         BigDecimal total = BigDecimal.ZERO;
@@ -250,16 +241,5 @@ public class ShippingRateServiceImpl implements ShippingRateService {
         }
         // F06: pesos enteros. El peso sí es fraccionario (kg con decimales), pero lo que se cobra no.
         return Money.round(cost);
-    }
-
-    private String deliveryTimeString(ShippingMethod method) {
-        if (method.getType() == ShippingMethodType.PICKUP) return "Inmediato";
-        if (method.getMinDeliveryDays() != null && method.getMaxDeliveryDays() != null) {
-            return method.getMinDeliveryDays() + "-" + method.getMaxDeliveryDays() + " días hábiles";
-        }
-        if (method.getMinDeliveryDays() != null) {
-            return method.getMinDeliveryDays() + "+ días hábiles";
-        }
-        return "A coordinar";
     }
 }

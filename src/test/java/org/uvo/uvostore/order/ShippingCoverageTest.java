@@ -127,6 +127,7 @@ class ShippingCoverageTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$[0].description").value("Entrega al día siguiente"))
                 .andExpect(jsonPath("$[0].minDeliveryDays").value(1))
                 .andExpect(jsonPath("$[0].maxDeliveryDays").value(2))
+                .andExpect(jsonPath("$[0].pickup").value(false))
                 .andExpect(jsonPath("$[0].code").doesNotExist())
                 .andExpect(jsonPath("$[0].apiCredentials").doesNotExist())
                 .andExpect(jsonPath("$[1].name").value("Despacho a domicilio"));

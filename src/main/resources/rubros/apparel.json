@@ -1,0 +1,35 @@
+{
+  "attributes": [
+    { "name": "Talla", "type": "BUTTON", "values": [
+      { "value": "XS" },
+      { "value": "S" },
+      { "value": "M" },
+      { "value": "L" },
+      { "value": "XL" },
+      { "value": "XXL" }
+    ] },
+    { "name": "Color", "type": "SWATCH", "values": [
+      { "value": "Negro", "colorHex": "#000000" },
+      { "value": "Blanco", "colorHex": "#ffffff" },
+      { "value": "Gris", "colorHex": "#9e9e9e" },
+      { "value": "Beige", "colorHex": "#d7c4a3" },
+      { "value": "Café", "colorHex": "#6d4c41" },
+      { "value": "Rojo", "colorHex": "#d32f2f" },
+      { "value": "Rosado", "colorHex": "#f06292" },
+      { "value": "Naranjo", "colorHex": "#f57c00" },
+      { "value": "Amarillo", "colorHex": "#fbc02d" },
+      { "value": "Verde", "colorHex": "#388e3c" },
+      { "value": "Celeste", "colorHex": "#4fc3f7" },
+      { "value": "Azul", "colorHex": "#1565c0" },
+      { "value": "Morado", "colorHex": "#7b1fa2" }
+    ] }
+  ],
+  "specs": ["Material", "Cuidados", "Origen"],
+  "filters": ["Material"],
+  "benefits": [
+    { "icon": "truck", "title": "Despacho a domicilio", "description": "Recibe tu compra donde estés" },
+    { "icon": "refresh", "title": "Cambios de talla", "description": "Si no te quedó bien, la cambiamos" },
+    { "icon": "shield-check", "title": "Compra segura", "description": "Tus datos y tu pago, protegidos" },
+    { "icon": "chat", "title": "Te ayudamos a elegir", "description": "Escríbenos si dudas de tu talla" }
+  ]
+}

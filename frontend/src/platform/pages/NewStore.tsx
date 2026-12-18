@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { BUSINESS_TYPES, businessTypeName, type BusinessType } from '@/utils/businessTypes'
 import platformApi, { type StoreOnboardingResponse } from '@/platform/services/platformApi'
 
 // POS-6. Sin contraseña del cliente: la tienda nace con su dueño invitado por correo, y la contraseña la
@@ -14,6 +15,8 @@ interface FormState {
   slug: string
   domain: string
   storeName: string
+  // Sin valor puesto: con «Otro» por omisión, la tienda nacería sin sugerencias por un olvido.
+  businessType: BusinessType | ''
   adminName: string
   adminEmail: string
 }
@@ -23,6 +26,7 @@ const EMPTY_FORM: FormState = {
   slug: '',
   domain: '',
   storeName: '',
+  businessType: '',
   adminName: '',
   adminEmail: '',
 }
@@ -32,18 +36,20 @@ export default function NewStore() {
   const [saving, setSaving] = useState(false)
   const [created, setCreated] = useState<StoreOnboardingResponse | null>(null)
 
-  function set<K extends keyof FormState>(key: K, value: string) {
+  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    if (!form.businessType) return
     setSaving(true)
     try {
       const response = await platformApi.createStore(form.platformKey, {
         slug: form.slug,
         domain: form.domain,
         storeName: form.storeName,
+        businessType: form.businessType,
         adminName: form.adminName,
         adminEmail: form.adminEmail,
       })
@@ -78,6 +84,10 @@ export default function NewStore() {
             <div>
               <span className="text-muted-foreground">Tienda: </span>
               <span className="font-medium">{created.storeName}</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Rubro: </span>
+              <span className="font-medium">{businessTypeName(created.businessType)}</span>
             </div>
             <div>
               <span className="text-muted-foreground">Nick (subdominio interno): </span>
@@ -162,6 +172,27 @@ export default function NewStore() {
             <div className="flex flex-col gap-2">
               <Label htmlFor="storeName">Nombre de la tienda</Label>
               <Input id="storeName" required value={form.storeName} onChange={(e) => set('storeName', e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="businessType">Rubro</Label>
+              <select
+                id="businessType"
+                required
+                className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-describedby="businessType-hint"
+                value={form.businessType}
+                onChange={(e) => set('businessType', e.target.value as FormState['businessType'])}
+              >
+                <option value="">Elige el rubro</option>
+                {BUSINESS_TYPES.map((type) => (
+                  <option key={type.key} value={type.key}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+              <p id="businessType-hint" className="text-xs text-muted-foreground">
+                La tienda parte con los atributos y filtros de su rubro. El cliente lo puede cambiar después.
+              </p>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="adminName">Nombre del cliente</Label>

@@ -42,6 +42,11 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     variations: [],
     variationsCount: null,
     variantOptions: [],
+    brand: null,
+    specs: [],
+    sizeGuide: null,
+    weight: null,
+    pickupOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -81,6 +86,17 @@ describe('ProductsList: eliminar o descontinuar', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useAdminProductsStore.setState({ data: null, loading: false })
+  })
+
+  it('muestra la marca bajo el nombre, y dice que se puede buscar por ella', async () => {
+    vi.mocked(adminApi.products.list).mockResolvedValue(
+      page([product({ brand: { id: 5, name: 'Nivea', slug: 'nivea' } }), product({ id: 99, name: 'Sin marca' })]),
+    )
+    renderList()
+
+    expect((await screen.findByText('Crema facial')).closest('td')).toHaveTextContent('Crema facialNivea')
+    expect(screen.getByText('Sin marca').closest('td')).toHaveTextContent(/^Sin marca$/)
+    expect(screen.getByPlaceholderText('Buscar por nombre, SKU o marca…')).toBeInTheDocument()
   })
 
   it('el diálogo avisa que con ventas o POS se descontinúa en vez de borrarse', async () => {

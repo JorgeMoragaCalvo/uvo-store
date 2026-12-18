@@ -35,7 +35,7 @@ public class StoreOnboardingController {
         StoreOnboardingRequest.PosLinkRequest pos = request.pos();
         return storeOnboardingService.createStore(new StoreOnboardingCommand(
                 request.slug(), request.domain(), request.storeName(),
-                request.adminName(), request.adminEmail(),
+                request.adminName(), request.adminEmail(), request.businessType(),
                 pos == null ? null : new StoreOnboardingCommand.PosLink(pos.companyId(), pos.companyName(),
                         pos.apiUrl(), pos.outboundKeyId(), pos.outboundSecret(), pos.inboundKeyId(),
                         pos.inboundSecret())

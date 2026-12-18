@@ -34,6 +34,11 @@ function product(overrides: Partial<Product> = {}): Product {
     variations: [],
     variationsCount: null,
     variantOptions: [],
+    brand: null,
+    specs: [],
+    sizeGuide: null,
+    weight: null,
+    pickupOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -72,6 +77,28 @@ describe('useProductsStore', () => {
     await useProductsStore.getState().search({})
 
     expect(useProductsStore.getState().error).toBe('No pudimos cargar los productos. Inténtalo de nuevo en unos minutos.')
+    expect(useProductsStore.getState().loading).toBe(false)
+  })
+
+  // Etapa 3 por rubro. Al marcar dos casillas seguidas, la primera respuesta puede llegar después que la segunda.
+  it('ignores the answer, or the failure, of a search that is no longer the last one', async () => {
+    const api = (await import('@/services/api')).default
+    const answers: { resolve: (value: Page<Product>) => void; reject: (reason: unknown) => void }[] = []
+    vi.mocked(api.products.getAll).mockImplementation(
+      () => new Promise((resolve, reject) => void answers.push({ resolve, reject })),
+    )
+    const { useProductsStore } = await import('./useProductsStore')
+    const { search } = useProductsStore.getState()
+
+    const searches = [search({ brand: ['nike'] }), search({}), search({ brand: ['nike', 'adidas'] })]
+    answers[0].resolve(page([product({ name: 'Vieja' })]))
+    answers[1].reject({ status: 500 })
+    await Promise.all(searches.slice(0, 2))
+    expect(useProductsStore.getState()).toMatchObject({ products: [], loading: true, error: null })
+
+    answers[2].resolve(page([product({ name: 'Última' })]))
+    await searches[2]
+    expect(useProductsStore.getState().products.map((found) => found.name)).toEqual(['Última'])
     expect(useProductsStore.getState().loading).toBe(false)
   })
 })
