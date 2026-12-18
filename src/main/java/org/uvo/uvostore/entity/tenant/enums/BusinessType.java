@@ -13,6 +13,8 @@ public enum BusinessType {
     FOOTWEAR,
     COSMETICS,
     HARDWARE,
+    /** Alimentos: chocolatería, pastelería, café y otros. Desde V46. */
+    FOOD,
     /** Sin sugerencias. Es el valor de las tiendas anteriores a V43 y de un alta que no dice el rubro. */
     OTHER
 }

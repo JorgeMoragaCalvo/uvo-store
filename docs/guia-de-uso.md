@@ -19,7 +19,7 @@ limitaciones que conviene conocer antes de abrir una tienda.
    - **Nick (subdominio interno):** en minúsculas, por ejemplo `tiendadejuan`. Define la dirección `tiendadejuan.<dominio de la plataforma>`.
    - **Dominio propio:** opcional, por ejemplo `tiendadejuan.cl`.
    - **Nombre de la tienda.**
-   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería u Otro. La tienda parte con los atributos y filtros de su rubro
+   - **Rubro:** Vestuario, Calzado, Cosméticos, Ferretería, Alimentos u Otro. La tienda parte con los atributos y filtros de su rubro
      (ver «Rubro de la tienda», en la sección 5). Con «Otro» parte vacía. El cliente lo puede cambiar después.
    - **Nombre del cliente** y **correo del cliente**.
 3. Pulsa **Crear tienda**. La pantalla muestra la dirección de la tienda y la del panel. El cliente recibe un
@@ -69,12 +69,12 @@ Todo se guarda con **Guardar cambios**, al pie de la página, sin importar en qu
     en Chile. Si está apagado, el impuesto se suma en el carrito.
 - **Envío:**
   - **Envío habilitado:** con el interruptor encendido, solo pueden comprar las direcciones que alguna zona
-    cubre. Si lo apagas, el checkout deja de exigir cobertura, pero una dirección que sí cae en una zona
-    sigue pagando su tarifa (ver la sección 14).
-  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos, el
-    despacho no se cobra, sea cual sea la tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre
-    $X»). El monto se compara antes de aplicar cupones. No da cobertura: una dirección que ninguna zona
-    cubre sigue sin poder comprar.
+    cubre, y el comprador elige cómo recibir su pedido (sección 7). Si lo apagas, el checkout no pregunta por la
+    entrega, no cobra envío y no exige cobertura, aunque tengas zonas y tarifas.
+  - **Envío gratis habilitado** y **Monto mínimo para envío gratis:** desde ese monto de productos no se cobra la
+    opción que viene marcada en el checkout, que es el despacho más barato. Las demás, como un despacho exprés,
+    cobran su tarifa. La tienda lo anuncia en el encabezado («Envío gratis sobre $X»). El monto se compara antes
+    de aplicar cupones. No da cobertura: una dirección que ninguna zona cubre sigue sin poder comprar.
   - **Costo de envío por defecto:** hoy no se usa (ver la sección 14).
 - **Checkout:**
   - permitir la compra como invitado;
@@ -99,6 +99,7 @@ El rubro le dice al panel qué sugerirte. No limita nada: puedes vender lo que q
 | Calzado | Número (35 a 45) y Color | Material, Suela, Origen | Material |
 | Cosméticos | Tono y Contenido, sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel |
 | Ferretería | Medida y Largo, sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje |
+| Alimentos | Tamaño y Sabor, sin valores: los agregas tú | Ingredientes, Alérgenos, Peso neto, Conservación, Duración, Información nutricional | Ninguno |
 | Otro | Ninguno | Ninguna | Ninguno |
 
 Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya están puestos. Para elegirlo o cambiarlo:
@@ -182,6 +183,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 |---|---|---|---|---|
 | Producto (destacada y galería) | Cuadrada y recortada al centro | 1200×1200 px (mínimo 800×800) | WebP o JPG | Hasta 200 KB |
 | Categoría | Círculo de 64 px en la portada | 300×300 px | WebP o JPG | Hasta 50 KB |
+| Guía de tallas | Entera, en una ventana de la ficha; unos 350 px de ancho en el celular | 1200 px de ancho | PNG o WebP | Hasta 150 KB |
 | Banner (escritorio) | Todo el ancho, en proporción 16:7 | 1920×840 px | WebP o JPG | Hasta 300 KB |
 | Banner (mobile) | Celulares, en proporción 4:3 | 1080×810 px | WebP o JPG | Hasta 200 KB |
 | Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
@@ -195,6 +197,7 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 - **Banner:** sin imagen mobile, el celular muestra solo la franja central de la de escritorio (unos 1120 de los
   1920 px), así que deja ahí lo importante. No pongas texto dentro de la imagen: usa Título, Descripción y Botón.
 - **Favicon:** usa una letra o un símbolo simple, no el logo completo.
+- **Guía de tallas:** usa letra grande y pocas columnas, para que se lea en el celular.
 
 ## 6. Catálogo
 
@@ -217,6 +220,28 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
   - Solo cuenta para las categorías principales.
 - En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
 - **Imagen** y **Activa.**
+- **Guía de tallas:** ver la sección siguiente.
+
+### Guía de tallas
+
+Es una imagen con las medidas de cada talla. En la ficha del producto aparece el botón **Guía de tallas**, sobre los colores
+y las tallas, y el comprador la abre sin salir de la página.
+
+**Subirla**
+1. En `Categorías`, pulsa el lápiz de la categoría, por ejemplo «Mujer».
+2. Baja hasta la tarjeta **Guía de tallas**.
+3. En **Imagen de la guía**, elige el archivo.
+4. En **Indicaciones (opcional)**, escribe lo que ayude a elegir: «Si estás entre dos tallas, elige la mayor». Escribe
+   también las medidas: quien usa un lector de pantalla no puede leer la imagen.
+5. Pulsa **Guardar**.
+
+**A qué productos les sirve**
+- A los de esa categoría y a los de sus subcategorías. Una guía en «Mujer» cubre «Poleras» y «Vestidos».
+- Una subcategoría con guía propia usa la suya. Mientras no tenga, su formulario dice de qué categoría la toma.
+- Un producto sin categoría no muestra guía.
+
+**Quitarla:** en la misma tarjeta, pulsa **Quitar guía**. Se borran la imagen y las indicaciones en el momento, sin
+pulsar Guardar.
 
 ### Crear un producto (`Productos → Nuevo`)
 
@@ -256,14 +281,20 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
    - **Productos con variantes:** la tarjeta no aplica. Cada variante se rebaja con su «Precio normal» (el precio
      tachado) en la tabla de variantes, y el producto sale en «Ofertas» si alguna variante activa tiene uno mayor
      que su precio.
-5. **Visibilidad:**
+5. **Despacho:**
+   - **Solo retiro en tienda:** enciéndelo si el producto no se puede despachar. Quien lo lleve retira **todo** su pedido
+     en la tienda, también lo que sí se despacha. Necesitas un método de retiro con tarifa (sección 7): si no tienes
+     ninguno, el formulario avisa que nadie podrá comprarlo.
+   - **Peso (kg):** lo usan las tarifas «Por peso» y los límites de peso. Vacío cuenta como 0 kg. En un producto con
+     variantes, el peso va en cada variante.
+6. **Visibilidad:**
    - **Activo:** si lo apagas, el producto deja de verse en la tienda.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
-6. **Imágenes:**
+7. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
    - **Galería:** puedes elegir varias a la vez.
    - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
-7. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
+8. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**
 - Busca por nombre, SKU, marca o SKU de una variante. La marca se ve bajo el nombre del producto.
@@ -274,8 +305,8 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 **Si la tienda está conectada a UvoPOS**
 - Algunos campos aparecen bloqueados con la nota «Lo gestiona UvoPOS»: suelen ser nombre, precio, stock y
   SKU. Se cambian en el POS y llegan solos a la tienda.
-- Las imágenes, la descripción corta, la categoría, la marca, las características y la visibilidad se siguen editando en
-  la tienda. Una actualización del POS no las cambia.
+- Las imágenes, la descripción corta, la categoría, la marca, las características, el peso, «Solo retiro en tienda» y la
+  visibilidad se siguen editando en la tienda. Una actualización del POS no los cambia.
 
 ### Marca y características
 
@@ -413,6 +444,11 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
 - El precio que muestra la tienda antes de elegir es el de la variante activa más barata, y el stock del producto es la
   suma de sus variantes activas.
 
+**Vender por metro, kilo o litro**
+- La tienda vende unidades enteras: no se puede pedir 2,5 m. Vende medidas fijas, cada una como una variante.
+- Ejemplo: el producto «Cable 2,5 mm» con el atributo «Largo» y los valores «Rollo de 10 m», «Rollo de 25 m» y «Rollo de
+  100 m». Cada rollo tiene su precio y su stock.
+
 **Lo que ve el comprador**
 - Elige cada opción con botones, círculos de color o una lista, según el tipo del atributo.
 - Un valor sin stock se ve tachado y dice «agotado»; uno que no existe con lo ya elegido dice «no disponible». No se
@@ -478,7 +514,9 @@ seleccionada». Se configura en tres pasos.
 2. **Métodos** (`Métodos de envío → Nuevo`): cómo entregas.
    - Nombre, **código** (un identificador corto, como `courier-rm`) y descripción.
    - Tipo: Courier, Retiro en tienda o Personalizado.
-   - Días mínimo y máximo de entrega: se muestran al comprador.
+   - **En un retiro, escribe en la descripción la dirección y el horario.** Es lo que lee el comprador en el checkout, en
+     el seguimiento del pedido y en su correo.
+   - Días mínimo y máximo de entrega: se muestran al comprador. Con 0 en el máximo dice «el mismo día».
    - **Cotizar automáticamente con un transportista:** hoy no hay ningún transportista habilitado, así que se trabaja con tarifas propias.
 3. **Tarifas** (`Tarifas de envío → Nueva`): cuánto cobra cada método en cada zona.
    - **Método** y **zona.**
@@ -489,7 +527,39 @@ seleccionada». Se configura en tres pasos.
      - **Gratis.**
    - **Condiciones:** compra mínima y máxima, peso mínimo y máximo, y **Envío gratis desde**, que es el monto a partir del cual esa tarifa no cobra.
 
-Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**.
+Si a una dirección le sirven varias tarifas **del mismo método**, se usa la más barata.
+
+**Cómo elige el comprador**
+- En el paso «Pago» del checkout ve **¿Cómo quieres recibirlo?**, con una opción por método: su nombre, su costo, su plazo
+  y su descripción. Al cambiar de opción cambia el total.
+- **Viene marcado el despacho más barato.** El retiro viene marcado solo si no hay otra opción.
+- Con una sola opción no hay que elegir: el checkout dice cuál es.
+- **El retiro también necesita una tarifa en la zona de quien compra.** Si solo tiene tarifa en «RM centro», quien vive en
+  Valparaíso no lo ve, aunque quisiera ir a buscarlo.
+- Si el pedido lleva un producto **Solo retiro en tienda**, quedan solo los retiros. Si no hay ninguno para su comuna, el
+  checkout lo explica y no deja confirmar.
+- El método elegido queda en el detalle de la orden, en el correo y en el seguimiento.
+
+**Día de entrega o de retiro**
+
+Sirve para lo que se prepara para un día: una torta de cumpleaños, flores, una caja para San Valentín. Se activa en cada método,
+en la tarjeta **Día de entrega** (o **Día de retiro**) del método:
+- **El comprador elige el día:** con esto encendido, el checkout le muestra una lista de días debajo de ese método, y no se puede
+  confirmar sin elegir uno.
+- **Días en que entregas:** los días de la semana en que trabajas. Viene de lunes a sábado.
+- **Días de preparación:** días corridos desde la compra. Con 1, lo comprado hoy se puede pedir desde mañana; con 0, para hoy
+  mismo.
+- **Hora de corte (opcional):** hora de Chile. Desde esa hora, la preparación se cuenta desde mañana: con 1 día de preparación y
+  corte a las 14:00, lo comprado a las 15:00 se puede pedir desde pasado mañana.
+- **Días adelante:** hasta cuántos días desde hoy se puede elegir (de 1 a 180). Viene en 30.
+
+**Días sin entregas ni retiros** (al pie de `Métodos de envío`): feriados y vacaciones. Se agregan una vez y valen para todos
+los métodos que piden el día. Un día cerrado deja de ofrecerse enseguida; las órdenes que ya lo habían elegido no cambian:
+búscalas con el filtro por día de la lista de órdenes y avísales a esos compradores.
+
+El día elegido queda en el detalle de la orden, en la lista de órdenes, en los dos correos y en el seguimiento. Si al confirmar
+ese día ya no se ofrece (pasó la hora de corte, o lo cerraste), el checkout se lo dice al comprador y le muestra los días de
+ahora.
 
 **Envío gratis: dos formas**
 - **Para toda la tienda:** Config. general → Envío gratis, con un monto mínimo. Además, se anuncia en el encabezado de la tienda.
@@ -500,6 +570,7 @@ Si a una dirección le sirven varias tarifas, el comprador ve la **más barata**
 - Método «Despacho a domicilio», con 1 a 3 días.
 - Tarifa de monto fijo de $3.990, con envío gratis desde $40.000.
 - Un segundo método, «Retiro en tienda», con una tarifa **Gratis** en la misma zona.
+- El comprador de Providencia ve marcado el despacho de $3.990. Si elige el retiro, paga $0 de envío.
 
 ## 8. Pagos
 
@@ -554,11 +625,15 @@ sección 10.
 ### Órdenes (`Órdenes`)
 
 En la lista puedes buscar por número de orden o por cliente, y filtrar con las pestañas **Todas**, **Pendientes**,
-**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. En el detalle de una orden:
+**Pagadas**, **En proceso**, **Enviadas**, **Canceladas** y **Sin stock**. Con **Día de entrega o retiro** ves solo los
+pedidos de ese día, por ejemplo para armar los de mañana; la columna **Entrega** muestra el día de cada uno. En el detalle de
+una orden:
 
 - **Productos y totales:** subtotal, descuento, envío y total. Si tus precios incluyen IVA, el impuesto no se
   suma: bajo el total aparece **«IVA incluido: $X»**. Si no lo incluyen, aparece la línea «Impuesto».
-- **Dirección de envío** y **datos del cliente.**
+- **Entrega:** el método que eligió el comprador y, si el método lo pide, el día. Si es un retiro, dice que no lo despaches y
+  la dirección se llama «Dirección del comprador». Una orden sin método es de cuando el envío estaba apagado.
+- **Datos del cliente.**
 - **Botones rápidos:**
   - **Marcar en proceso**, **Marcar enviada** y **Marcar entregada**;
   - **Cancelar orden.**
@@ -584,6 +659,10 @@ En la lista puedes buscar por número de orden o por cliente, y filtrar con las 
 las de pasarela, y las de transferencia el plazo que configuraste, que es el que se le dijo al comprador. El pago
 queda en FAILED, y el stock y el cupón vuelven.
 
+**Dos órdenes de la misma compra.** Si el comprador vuelve de la pasarela sin pagar y elige otro medio de pago, se crea
+otra orden con ese medio. La anterior sigue pendiente por si la estaba pagando, y se cancela sola al pasar su plazo.
+Despacha solo la que esté pagada.
+
 ### Cancelar una orden
 
 **Cancelar orden** se ejecuta con un clic, sin pedir confirmación. La orden pasa a CANCELLED, y el stock y el cupón
@@ -591,7 +670,7 @@ se devuelven.
 - **Orden ya pagada:** cancelar **no devuelve el dinero**. El pago sigue en PAID; reembolsa desde la tarjeta
   «Reembolsos».
 - **Orden con pago pendiente:** el pago pasa a FAILED. Si después la pasarela confirma el cobro, la orden no
-  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 9).
+  revive: hay que devolver ese dinero desde el panel de la pasarela (ver la sección 14, punto 8).
 
 ### Reembolsos
 
@@ -745,6 +824,11 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 - **Si un precio cambia mientras compra:** el checkout no crea la orden y dice «El total de tu pedido cambió de
   $X a $Y. Revisa el carrito y confirma de nuevo.» El carrito marca el producto con su precio anterior y el
   nuevo. Siempre se cobra el precio vigente.
+- **Si vuelve de la pasarela sin pagar:** sus datos siguen ahí. Si corrige la dirección, el teléfono, las notas o el día de
+  entrega y confirma de nuevo, es el mismo pedido con los datos nuevos. Si cambia de comuna, de forma de entrega o de correo,
+  es un pedido nuevo.
+- **Si la forma de entrega que eligió deja de estar disponible** antes de confirmar, el checkout se lo dice y le muestra las
+  que quedan. Nunca se cambia sin avisar.
 - **Si la pasarela todavía no confirma el pago:** ve «Tu pago está en proceso», con el aviso de que recibirá un
   correo cuando se confirme y no tiene que pagar de nuevo.
 - **Si Webpay rechaza el pago:** vuelve al checkout con su carrito intacto.
@@ -754,13 +838,10 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 Son cosas que el panel muestra pero que hoy no hacen lo que parece, o que todavía no existen. Salen de la
 revisión del código, no de pruebas en producción.
 
-1. **«Envío habilitado» apagado no deja el despacho en cero.** Si una zona cubre la dirección, se cobra su
-   tarifa, y tampoco se aplica el envío gratis de toda la tienda. Para no cobrar despacho, usa tarifas «Gratis»
-   o desactiva las zonas.
-2. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
-3. **El producto simple no tiene campo de peso.** Las tarifas «Por peso» y los límites de peso no tienen con qué
-   calcular sus productos; usa tarifas de monto fijo. Las variantes sí tienen peso («Peso (kg)» en la tabla de
-   variantes).
+1. **«Costo de envío por defecto» de Config. general no se usa.** El costo sale siempre de las tarifas.
+2. **Quien retira también escribe su dirección.** La región y la comuna deciden qué métodos se ofrecen y a qué precio.
+3. **No hay un aviso de «tu pedido está listo para retirar».** Tampoco existe un correo de despacho: avísale al comprador con
+   los datos de contacto de la orden.
 4. **El formulario de producto no edita «Nuevo», el orden ni los datos SEO,** y al guardar los deja en su valor
    por defecto: sin «Nuevo», orden 0 y sin título ni descripción SEO. Si se pusieron por otra vía, se pierden
    en el siguiente guardado.

@@ -54,8 +54,8 @@ beforeEach(() => {
     { region: 'Valparaíso', communes: ['Viña del Mar'] },
   ])
   vi.mocked(api.shipping.methods).mockResolvedValue([
-    { name: 'Despacho a domicilio', description: 'Entrega en su puerta', minDeliveryDays: 2, maxDeliveryDays: 4 },
-    { name: 'Retiro en bodega', description: null, minDeliveryDays: 1, maxDeliveryDays: 1 },
+    { name: 'Despacho a domicilio', description: 'Entrega en su puerta', minDeliveryDays: 2, maxDeliveryDays: 4, pickup: false },
+    { name: 'Retiro en bodega', description: null, minDeliveryDays: 1, maxDeliveryDays: 1, pickup: true },
   ])
   vi.mocked(api.checkout.getConfig).mockResolvedValue({
     webpayEnabled: true,
@@ -102,6 +102,17 @@ describe('ShippingPolicy', () => {
     renderPage(<ShippingPolicy />)
 
     expect(await screen.findByText(/en compras desde \$30\.000/)).toBeInTheDocument()
+  })
+
+  // El mismo texto que ShippingOption.deliveryTime en el backend.
+  it('says a same-day method the way the checkout does', async () => {
+    vi.mocked(api.shipping.methods).mockResolvedValue([
+      { name: 'Retiro en bodega', description: null, minDeliveryDays: 0, maxDeliveryDays: 0, pickup: true },
+    ])
+    setSettings()
+    renderPage(<ShippingPolicy />)
+
+    expect((await screen.findByText('Retiro en bodega')).parentElement).toHaveTextContent('Retiro en bodega — el mismo día')
   })
 
   it('does not announce free shipping while it is off', async () => {

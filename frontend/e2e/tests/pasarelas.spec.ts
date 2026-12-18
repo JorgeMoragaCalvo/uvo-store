@@ -20,6 +20,7 @@ import {
   cancelOrder,
   createShippingZone,
   disableShipping,
+  enableBankTransfer,
   openOrder,
   panelSession,
   refund,
@@ -199,6 +200,7 @@ test('preparación: la tienda vende con las tres pasarelas', async ({ page }, te
   await createShippingZone(page, shop.slug, REGION)
   await disableShipping(page, shop.slug)
   await configureGateways(page, shop.slug, MERCADOPAGO)
+  await enableBankTransfer(page, shop.slug)
 
   const synced = await syncProduct(shop.pos, { ...PRODUCT, version: shop.posVersion, categoryName: 'Cafetería' })
   expect(synced.status, synced.text).toBe(200)
@@ -275,6 +277,35 @@ test('3 · Webpay: «atrás» desde la pasarela y una anulación no pierden la o
   await expectConfirmedOnce(who.email, orderNumber)
   const transactions = await webpayTransactions(orderNumber)
   expect(transactions.map((tx) => tx.status)).toEqual(['INITIALIZED', 'ABORTED', 'AUTHORIZED'])
+})
+
+// Antes el servidor devolvía la orden de Webpay: el comprador nunca recibía los datos del banco, y su orden se cancelaba a las
+// 24 h en vez de en el plazo de la transferencia.
+test('3b · Webpay: tras anular, pagar por transferencia es otra orden, con los datos del banco', async ({ page }) => {
+  const who = buyer('03b')
+  await startCheckout(page, who)
+  const abandoned = await confirmWith(page, 'Webpay')
+  await page.getByRole('button', { name: 'Anular' }).click()
+  await expect(page.getByText(CANCELED)).toBeVisible()
+
+  await page.getByLabel('Transferencia bancaria').check()
+  await page.getByRole('button', { name: 'Confirmar Pedido' }).click()
+  await expect(page.getByRole('heading', { name: 'Recibimos tu pedido' })).toBeVisible()
+  const orderNumber = new URL(page.url()).searchParams.get('order') ?? ''
+  expect(orderNumber).toMatch(/^ORD-/)
+  expect(orderNumber).not.toBe(abandoned)
+
+  const mail = await waitForMail(who.email, orderNumber)
+  expect(mail.body).toContain('Banco: BancoEstado')
+  expect(mail.body).toContain(`Referencia: ${orderNumber}`)
+  // El panel no muestra el medio de pago en el detalle de la orden, así que se lee de la base.
+  const orders = await queryE2e<{ order_number: string; payment_method: string; status: string }>(
+    'select order_number, payment_method, status from orders where order_number in ($1, $2)',
+    [abandoned, orderNumber],
+  )
+  expect(orders).toHaveLength(2)
+  expect(orders).toContainEqual({ order_number: abandoned, payment_method: 'WEBPAY', status: 'PENDING' })
+  expect(orders).toContainEqual({ order_number: orderNumber, payment_method: 'MANUAL', status: 'PENDING' })
 })
 
 test('4 · Webpay: la sesión expira, el retorno viejo no cambia nada y el reintento paga', async ({ page }) => {

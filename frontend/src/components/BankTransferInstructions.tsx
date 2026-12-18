@@ -56,7 +56,7 @@ export default function BankTransferInstructions({ transfer, order }: Props) {
         ) : (
           <>
             Tendrás {transfer.paymentWindowHours} horas para pagar desde que confirmes el pedido; después se cancela. El
-            pedido se despacha cuando la tienda confirme la transferencia.
+            pedido se prepara cuando la tienda confirme la transferencia.
           </>
         )}
       </p>

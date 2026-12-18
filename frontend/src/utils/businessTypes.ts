@@ -8,6 +8,7 @@ export const BUSINESS_TYPES = [
   { key: 'FOOTWEAR', name: 'Calzado' },
   { key: 'COSMETICS', name: 'Cosméticos' },
   { key: 'HARDWARE', name: 'Ferretería' },
+  { key: 'FOOD', name: 'Alimentos' },
   { key: 'OTHER', name: 'Otro' },
 ] as const
 

@@ -478,7 +478,7 @@
             "type" : "string"
           },
           "businessType" : {
-            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "FOOD", "OTHER" ],
             "type" : "string"
           },
           "domain" : {
@@ -513,7 +513,7 @@
             "type" : "integer"
           },
           "businessType" : {
-            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "OTHER" ],
+            "enum" : [ "APPAREL", "FOOTWEAR", "COSMETICS", "HARDWARE", "FOOD", "OTHER" ],
             "type" : "string"
           },
           "created" : {

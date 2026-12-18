@@ -104,7 +104,8 @@ class CarrierQuoteGateTest {
     void anAvailableCarrierIsConsulted() {
         // El control. Sin este caso, borrar la rama entera de transportistas pasaría los dos de arriba.
         when(dispatcher.quote(any(), any())).thenReturn(Optional.of(
-                new ShippingOption(1L, "Chilexpress", BigDecimal.valueOf(4990), "2 días", false)));
+                new ShippingOption(1L, "Chilexpress", null, ShippingMethodType.COURIER, BigDecimal.valueOf(4990), null,
+                        null)));
 
         List<ShippingOption> options = quoteWith(policy("CHILEXPRESS"));
 

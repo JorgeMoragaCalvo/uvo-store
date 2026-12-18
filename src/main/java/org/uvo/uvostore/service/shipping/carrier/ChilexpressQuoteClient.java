@@ -111,19 +111,11 @@ public class ChilexpressQuoteClient implements ShippingCarrierQuoteClient {
             }
             if (cheapest == null) return Optional.empty();
 
-            return Optional.of(new ShippingOption(
-                    method.getId(), method.getName(), cheapest, deliveryTimeString(method), cheapest.signum() == 0));
+            return Optional.of(ShippingOption.of(method, cheapest, null));
         } catch (Exception e) {
             log.warn("Respuesta inesperada del cotizador Chilexpress: {}", e.getMessage());
             return Optional.empty();
         }
-    }
-
-    private String deliveryTimeString(ShippingMethod method) {
-        if (method.getMinDeliveryDays() != null && method.getMaxDeliveryDays() != null) {
-            return method.getMinDeliveryDays() + "-" + method.getMaxDeliveryDays() + " días hábiles";
-        }
-        return "A coordinar";
     }
 
     private static org.springframework.http.client.ClientHttpRequestFactory clientRequestFactory() {

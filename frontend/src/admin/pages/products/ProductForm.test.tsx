@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import ProductForm from './ProductForm'
 import adminApi from '@/admin/services/adminApi'
+import api from '@/services/api'
+import type { PublicShippingMethod, PublicStoreSettings } from '@/types/api'
 import type { PosOwnedField, ProductDto, ProductImageDto, ProductPricingDto } from '@/admin/types/admin'
 
 const navigateMock = vi.fn()
@@ -42,6 +44,14 @@ vi.mock('@/admin/services/adminApi', () => ({
       list: vi.fn(() => Promise.resolve([{ id: 4, name: 'Adidas', slug: 'adidas', productsCount: 1 }])),
       create: vi.fn(),
     },
+  },
+}))
+
+// Lo que ve el comprador: si la tienda cobra envío y con qué métodos.
+vi.mock('@/services/api', () => ({
+  default: {
+    storeSettings: { get: vi.fn(() => Promise.resolve({ shippingEnabled: true })) },
+    shipping: { methods: vi.fn(() => Promise.resolve([])) },
   },
 }))
 
@@ -83,6 +93,9 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     variantOptions: [],
     brand: null,
     specs: [],
+    sizeGuide: null,
+    weight: null,
+    pickupOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -621,5 +634,104 @@ describe('ProductForm type', () => {
 
     expect(await screen.findByRole('region', { name: /editor de variantes/i })).toBeInTheDocument()
     expect(screen.queryByLabelText(/^sku$/i)).not.toBeInTheDocument()
+  })
+})
+
+// Etapa 5 por rubro.
+describe('ProductForm: despacho', () => {
+  const pickupMethod = { name: 'Retiro en bodega', pickup: true } as PublicShippingMethod
+  const deliveryMethod = { name: 'Despacho', pickup: false } as PublicShippingMethod
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(adminApi.categories.list).mockResolvedValue([])
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [] })
+    vi.mocked(adminApi.products.pricing).mockResolvedValue(pricing())
+    vi.mocked(api.storeSettings.get).mockResolvedValue({ shippingEnabled: true } as PublicStoreSettings)
+    vi.mocked(api.shipping.methods).mockResolvedValue([deliveryMethod])
+  })
+
+  it('carga y guarda el peso y «solo retiro»', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ weight: 25, pickupOnly: false }))
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    const weight = await screen.findByLabelText('Peso (kg)')
+    expect(weight).toHaveValue(25)
+    await user.clear(weight)
+    await user.type(weight, '12.5')
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [, data] = vi.mocked(adminApi.products.update).mock.calls[0]
+    expect(data.get('weight')).toBe('12.5')
+    expect(data.get('pickupOnly')).toBe('true')
+  })
+
+  // Si no viajara, el backend conservaría el peso guardado y borrarlo no serviría de nada.
+  it('un peso borrado viaja como 0', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product({ weight: 25 }))
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.clear(await screen.findByLabelText('Peso (kg)'))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(vi.mocked(adminApi.products.update).mock.calls[0][1].get('weight')).toBe('0')
+  })
+
+  it('con variantes no pide el peso, pero sí «solo retiro»', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(
+      product({ productType: 'variable', price: null, pickupOnly: true }),
+    )
+    vi.mocked(adminApi.products.update).mockResolvedValue(product())
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByRole('switch', { name: 'Solo retiro en tienda' })).toBeChecked()
+    expect(screen.queryByLabelText('Peso (kg)')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [, data] = vi.mocked(adminApi.products.update).mock.calls[0]
+    expect(data.has('weight')).toBe(false)
+    expect(data.get('pickupOnly')).toBe('true')
+  })
+
+  it('en un producto de UvoPOS también se editan', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['name', 'description', 'sku', 'price', 'stock', 'manageStock'],
+    })
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByLabelText('Peso (kg)')).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Solo retiro en tienda' })).toBeEnabled()
+    expect(screen.getByLabelText('Precio')).toBeDisabled()
+  })
+
+  it('avisa que nadie podrá comprarlo si la tienda no tiene retiro', async () => {
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    expect(screen.queryByText(/nadie podrá comprar este producto/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+
+    expect(await screen.findByText(/nadie podrá comprar este producto/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['tiene un método de retiro', true, [deliveryMethod, pickupMethod]],
+    ['no cobra envío', false, []],
+  ])('no avisa si la tienda %s', async (_name, shippingEnabled, methods) => {
+    vi.mocked(api.storeSettings.get).mockResolvedValue({ shippingEnabled } as PublicStoreSettings)
+    vi.mocked(api.shipping.methods).mockResolvedValue(methods)
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+    await user.click(screen.getByRole('switch', { name: 'Solo retiro en tienda' }))
+
+    expect(api.shipping.methods).toHaveBeenCalled()
+    expect(screen.queryByText(/nadie podrá comprar este producto/i)).not.toBeInTheDocument()
   })
 })

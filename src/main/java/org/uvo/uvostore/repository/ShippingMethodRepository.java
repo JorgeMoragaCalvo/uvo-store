@@ -27,7 +27,7 @@ public interface ShippingMethodRepository extends JpaRepository<ShippingMethod, 
     // GAP-18. Los métodos activos de la tienda para la política de envíos, sin cargar la entidad (ver
     // ActiveShippingMethodRow).
     @Query("select new org.uvo.uvostore.service.shipping.ActiveShippingMethodRow("
-            + "m.id, m.name, m.description, m.minDeliveryDays, m.maxDeliveryDays, m.hasApiIntegration, m.carrier) "
+            + "m.id, m.name, m.description, m.minDeliveryDays, m.maxDeliveryDays, m.hasApiIntegration, m.carrier, m.type) "
             + "from ShippingMethod m where m.store.id = :storeId and m.isActive = true order by m.sortOrder, m.id")
     List<ActiveShippingMethodRow> findActiveRowsForStore(@Param("storeId") Long storeId);
 

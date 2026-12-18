@@ -29,6 +29,9 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
+  // V44. La guía de tallas propia. La heredada de la categoría padre no viene aquí.
+  sizeGuideImage: string | null
+  sizeGuideText: string | null
   // Productos asignados directamente: en el panel, todos menos los descontinuados; en la API pública, solo los activos.
   productsCount: number
 }
@@ -298,7 +301,19 @@ export interface ShippingMethodDto {
   active: boolean
   sortOrder: number
   ratesCount: number
+  // V47. El comprador elige el día de entrega o de retiro.
+  deliveryDateEnabled: boolean
+  // MONDAY…SUNDAY, de lunes a domingo.
+  deliveryWeekdays: Weekday[]
+  // Días corridos de preparación.
+  deliveryLeadDays: number
+  // HH:mm; desde esa hora, hoy ya no cuenta. null: sin hora de corte.
+  deliveryCutoffTime: string | null
+  // Hasta cuántos días adelante se puede elegir.
+  deliveryWindowDays: number
 }
+
+export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
 
 export interface ShippingMethodRequest {
   name: string
@@ -311,6 +326,18 @@ export interface ShippingMethodRequest {
   maxDeliveryDays: number | null
   active: boolean
   sortOrder: number
+  // V47. Si no vienen, no cambian. La hora de corte vacía la quita.
+  deliveryDateEnabled?: boolean
+  deliveryWeekdays?: Weekday[]
+  deliveryLeadDays?: number
+  deliveryCutoffTime?: string
+  deliveryWindowDays?: number
+}
+
+// V47. Un día sin entregas ni retiros de la tienda (AAAA-MM-DD).
+export interface DeliveryClosedDate {
+  id: number
+  date: string
 }
 
 export interface ShippingRateDto {
@@ -493,6 +520,8 @@ export interface AdminOrderSummary {
   createdAt: string
   // GAP-03: cobrada sin stock para alguna línea; no se despacha hasta reponer o liberar.
   stockShortage: boolean
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }
 
 export interface AdminOrderItem {
@@ -545,6 +574,12 @@ export interface AdminOrderDetail {
   stockShortage: boolean
   // GAP-05: con precios con IVA incluido, subtotal y descuento van con IVA y taxAmount está contenido, no se suma.
   taxIncluded: boolean
+  // Etapa 5 por rubro: cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con `pickup` lo retira en la
+  // tienda, y la dirección es solo la suya.
+  shippingMethod: string | null
+  pickup: boolean
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }
 
 export interface AdminOrderRefund {

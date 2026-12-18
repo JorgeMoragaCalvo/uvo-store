@@ -11,6 +11,8 @@ export default function CartLineItem({ line }: { line: CartLine }) {
   const maxQuantity = useCartStore((state) => state.maxQuantities[cartLineKey(line)])
   // GAP-07. Si el precio cambió desde que el comprador lo vio, se dice aquí, antes de que confirme.
   const priceChange = useCartStore((state) => state.priceChanges[cartLineKey(line)])
+  // Etapa 5 por rubro. Lo dice la cotización y no el producto guardado en el carrito, que puede tener días.
+  const pickupOnly = useCartStore((state) => state.totals.pickupOnlyProductIds.includes(line.product.id))
 
   const image = line.variation?.image ?? line.product.featuredImage
   // M5: product.price is null for a variable product — it carries its price on each variation — so
@@ -37,6 +39,7 @@ export default function CartLineItem({ line }: { line: CartLine }) {
       <div className="flex flex-1 flex-col gap-1">
         <p className="text-sm font-medium text-dark">{line.product.name}</p>
         {attributesLabel && <p className="text-xs text-secondary">{attributesLabel}</p>}
+        {pickupOnly && <p className="text-xs font-medium text-dark">Solo retiro en tienda</p>}
         {lineError && (
           <p className="text-xs text-red-700">
             {lineError}

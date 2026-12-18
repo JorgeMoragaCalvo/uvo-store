@@ -15,15 +15,16 @@ import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.repository.SettingRepository;
 import org.uvo.uvostore.service.catalog.EffectivePrice;
 import org.uvo.uvostore.security.TenantContext;
-import org.uvo.uvostore.service.shipping.ShippingOption;
+import org.uvo.uvostore.service.shipping.ShippingChoice;
 import org.uvo.uvostore.service.shipping.ShippingRateService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 
 @Service
 public class CartPricingServiceImpl implements CartPricingService {
@@ -50,7 +51,7 @@ public class CartPricingServiceImpl implements CartPricingService {
     @Override
     @Transactional(readOnly = true)
     public CartTotals price(List<CartLineCommand> lines, String couponCode, String region, String commune,
-                            Long customerId) {
+                            Long customerId, Long shippingMethodId) {
         Long storeId = TenantContext.requireStoreId();
         BigDecimal subtotalWithTax = BigDecimal.ZERO;
         BigDecimal totalWeight = BigDecimal.ZERO;
@@ -58,9 +59,12 @@ public class CartPricingServiceImpl implements CartPricingService {
         List<BigDecimal> lineSubtotals = new ArrayList<>(lines.size());
         // IMP-08. Las líneas exentas de IVA (lo fija el POS, contrato §4): no entran en la base del IVA.
         List<Boolean> exempt = new ArrayList<>(lines.size());
+        // Etapa 5 por rubro. Los que no se despachan, sin repetir: dos tallas del mismo producto son dos líneas.
+        Map<Long, Product> pickupOnly = new LinkedHashMap<>();
         for (CartLineCommand line : lines) {
             BigDecimal unitPrice;
             BigDecimal unitWeight;
+            Product lineProduct;
             if (line.variationId() != null) {
                 ProductVariation variation = variationRepository.findById(line.variationId())
                         .filter(v -> v.getStore().getId().equals(storeId))
@@ -68,6 +72,7 @@ public class CartPricingServiceImpl implements CartPricingService {
                 unitPrice = variation.getPrice();
                 unitWeight = variation.getWeight();
                 exempt.add(variation.isTaxExempt());
+                lineProduct = variation.getProduct();
             } else {
                 Product product = productRepository.findById(line.productId())
                         .filter(p -> p.getStore().getId().equals(storeId))
@@ -82,6 +87,10 @@ public class CartPricingServiceImpl implements CartPricingService {
                 unitPrice = EffectivePrice.of(product);
                 unitWeight = product.getWeight();
                 exempt.add(product.isTaxExempt());
+                lineProduct = product;
+            }
+            if (lineProduct.isPickupOnly()) {
+                pickupOnly.put(lineProduct.getId(), lineProduct);
             }
             BigDecimal lineSubtotal = unitPrice.multiply(BigDecimal.valueOf(line.quantity()));
             unitPrices.add(unitPrice);
@@ -128,21 +137,24 @@ public class CartPricingServiceImpl implements CartPricingService {
 
         boolean shippingEnabled = settingRepository.findByStoreIdAndSettingKey(storeId, "shipping_enabled")
                 .map(s -> Boolean.parseBoolean(s.getValue())).orElse(true);
-        Optional<ShippingOption> best = shippingRateService.getBestOption(region, commune, subtotalWithTax, totalWeight);
-        // F06: la tarifa por peso y las cotizaciones de los transportistas pueden traer decimales.
-        BigDecimal shippingCost = Money.round(best.map(ShippingOption::cost).orElse(BigDecimal.ZERO));
+        // Etapa 5 por rubro. Con el envío apagado no se cotiza: antes, una tarifa que calzara con la dirección se sumaba igual
+        // al total, y el resumen no la mostraba porque la tienda «no cobra envío».
+        //
         // El envío gratis de la configuración general se anunciaba en el encabezado de la tienda y no se
         // aplicaba: el cobro salía solo de las tarifas. Mismas condiciones que el anuncio (Header.tsx), y
         // contra el mismo monto que el "envío gratis desde" de cada tarifa, que es el subtotal antes del
         // cupón. Exige una opción de envío: lo gratis no da cobertura a una dirección que no la tiene (A7).
-        if (shippingEnabled && best.isPresent() && freeShippingReached(storeId, subtotalWithTax)) {
-            shippingCost = BigDecimal.ZERO;
-        }
+        ShippingChoice shipping = shippingEnabled
+                ? ShippingChoice.of(
+                        shippingRateService.getAvailableOptions(region, commune, subtotalWithTax, totalWeight),
+                        shippingMethodId, !pickupOnly.isEmpty(), freeShippingReached(storeId, subtotalWithTax))
+                : ShippingChoice.NONE;
+        BigDecimal shippingCost = shipping.applied() == null ? BigDecimal.ZERO : shipping.applied().cost();
         // A7: the cost alone can't distinguish "free shipping" from "no zone covers this address",
         // and that ambiguity is exactly why every order shipped for $0 — the SPA never sent a
         // region, no zone ever matched, and .orElse(ZERO) made it look deliberate. A store that
         // doesn't ship at all is always "available": there is nothing to quote.
-        boolean shippingAvailable = !shippingEnabled || best.isPresent();
+        boolean shippingAvailable = !shippingEnabled || shipping.applied() != null;
 
         BigDecimal discountAmount = BigDecimal.ZERO;
         boolean couponApplied = false;
@@ -206,7 +218,8 @@ public class CartPricingServiceImpl implements CartPricingService {
 
         return new CartTotals(subtotalWithoutTax, taxAmount, subtotalWithTax, shippingCost, discountAmount, total,
                 shippingAvailable, couponApplied, appliedCoupon, customerRejectionReason,
-                best.orElse(null), pricesIncludeTax, lineAmounts(unitPrices, lineSubtotals, discounts, exempt, taxAmount));
+                shipping, List.copyOf(pickupOnly.values()), pricesIncludeTax,
+                lineAmounts(unitPrices, lineSubtotals, discounts, exempt, taxAmount));
     }
 
     /**

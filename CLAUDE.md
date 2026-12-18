@@ -541,6 +541,12 @@ there would leave a dead row here, which `StoreOnboardingTest` catches by readin
 endpoints. The "UvoStore Admin" title in `AdminLayout.tsx` is the platform's own branding for the panel,
 not a store name, and is deliberately untouched.
 
+**Etapa 5 por rubro — a category's size guide is inherited when read, never copied.** `categories.size_guide_image` and
+`size_guide_text` (V44; a CHECK forbids text without an image) hold only the category's own guide. `SizeGuides.of` walks up the
+parents to the closest one that has an image and returns that guide whole, whether or not that parent is active.
+`ProductDto.sizeGuide` is filled **only** by `ProductQueryServiceImpl.getBySlug`: listings leave it null, because the walk costs
+queries per product. On the multipart `PUT`, an absent `sizeGuideText` keeps the stored one and a blank one clears it.
+
 **Etapa 4 por rubro — a store has a business type, and its template only ever suggests.** `stores.business_type`
 (V43, `BusinessType`, `OTHER` by default) picks one of `src/main/resources/rubros/<type>.json`: attributes with
 values, spec names, filters and home benefits. `BusinessTemplates` loads and validates them at startup, so a broken
@@ -600,6 +606,8 @@ are still pending. What they turned up:
     (`utils/contrast.ts`): primary, secondary and dark against white; accent against dark.
   - New text on a brand color needs the same check. That is why the «Destacado» badge and the tracking status pill
     use `text-dark`, not white or primary on a primary tint.
+  - The panel's red (`--destructive`) is darker than shadcn's because buttons and badges draw it on a tint of itself. Keep that
+    tint at 15 % or less: at 20 % it falls under 4.5:1.
 - **Focus.**
   - Keyboard focus is a two-tone ring (`:focus-visible` in `index.css`, `--color-dark` outline plus a white band).
     Components that draw their own ring (`outline-none` + `ring-*`) override it.
@@ -609,7 +617,8 @@ are still pending. What they turned up:
   - It fails on `serious`/`critical` violations and attaches the full result as `axe-<page>.json`.
   - Its setup is a `beforeAll` that skips if the store exists, so one page's violations don't stop the others
     (soft assertions).
-  - A new buyer page should get a scan there.
+  - A new buyer page should get a scan there. `expectAccessible` lives in `e2e/support/axe.ts`; `envio.spec.ts` uses it for the
+    screens that need shipping on.
 
 **A payment is only accepted if the amount matches** (M4). `OrderStatusService.markPaid` takes the
 amount the gateway says arrived and compares it against `order.getTotal()` before anything is marked
@@ -1494,6 +1503,7 @@ UNION ALL SELECT featured_image FROM products WHERE store_id IN (SELECT id FROM 
 UNION ALL SELECT images::text FROM products WHERE store_id IN (SELECT id FROM purge_store) AND images IS NOT NULL
 UNION ALL SELECT image FROM product_variations WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
+UNION ALL SELECT size_guide_image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND size_guide_image IS NOT NULL
 UNION ALL SELECT image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT mobile_image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND mobile_image IS NOT NULL
 UNION ALL SELECT store_logo FROM store_settings WHERE store_id IN (SELECT id FROM purge_store) AND store_logo IS NOT NULL
@@ -1518,6 +1528,7 @@ DELETE FROM coupons WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from methods and zones: shipping_rates.
 DELETE FROM shipping_methods WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM shipping_zones WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM delivery_closed_dates WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM home_banners WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_settings WHERE store_id IN (SELECT id FROM purge_store);
@@ -1786,6 +1797,32 @@ tests: a store with no zones can't ship, so any test that checks out without car
 calls `IntegrationTestSupport.disableShipping(store)`. `default_shipping_cost` is still read only by
 `/checkout/config` and has no effect on pricing.
 
+**Etapa 5 por rubro — the buyer chooses how to receive the order; the default is the cheapest delivery, never a free pickup.**
+Pricing used to apply the cheapest option without naming it, so a store with a paid delivery and a free pickup in the same zone
+shipped every order as a pickup. `ShippingChoice` is the one place that decides, and these rules are easy to undo by accident:
+- `getAvailableOptions` returns one option per method, deliveries before pickups, then by cost. **The first one is the
+  default**; the store-wide free shipping applies only to it.
+- A product with `pickup_only` (V45) leaves only pickups, for the whole order.
+- `/cart/calculate` is lenient: an unavailable `shippingMethodId` falls back to the default. `/checkout` is strict and answers 409
+  (`ShippingUnavailableException.chosenOptionGone`). The total can be the same either way, so `expectedTotal` doesn't catch it.
+- `shipping_enabled=false` quotes nothing. It used to add the zone's rate to a total that didn't show it.
+- In the SPA, `useCartStore.shippingMethodId` is what the buyer picked (null = untouched) and `totals.shippingMethodId` is what is
+  priced. Checkout sends the second one, and the confirm button stays off while they differ.
+
+**A retried checkout reuses the pending order with the current contact, address and notes** (`CheckoutServiceImpl.refreshBuyerDetails`),
+only for the same commune and method; otherwise it makes a new order. It locks and re-reads the row first, because saving an order
+writes every column: without the lock, a payment confirmed in between went back to `PENDING` (`CheckoutRetryRaceTest` fails if the
+lock is removed). The SPA puts those same fields in the signature of the saved payment, or the correction never reaches the server.
+
+**Another payment method is another order; never rewrite `payment_method` on an existing one.** That column decides which gateway
+the reconciliation asks, where a refund goes, when the order expires and what the "recibimos tu pedido" email says. Reusing the order
+kept the first method: a buyer who came back from Webpay and paid by transfer never got the bank details, and the order was
+cancelled at 24 h. Changing the method in place is worse, because an open Webpay session could still charge an order the
+reconciliation skips as `MANUAL`. So a retry reuses only the pending order of its own method. The other one is cancelled only if its
+payment was never opened; a transfer is never cancelled, because the buyer already has the bank details. If it stays alive, the new
+order is priced without the per-customer coupon limit (`customerId` null), or the buyer's own first attempt would take their
+discount away. Tests: `CheckoutRetryTest`, `pasarelas.spec.ts` 3b.
+
 ### Frontend (`frontend/`)
 Vite + React 19 + TypeScript + Tailwind v4 (`@tailwindcss/vite`, CSS custom properties for the runtime-configurable theme colors from `store-settings`) + React Router + Zustand + axios + shadcn/ui (admin panel only).
 
@@ -1943,6 +1980,9 @@ stores; steps 8 onward use `tienda-pos`.
     - **Catalogue:** neither store's catalogue shows the other's product.
 12. **Direct reload** of `/admin/orders/:id`, `/admin/settings/general`, `/product/:slug` and
     `/track-order?order=`.
+
+**`envio.spec.ts` is the only spec with shipping on.** Every other one calls `disableShipping`, so rates, methods, the delivery
+choice and pickup-only products are covered there and nowhere else in the browser.
 
 **Conventions.**
 - **Selectors** use role, label, placeholder or text; the app has no `data-testid`.
