@@ -586,7 +586,8 @@ export default function Checkout() {
             value={couponInput}
             onChange={(e) => setCouponInput(e.target.value)}
             aria-describedby={couponChecked && couponCode ? 'couponCode-result' : undefined}
-            className="min-w-0 flex-1 rounded border border-gray-400 px-3 py-2 text-base sm:text-sm"
+            // w-full: sin él, el ancho propio del campo ensanchaba toda la página en un teléfono de 360 px.
+            className="w-full min-w-0 flex-1 rounded border border-gray-400 px-3 py-2 text-base sm:text-sm"
           />
           <button
             type="button"

@@ -150,9 +150,13 @@ export default function AdminLayout() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-64 p-0" aria-describedby={undefined}>
-              <SheetTitle className="flex h-14 items-center border-b px-4 text-lg font-semibold">UvoStore Admin</SheetTitle>
-              <div className="py-4">
+            <SheetContent side="left" className="w-64 gap-0 p-0" aria-describedby={undefined}>
+              <SheetTitle className="flex h-14 shrink-0 items-center border-b px-4 text-lg font-semibold">
+                UvoStore Admin
+              </SheetTitle>
+              {/* Las secciones no caben en la pantalla de un teléfono: sin desplazamiento, las últimas (Config. de tienda,
+                  Config. general) quedaban fuera y no había cómo llegar. */}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-4">
                 <NavLinks onNavigate={() => setMenuOpen(false)} />
               </div>
             </SheetContent>
@@ -167,7 +171,9 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        <main id="admin-main" tabIndex={-1} className="flex-1 p-4 outline-none md:p-6">
+        {/* pb-28: en un teléfono los avisos salen abajo, a todo el ancho, y tapaban el «Guardar» del final. Con este
+            espacio, la página se puede subir hasta dejarlo a la vista. */}
+        <main id="admin-main" tabIndex={-1} className="flex-1 p-4 pb-28 outline-none md:p-6">
           {allowed ? (
             <Outlet />
           ) : (

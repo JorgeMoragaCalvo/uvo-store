@@ -1,8 +1,9 @@
 # Guía de uso de UvoStore
 
-Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 17 de diciembre de 2026): las
+Esta guía describe el panel tal como está hoy en `uvo-store` (actualizada el 18 de diciembre de 2026): las
 pantallas de `frontend/src/admin` y lo que hace el backend detrás de ellas. Al final hay una lista de
-limitaciones que conviene conocer antes de abrir una tienda.
+limitaciones que conviene conocer antes de abrir una tienda (sección 14) y un paso a paso para cada rubro
+(sección 15).
 
 **Quién hace qué**
 - **Operador de UvoPOS:** crea la tienda y la suspende, reactiva o cierra. Hoy esto se hace con la API de plataforma; solo el alta tiene pantalla.
@@ -55,6 +56,14 @@ panel dice «No tienes permiso para ver esta sección».
 | 7    | Banners y cupones                            | Opcional                                              |
 | 8    | Compra de prueba                             | Revisar el flujo completo antes de anunciar la tienda |
 
+Los pasos 2 a 4 cambian según lo que vendes: la sección 15 los explica uno por uno para cada rubro, con un producto de ejemplo.
+
+**Desde un celular:**
+- El menú se abre con el botón **☰**, arriba a la izquierda. Desliza la lista para llegar a las últimas secciones, como
+  **Config. de tienda** y **Config. general**.
+- Las variantes de un producto se ven como fichas, una debajo de otra, en vez de una tabla. Donde esta guía dice «fila», es la
+  ficha de esa variante.
+
 ## 4. Configuración general (`Config. general`)
 
 Todo se guarda con **Guardar cambios**, al pie de la página, sin importar en qué pestaña estés.
@@ -93,14 +102,16 @@ Las claves secretas nunca se muestran. El campo dice «Configurado» o «No conf
 
 El rubro le dice al panel qué sugerirte. No limita nada: puedes vender lo que quieras.
 
-| Rubro | Atributos | Características que sugiere en el producto | Filtros |
-|---|---|---|---|
-| Vestuario | Talla (XS a XXL) y Color | Material, Cuidados, Origen | Material |
-| Calzado | Número (35 a 45) y Color | Material, Suela, Origen | Material |
-| Cosméticos | Tono y Contenido, sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel |
-| Ferretería | Medida y Largo, sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje |
-| Alimentos | Tamaño y Sabor, sin valores: los agregas tú | Ingredientes, Alérgenos, Peso neto, Conservación, Duración, Información nutricional | Ninguno |
-| Otro | Ninguno | Ninguna | Ninguno |
+| Rubro | Atributos, y cómo se eligen | Características que sugiere en el producto | Filtros | Beneficios que sugiere |
+|---|---|---|---|---|
+| Vestuario | Talla (botones, XS a XXL) y Color (círculos, 13 colores) | Material, Cuidados, Origen | Material | Despacho a domicilio, Cambios de talla, Compra segura, Te ayudamos a elegir |
+| Calzado | Número (botones, 35 a 45) y Color (círculos, 13 colores) | Material, Suela, Origen | Material | Despacho a domicilio, Cambios de número, Compra segura, Te ayudamos a elegir |
+| Cosméticos | Tono (círculos) y Contenido (botones), sin valores: los agregas tú | Ingredientes, Modo de uso, Tipo de piel, Advertencias, Contenido neto | Tipo de piel | Despacho a domicilio, Productos originales, Compra segura, Asesoría |
+| Ferretería | Medida y Largo (listas), sin valores: los agregas tú | Material, Medidas, Peso, Voltaje, Potencia, Garantía | Material, Voltaje | Despacho a domicilio, Retiro en tienda, Compra segura, Asesoría técnica |
+| Alimentos | Tamaño y Sabor (botones), sin valores: los agregas tú | Ingredientes, Alérgenos, Peso neto, Conservación, Duración, Información nutricional | Ninguno | Despacho a domicilio, Retiro en tienda, Listo para regalar, Compra segura |
+| Otro | Ninguno | Ninguna | Ninguno | Ninguno |
+
+**Qué hacer después con cada uno:** la sección 15 tiene los pasos de cada rubro, con un producto de ejemplo.
 
 Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya están puestos. Para elegirlo o cambiarlo:
 
@@ -129,10 +140,10 @@ Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya e
 - **Colores de marca:** primario, secundario, acento y oscuro. Si aparece «Contraste bajo» bajo un color, hay
   textos de la tienda que cuestan leer con él, por ejemplo el texto blanco de los botones sobre el primario.
   Puedes guardarlo igual, pero conviene un tono más oscuro hasta que el aviso desaparezca.
-- **Secciones del inicio:** cada una se enciende o apaga, con título y límite de productos:
+- **Secciones del home:** cada una se enciende o apaga. Las de categorías y productos llevan título y **Cantidad a mostrar**:
   - **Banner principal:** muestra los banners activos.
   - **Categorías.**
-  - **Productos nuevos:** usa además «Días», que es cuántos días se considera nuevo un producto.
+  - **Productos nuevos:** usa además **Días como nuevo**, que es cuántos días se considera nuevo un producto.
   - **Destacados:** muestra los productos marcados como «Destacado».
   - **Ofertas:** los productos con una oferta vigente (sección 6, «Oferta»).
   - **Banda de beneficios.**
@@ -189,8 +200,9 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
 | Logo | 36 px de alto en el encabezado | 108 px de alto, hasta unos 430 px de ancho | PNG con fondo transparente | Hasta 30 KB |
 | Favicon | Pestaña del navegador, a 16 o 32 px | 512×512 px | PNG | Hasta 30 KB |
 
-- **Formatos aceptados:** JPG, PNG, GIF y WebP, de hasta 10 MB por archivo y 25 MB por guardado. Las fotos HEIC
-  del iPhone no se aceptan: expórtalas a JPG.
+- **Formatos aceptados:** JPG, PNG, GIF y WebP, de hasta 10 MB por archivo y 25 MB por guardado. Si te pasas, el panel te
+  dice cuánto pesan y no guarda nada: guarda con menos fotos y agrega las demás después. Las fotos HEIC del iPhone no se
+  aceptan: expórtalas a JPG.
 - **El peso importa:** la tienda no achica ni comprime las imágenes, así que cada cliente descarga el archivo tal
   como lo subes. Para bajarlo, exporta en WebP con calidad 75–80, por ejemplo con squoosh.app.
 - **Producto:** deja el producto centrado y con margen, sobre fondo blanco o claro.
@@ -436,8 +448,8 @@ un labial en varios tonos o un tornillo en varias medidas. Cada combinación (po
 - **SKU, Precio, Stock** y **Peso (kg):** el peso se usa en las tarifas de envío «Por peso».
 - **Precio normal:** llénalo solo si la variante está rebajada; la tienda lo muestra tachado junto al precio. Tiene
   que ser mayor que el precio.
-- **Foto:** una de las fotos del producto. Al elegir esa variante en la tienda, la ficha muestra su foto. Si quitas
-  la foto de la galería, la variante queda sin foto.
+- **Foto:** una de las fotos del producto, numeradas en el orden de la tarjeta **Imágenes**. Al elegir esa variante en la
+  tienda, la ficha muestra su foto. Si quitas la foto de la galería, la variante queda sin foto.
 - **Activa:** una variante inactiva no se vende ni aparece en la tienda.
 - **Guardar** se habilita cuando cambias algo en la fila. **Eliminar** pide confirmación; una variante con ventas no se
   elimina: desactívala.
@@ -859,3 +871,291 @@ revisión del código, no de pruebas en producción.
 9. **El texto fijo de las páginas legales espera la revisión de asesoría legal,** y no se puede cambiar desde el
     panel. Una política propia (cambios por talla, productos que no se aceptan de vuelta, plazos de preparación)
     hoy no tiene dónde escribirse.
+
+## 15. Configurar la tienda según su rubro
+
+Esta sección te lleva desde una tienda recién creada hasta tu primer producto a la venta. Primero haz los pasos comunes y
+después solo los de tu rubro: [Vestuario](#vestuario), [Calzado](#calzado), [Cosméticos](#cosméticos),
+[Ferretería](#ferretería), [Alimentos](#alimentos) u [Otro](#otro).
+
+Los nombres, precios y medidas son ejemplos: cámbialos por los tuyos. Los envíos y los pagos se configuran aparte (secciones 7 y
+8); aquí aparecen solo cuando tu rubro necesita algo especial. Si trabajas desde un celular, lee antes «Desde un celular», en la
+sección 3. Si tu tienda está conectada a UvoPOS, el SKU, el precio y el stock de cada variante vienen del POS: lee antes «Con
+UvoPOS conectado», en la sección 6.
+
+### Pasos comunes a todos los rubros
+
+1. Entra a tu panel, en `https://<tu tienda>/admin/login`.
+2. En el menú, pulsa **Config. de tienda**.
+3. Mira la tarjeta **Rubro**, arriba. Si **Rubro de la tienda** no es el tuyo, ábrelo y elígelo. Aparece el aviso «Rubro
+   guardado», y no hace falta guardar nada más.
+4. Si ves el botón **Agregar lo sugerido**, púlsalo, revisa la lista y pulsa **Agregar**. Si dice «Tu tienda ya tiene todo lo
+   sugerido», ya está hecho. Con «Otro» no hay nada que agregar.
+5. Baja a la tarjeta **Beneficios** y pulsa **Usar los sugeridos**. Se llenan los cuatro. Con «Otro» el botón no aparece:
+   escríbelos tú o déjalos vacíos.
+6. Lee los cuatro. Son promesas a tus compradores: en los que no cumplas, pulsa **Vaciar** o cambia el texto.
+7. Al final de la página, pulsa **Guardar cambios**. Aparece «Configuración de tienda guardada», y los beneficios ya se ven en la
+   portada. Si no aparecen, enciende **Mostrar banda de beneficios** en la tarjeta **Secciones del home** y guarda de nuevo.
+8. En el menú, pulsa **Config. general** y abre la pestaña **Moneda**.
+9. Si los precios que vas a cargar ya llevan IVA, enciende **Los precios ya incluyen impuesto** y pulsa **Guardar cambios**. Una
+   tienda nueva lo trae apagado y suma el 19 %: un producto cargado a $5.990 se cobra a $7.128.
+
+**Antes de seguir, tres cosas que valen para todos:**
+- **No elimines los valores que no vendes.** La tienda muestra solo las tallas, colores o tamaños que usa algún producto. Si
+  eliminas uno sugerido, la tarjeta Rubro lo vuelve a ofrecer.
+- **Marca solo los atributos que ese producto usa.** Un labial usa Tono y no Contenido. Todas las variantes de un producto usan
+  los mismos atributos, y después no se pueden cambiar sin eliminarlas.
+- **Las variantes nuevas parten con stock 0.** Mientras no les pongas stock, el comprador las ve agotadas.
+
+### Vestuario
+
+**Ya tienes:** Talla (XS a XXL), Color (13 colores) y el filtro Material. **Te falta:** la guía de tallas y los productos.
+
+**Ejemplo:** «Polera básica», en tallas S, M y L, negra y blanca.
+
+1. En el menú, pulsa **Categorías** y después **Nueva categoría**.
+2. En **Nombre**, escribe `Poleras`.
+3. Baja a la tarjeta **Guía de tallas** y, en **Imagen de la guía**, elige la imagen con tus medidas. Si todas tus prendas usan
+   las mismas, súbela solo en la categoría padre: sirve también para sus subcategorías.
+4. En **Indicaciones (opcional)**, escribe las mismas medidas: `S: 96 cm de pecho. M: 100 cm. L: 104 cm.`
+5. Pulsa **Guardar**. La categoría queda en la lista.
+6. En el menú, pulsa **Productos** y después **Nuevo producto**.
+7. En **Tipo de producto**, elige **Con variantes**. No se puede cambiar después.
+8. En **Nombre**, escribe `Polera básica`, y en **Categoría** elige «Poleras».
+9. En la tarjeta **Características**, bajo «Sugeridas para tu rubro», pulsa **Material**. En **Valor 1**, escribe `Algodón`.
+   Repite con **Cuidados** y **Origen** si tienes el dato.
+10. En la tarjeta **Imágenes**, elige la **Imagen destacada** y, en **Galería**, una foto de cada color.
+11. Pulsa **Guardar**. El producto se abre de nuevo, con la sección **Variantes** al final.
+12. En «1. Elige los valores», marca S, M y L en Talla, y Negro y Blanco en Color.
+13. En **Precio de las variantes nuevas**, escribe `9990` y pulsa **Generar 6 combinaciones**. Aparecen seis filas en la tabla.
+14. En cada fila, escribe el **Stock**, elige la **Foto** de su color y pulsa **Guardar**. «Foto 2» es la segunda de la tarjeta
+    **Imágenes**, contando desde la izquierda.
+15. Abre el producto en tu tienda. Debes ver los círculos de color, los botones de talla y **Guía de tallas**. En **Tienda**, los
+    filtros Talla, Color y Material muestran este producto.
+
+**Ten en cuenta**
+- **«Cambios de talla»** es uno de los beneficios sugeridos. Déjalo solo si de verdad cambias prendas: las condiciones de ese
+  cambio hoy no se pueden escribir en las páginas legales (sección 14, punto 9).
+- **Escribe el material siempre igual.** «Algodón» y «Algodón 100 %» son dos opciones distintas en el filtro.
+- **Otras tallas**, como `38` o `Única`: agrégalas en **Atributos**, en «Nuevo valor de Talla».
+
+### Calzado
+
+**Ya tienes:** Número (35 a 45), Color (13 colores) y el filtro Material. **Te falta:** la guía de números y los
+productos.
+
+**Ejemplo:** «Zapatilla urbana», del 38 al 41, en negro.
+
+1. En el menú, pulsa **Categorías** y después **Nueva categoría**.
+2. En **Nombre**, escribe `Zapatillas`.
+3. En la tarjeta **Guía de tallas**, elige la **Imagen de la guía**: una tabla con el largo del pie en centímetros por número.
+4. En **Indicaciones (opcional)**, escribe las mismas medidas: `38: 24 cm. 39: 24,5 cm. 40: 25 cm. 41: 26 cm.` Pulsa **Guardar**.
+5. En el menú, pulsa **Productos** y después **Nuevo producto**.
+6. En **Tipo de producto**, elige **Con variantes**. No se puede cambiar después.
+7. En **Nombre**, escribe `Zapatilla urbana`, y en **Categoría** elige «Zapatillas». Si tiene marca, elígela en **Marca** o
+   créala con **Crear marca**.
+8. En **Características**, pulsa **Material** y escribe `Cuero`. Pulsa **Suela** y escribe `Goma`.
+9. En **Imágenes**, elige la **Imagen destacada** y las de la **Galería**, y pulsa **Guardar**. El producto se abre de nuevo.
+10. En «1. Elige los valores», marca 38, 39, 40 y 41 en Número, y Negro en Color.
+11. En **Precio de las variantes nuevas**, escribe `39990` y pulsa **Generar 4 combinaciones**.
+12. En cada fila de la tabla, escribe el **Stock** y pulsa **Guardar**.
+13. Abre el producto en tu tienda. Debes ver los números como botones y **Guía de tallas**. Un número sin stock se ve tachado.
+
+**Ten en cuenta**
+- **«Cambios de número»** es uno de los beneficios sugeridos. Déjalo solo si lo cumples: sus condiciones hoy no se pueden
+  escribir en las páginas legales (sección 14, punto 9).
+- **Números que no están,** como los de niños o un `38,5`: en **Atributos**, escríbelo en **Nuevo valor de Número** y pulsa
+  **Agregar valor**. Queda al final: con la flecha **subir** de su fila, llévalo a su lugar. Ese es el orden que verá el
+  comprador.
+- El botón dice siempre «Guía de tallas», también en calzado.
+- **También vendes ropa:** elige el rubro Vestuario y pulsa **Agregar lo sugerido**. Conservas Número y sumas Talla.
+
+### Cosméticos
+
+**Ya tienes:** Tono y Contenido, sin valores, y el filtro Tipo de piel. **Te falta:** tus tonos con su color, tus contenidos y los
+productos.
+
+**Ejemplo:** «Labial mate», en dos tonos, y «Crema hidratante», de 50 ml y 100 ml.
+
+1. En el menú, pulsa **Atributos**.
+2. En **Tono**, escribe `Rojo intenso` en **Nuevo valor de Tono**.
+3. Pulsa el cuadro **Color**, al lado, y elige el color más parecido al tono real. Es el círculo que verá el comprador.
+4. Pulsa **Agregar valor**. El tono queda en la lista, con su círculo. Repite desde el paso 2 con `Rosa palo`.
+5. En **Contenido**, escribe `50 ml` en **Nuevo valor de Contenido** y pulsa **Agregar valor**. Repite con `100 ml`.
+6. En el menú, pulsa **Categorías** y después **Nueva categoría**. En **Nombre**, escribe `Labiales` y pulsa **Guardar**. Repite
+   con `Cremas`.
+
+**El labial**
+
+7. En el menú, pulsa **Productos** y después **Nuevo producto**. En **Tipo de producto**, elige **Con variantes**.
+8. En **Nombre**, escribe `Labial mate`. En **Categoría**, elige «Labiales». En **Marca**, elige la marca o créala con **Crear marca**.
+9. En **Características**, pulsa **Ingredientes** y pega la lista completa en **Valor 1**. Repite con **Modo de uso** y
+   **Advertencias**.
+10. En **Imágenes**, elige la **Imagen destacada** y, en **Galería**, una foto de cada tono. Pulsa **Guardar**.
+11. En «1. Elige los valores», marca los dos tonos. En Contenido no marques nada.
+12. En **Precio de las variantes nuevas**, escribe `7990` y pulsa **Generar 2 combinaciones**.
+13. En cada fila, escribe el **Stock**, elige la **Foto** de ese tono y pulsa **Guardar**. «Foto 2» es la segunda de la tarjeta
+    **Imágenes**, contando desde la izquierda.
+
+**La crema**
+
+14. Crea otro producto **Con variantes**: `Crema hidratante`, en «Cremas».
+15. En **Características**, pulsa **Tipo de piel** y escribe `Seca`. Si también sirve para piel mixta, pulsa **Agregar
+    característica**, escribe otra vez `Tipo de piel` y, en el valor, `Mixta`. Una fila por tipo: así aparece en los dos filtros.
+16. Completa las imágenes y pulsa **Guardar**.
+17. En «1. Elige los valores», marca 50 ml y 100 ml. En Tono no marques nada.
+18. Escribe el precio y pulsa **Generar 2 combinaciones**. En la tabla, corrige el **Precio** de la de 100 ml, escribe el
+    **Stock** de las dos y pulsa **Guardar** en cada fila.
+19. Abre los dos productos en tu tienda. El labial muestra círculos, y al elegir un tono cambia la foto. La crema muestra botones,
+    y en **Tienda** aparece al filtrar por Tipo de piel: Seca.
+
+**Ten en cuenta**
+- **Elige el color de cada tono antes de agregarlo.** Si no lo cambias, queda negro o con el del tono anterior; se corrige con el
+  lápiz de la fila. Usa también un nombre claro, porque cada pantalla muestra los colores distinto.
+- **No enciendas como filtro Ingredientes, Modo de uso ni Advertencias,** aunque el panel te deje cuando el texto es corto: son
+  textos propios de cada producto, y el filtro mostraría una frase por cada uno.
+- **«Productos originales»** es uno de los beneficios sugeridos. Déjalo solo si vendes productos de la marca o de su distribuidor.
+
+### Ferretería
+
+**Ya tienes:** Medida y Largo, sin valores, y los filtros Material y Voltaje. **Te falta:** tus medidas, los productos y, si
+vendes algo que no se puede despachar, el retiro en tienda.
+
+**Ejemplo:** «Tornillo para madera», por medida y largo; «Cable 2,5 mm», por rollo; y «Saco de cemento 25 kg», solo con retiro.
+
+1. En el menú, pulsa **Atributos**.
+2. En **Medida**, escribe `4 mm` en **Nuevo valor de Medida** y pulsa **Agregar valor**. Repite con `5 mm`.
+3. En **Largo**, escribe `30 mm` en **Nuevo valor de Largo** y pulsa **Agregar valor**. Repite con `50 mm`.
+4. Pulsa **Nuevo atributo**. En **Nombre**, escribe `Rollo`; en **Cómo se elige en la tienda**, deja **Botones**; pulsa
+   **Guardar**. Es para el cable: así sus rollos no se mezclan con el largo de los tornillos en los filtros.
+5. En **Nuevo valor de Rollo**, agrega `10 m`, `25 m` y `100 m`, uno por vez.
+6. En el menú, pulsa **Categorías** y crea con **Nueva categoría** las que uses: `Fijaciones`, `Electricidad` y `Construcción`.
+
+**El tornillo**
+
+7. En el menú, pulsa **Productos** y después **Nuevo producto**. En **Tipo de producto**, elige **Con variantes**.
+8. En **Nombre**, escribe `Tornillo para madera`, y en **Categoría** elige «Fijaciones».
+9. En **Características**, pulsa **Material** y escribe `Acero zincado`.
+10. Completa las imágenes y pulsa **Guardar**. El producto se abre de nuevo.
+11. En «1. Elige los valores», marca tus medidas y tus largos. En Rollo no marques nada.
+12. Escribe el precio y pulsa **Generar 4 combinaciones**. En cada fila, completa **Precio**, **Stock** y **Peso (kg)**, y pulsa
+    **Guardar**.
+
+**El cable**
+
+13. Crea otro producto **Con variantes**: `Cable 2,5 mm`, en «Electricidad».
+14. En **Características**, pulsa **Voltaje** y escribe `220 V`. Completa las imágenes y pulsa **Guardar**.
+15. En «1. Elige los valores», marca los tres valores de Rollo. En Medida y Largo no marques nada.
+16. Escribe el precio y pulsa **Generar 3 combinaciones**. En cada fila, completa el **Precio** de ese rollo, el **Stock** y el
+    **Peso (kg)**, y pulsa **Guardar**.
+
+**El cemento, que solo se retira.** Necesitas una zona de envío ya creada (sección 7).
+
+17. En el menú, pulsa **Métodos de envío** y después **Nuevo método**.
+18. En **Nombre**, escribe `Retiro en tienda`; en **Código**, `retiro`; y en **Tipo**, elige **Retiro en tienda**.
+19. En **Descripción**, escribe la dirección y el horario. Es lo que lee el comprador. Pulsa **Guardar**.
+20. En el menú, pulsa **Tarifas de envío** y después **Nueva tarifa**. Elige el método «Retiro en tienda» y tu zona, escribe un
+    nombre, elige **Gratis** en **Tipo de tarifa** y pulsa **Guardar**. Repite por cada zona desde donde te compren.
+21. En **Productos**, pulsa **Nuevo producto** y deja **Producto simple**.
+22. Escribe `Saco de cemento 25 kg`, elige «Construcción» y completa el **Precio** y el **Stock**.
+23. En la tarjeta **Despacho**, enciende **Solo retiro en tienda** y escribe `25` en **Peso (kg)**. Si aparece un aviso de que
+    nadie podrá comprarlo, falta el método o la tarifa de los pasos 17 a 20.
+24. Completa las imágenes y pulsa **Guardar**.
+25. Abre los tres productos en tu tienda. El tornillo muestra dos listas, el cable tres botones y el cemento dice «Solo retiro en
+    tienda». Agrega el cemento al carrito: en el checkout queda solo el retiro.
+
+**Ten en cuenta**
+- **No se vende por metro ni por kilo:** la tienda vende unidades enteras. Usa medidas fijas, como los rollos del ejemplo.
+- **Quien lleva un producto de solo retiro, retira todo su pedido,** también lo que sí se despacha.
+- **Escribe los valores siempre igual.** «220 V» y «220 volts» son dos opciones distintas en el filtro.
+- **El peso importa** si tus tarifas son «Por peso»: un producto sin peso cuenta como 0 kg.
+
+### Alimentos
+
+**Ya tienes:** Tamaño y Sabor, sin valores. No hay filtros de características encendidos. **Te falta:** tus tamaños y sabores, los
+productos y, si preparas pedidos para un día, el día de entrega o de retiro.
+
+**Ejemplo:** «Caja de bombones», de 6 y 12 unidades, en dos sabores, y «Torta de chocolate», que se retira un día elegido.
+
+1. En el menú, pulsa **Atributos**.
+2. En **Tamaño**, escribe `6 unidades` en **Nuevo valor de Tamaño** y pulsa **Agregar valor**. Repite con `12 unidades`.
+3. En **Sabor**, escribe `Leche` en **Nuevo valor de Sabor** y pulsa **Agregar valor**. Repite con `Amargo`.
+4. En el menú, pulsa **Categorías** y crea con **Nueva categoría** las que uses: `Bombones` y `Tortas`.
+
+**La caja de bombones**
+
+5. En el menú, pulsa **Productos** y después **Nuevo producto**. En **Tipo de producto**, elige **Con variantes**.
+6. En **Nombre**, escribe `Caja de bombones`, y en **Categoría** elige «Bombones».
+7. En **Características**, pulsa **Ingredientes** y pega la lista completa en **Valor 1**.
+8. Pulsa **Alérgenos** y escribe, por ejemplo, `Leche, soya. Puede contener nueces.`
+9. Repite con **Conservación** (`Entre 16 y 20 °C, sin sol directo`), **Duración** (`30 días desde la elaboración`), **Peso neto**
+   e **Información nutricional**.
+10. Completa las imágenes y pulsa **Guardar**. El producto se abre de nuevo.
+11. En «1. Elige los valores», marca los dos tamaños y los dos sabores.
+12. Escribe el precio y pulsa **Generar 4 combinaciones**. En cada fila, completa el **Precio** y el **Stock**, y pulsa **Guardar**.
+
+**La torta, que se retira un día elegido.** Necesitas una zona de envío ya creada (sección 7).
+
+13. En el menú, pulsa **Métodos de envío** y después **Nuevo método**.
+14. En **Nombre**, escribe `Retiro en tienda`; en **Código**, `retiro`; y en **Tipo**, elige **Retiro en tienda**.
+15. En **Descripción**, escribe la dirección y el horario. Es lo que lee el comprador.
+16. En la tarjeta **Día de retiro**, enciende **El comprador elige el día en que retira**. Aparecen los demás campos.
+17. En **Días en que se retira**, marca los días que atiendes.
+18. En **Días de preparación**, escribe cuántos días necesitas: con `2`, lo comprado hoy se retira desde pasado mañana. En **Hora
+    de corte (opcional)**, pon desde qué hora el pedido cuenta como del día siguiente, por ejemplo `14:00`.
+19. Pulsa **Guardar**.
+20. Al pie de **Métodos de envío**, en **Días sin entregas ni retiros**, elige cada feriado o día de vacaciones y pulsa **Cerrar
+    este día**.
+21. En el menú, pulsa **Tarifas de envío** y después **Nueva tarifa**. Elige el método «Retiro en tienda» y tu zona, escribe un
+    nombre, elige **Gratis** en **Tipo de tarifa** y pulsa **Guardar**. Repite por cada zona desde donde te compren.
+22. En **Productos**, pulsa **Nuevo producto** y deja **Producto simple**.
+23. Escribe `Torta de chocolate`, elige «Tortas» y completa las características, el **Precio** y el **Stock**.
+24. En la tarjeta **Despacho**, enciende **Solo retiro en tienda**: una torta no viaja bien en un courier. Pulsa **Guardar**.
+25. Abre la torta en tu tienda, agrégala al carrito y llega hasta el paso «Pago» del checkout. Debe quedar solo el retiro, con la
+    lista **Día de retiro**.
+
+**Si también despachas para un día elegido:** en un método de despacho, la tarjeta se llama **Día de entrega** y se configura
+igual.
+
+**Ten en cuenta**
+- **El día se pide por método, no por producto.** Quien compra solo bombones con ese método también elige un día, y la preparación
+  es la misma para todos. Pon la del producto que más tarda.
+- **No enciendas «Alérgenos» como filtro.** Mostraría los productos que **contienen** nueces, no los que no las tienen. Para eso
+  crea otra característica, como `Apto para`, con una fila por valor (`Sin gluten`, `Vegano`), y enciéndela en **Filtros**.
+- **Cajas con sabores a elección:** no existen. Vende surtidos fijos, o pide los sabores en las notas del pedido; en ese caso, la
+  tienda no controla el stock de cada sabor.
+- **Vencimiento y lotes:** la tienda no los lleva. Contrólalos por fuera y baja el stock de lo que venció.
+- **Venta por gramo o por kilo:** no existe. Usa paquetes fijos, como «250 g» y «500 g».
+- **Sellos «ALTO EN»:** no tienen un campo propio. Ponlos en una foto de la galería o en una característica. Qué debes mostrar en
+  tu caso, confírmalo con tu asesoría legal.
+- **«Listo para regalar»** invita a dejar un mensaje en las notas del pedido. Déjalo solo si incluyes ese mensaje en el paquete.
+
+### Otro
+
+**Ya tienes:** nada. El panel no sugiere atributos, características, filtros ni beneficios: los creas tú una vez. Si tu negocio se
+parece a uno de los otros rubros, elige ese: no limita lo que vendes y te ahorra estos pasos.
+
+**Ejemplo:** una joyería, con «Anillo de plata» en medidas 12, 14 y 16.
+
+1. Piensa qué **elige** el comprador al comprar, y qué solo **lee**. Lo que elige es un atributo (la medida del anillo). Lo que lee
+   es una característica (el material).
+2. En el menú, pulsa **Atributos** y después **Nuevo atributo**.
+3. En **Nombre**, escribe `Medida`. En **Cómo se elige en la tienda**, elige **Botones** para pocos valores cortos, **Color** para
+   círculos de color o **Lista** para muchos valores. Pulsa **Guardar**.
+4. En **Nuevo valor de Medida**, escribe `12` y pulsa **Agregar valor**. Repite con `14` y `16`.
+5. En el menú, pulsa **Categorías** y después **Nueva categoría**. En **Nombre**, escribe `Anillos` y pulsa **Guardar**.
+6. En el menú, pulsa **Productos** y después **Nuevo producto**. En **Tipo de producto**, elige **Con variantes**. Si lo que
+   vendes no tiene opciones, deja **Producto simple** y completa ahí el precio y el stock.
+7. En **Nombre**, escribe `Anillo de plata`, y en **Categoría** elige «Anillos».
+8. En la tarjeta **Características**, pulsa **Agregar característica**. En **Característica 1**, escribe `Material`; en **Valor
+   1**, `Plata 950`. En los productos siguientes, el panel te sugiere los nombres que ya usaste.
+9. Completa las imágenes y pulsa **Guardar**. El producto se abre de nuevo.
+10. En «1. Elige los valores», marca las tres medidas. Escribe el precio y pulsa **Generar 3 combinaciones**.
+11. En cada fila, escribe el **Stock** y pulsa **Guardar**.
+12. En el menú, pulsa **Filtros**. En la fila «Material», enciende **Mostrar como filtro**.
+13. Abre el anillo en tu tienda. Debes ver las medidas como botones. En **Tienda**, aparecen los filtros Medida y Material.
+
+**Ten en cuenta**
+- **Escribe los beneficios a mano** en **Config. de tienda → Beneficios**: ícono, título y descripción. Sin título no aparecen.
+- **La guía de tallas sirve para cualquier rubro.** Una joyería puede subir una para medir el dedo (sección 6, «Guía de tallas»).
+- **Si después cambias a otro rubro,** no se borra nada de lo que creaste.

@@ -84,4 +84,40 @@ describe('useAdminShippingRatesStore', () => {
     await expect(useAdminShippingRatesStore.getState().fetch({})).rejects.toThrow('network error')
     expect(useAdminShippingRatesStore.getState().loading).toBe(false)
   })
+
+  // Al cambiar rápido de filtro, las respuestas pueden llegar en otro orden.
+  it('keeps the last filter even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminShippingRatesStore } = await import('./useAdminShippingRatesStore')
+    let answerOld!: (data: ShippingRateDto[]) => void
+    vi.mocked(adminApi.shippingRates.list)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce([rate({ id: 2 })])
+
+    const old = useAdminShippingRatesStore.getState().fetch({})
+    await useAdminShippingRatesStore.getState().fetch({ methodId: 2 })
+    answerOld([rate({ id: 1 }), rate({ id: 2 })])
+    await old
+
+    expect(useAdminShippingRatesStore.getState().rates.map((r) => r.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older request and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminShippingRatesStore } = await import('./useAdminShippingRatesStore')
+    let answerLast!: (data: ShippingRateDto[]) => void
+    vi.mocked(adminApi.shippingRates.list)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminShippingRatesStore.getState().fetch({})
+    const last = useAdminShippingRatesStore.getState().fetch({ methodId: 2 })
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminShippingRatesStore.getState().loading).toBe(true)
+
+    answerLast([rate({ id: 2 })])
+    await last
+    expect(useAdminShippingRatesStore.getState().loading).toBe(false)
+    expect(useAdminShippingRatesStore.getState().rates.map((r) => r.id)).toEqual([2])
+  })
 })

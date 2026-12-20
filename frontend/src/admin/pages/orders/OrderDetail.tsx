@@ -55,7 +55,9 @@ export default function OrderDetail() {
     fetchDetail(Number(id)).catch(() => toast.error('No se pudo cargar la orden'))
   }, [id, fetchDetail])
 
-  if (loading || !order) {
+  // La orden del store puede ser todavía la anterior (recién se entra, o esta no cargó): con ella a la vista, «Cancelar» o
+  // «Reembolsar» se aplicarían a la que no es.
+  if (loading || !order || order.id !== Number(id)) {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 

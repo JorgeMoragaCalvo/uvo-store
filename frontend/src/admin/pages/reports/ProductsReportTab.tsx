@@ -16,32 +16,74 @@ function formatCurrency(value: number) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(value)
 }
 
+// Una tabla que no cargó se vacía y lo dice: dejaba las filas del período anterior bajo las fechas nuevas, y «Sin datos»
+// parecería que no hubo ventas.
+const LOAD_FAILED = 'No se pudo cargar. Cambia las fechas o recarga la página.'
+
 export default function ProductsReportTab({ dateRange }: { dateRange: ReportDateRangeParams }) {
   const [summary, setSummary] = useState<ProductsSummaryDto | null>(null)
   const [rows, setRows] = useState<Page<ProductReportRowDto> | null>(null)
-  const [byCategory, setByCategory] = useState<CategoryRevenueDto[]>([])
+  const [rowsFailed, setRowsFailed] = useState(false)
+  // null: no se pudo cargar.
+  const [byCategory, setByCategory] = useState<CategoryRevenueDto[] | null>([])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
 
+  // Al escribir en el buscador o cambiar el período salen varias consultas seguidas y pueden responder en otro orden. Solo
+  // cuenta la última: la respuesta, o el error, de una anterior se descarta.
   useEffect(() => {
-    adminApi.reports.products.summary({ ...dateRange, search: search || undefined }).then(setSummary).catch(() => setSummary(null))
+    let cancelled = false
+    adminApi.reports.products
+      .summary({ ...dateRange, search: search || undefined })
+      .then((result) => {
+        if (!cancelled) setSummary(result)
+      })
+      .catch(() => {
+        if (!cancelled) setSummary(null)
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.startDate, dateRange.endDate, search])
 
   useEffect(() => {
+    let cancelled = false
     adminApi.reports.products
       .list({ ...dateRange, search: search || undefined, page })
-      .then(setRows)
-      .catch(() => toast.error('No se pudo cargar el reporte de productos'))
+      .then((result) => {
+        if (cancelled) return
+        setRows(result)
+        setRowsFailed(false)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setRows(null)
+        setRowsFailed(true)
+        toast.error('No se pudo cargar el reporte de productos')
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.startDate, dateRange.endDate, search, page])
 
   useEffect(() => {
+    let cancelled = false
     adminApi.reports.products
       .byCategory(dateRange)
-      .then(setByCategory)
-      .catch(() => toast.error('No se pudo cargar el desglose por categoría'))
+      .then((result) => {
+        if (!cancelled) setByCategory(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setByCategory(null)
+        toast.error('No se pudo cargar el desglose por categoría')
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.startDate, dateRange.endDate])
 
@@ -111,10 +153,10 @@ export default function ProductsReportTab({ dateRange }: { dateRange: ReportDate
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows?.content.length === 0 && (
+            {(rowsFailed || rows?.content.length === 0) && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                  Sin datos.
+                  {rowsFailed ? LOAD_FAILED : 'Sin datos.'}
                 </TableCell>
               </TableRow>
             )}
@@ -153,14 +195,14 @@ export default function ProductsReportTab({ dateRange }: { dateRange: ReportDate
               </TableRow>
             </TableHeader>
             <TableBody>
-              {byCategory.length === 0 && (
+              {!byCategory?.length && (
                 <TableRow>
                   <TableCell colSpan={4} className="py-6 text-center text-muted-foreground">
-                    Sin datos.
+                    {byCategory === null ? LOAD_FAILED : 'Sin datos.'}
                   </TableCell>
                 </TableRow>
               )}
-              {byCategory.map((category) => (
+              {byCategory?.map((category) => (
                 <TableRow key={category.id}>
                   <TableCell className="font-medium">{category.name}</TableCell>
                   <TableCell>{category.productsCount}</TableCell>

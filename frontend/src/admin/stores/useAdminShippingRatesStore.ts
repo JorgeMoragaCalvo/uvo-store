@@ -10,15 +10,21 @@ interface AdminShippingRatesState {
   toggleStatus: (id: number) => Promise<void>
 }
 
+// Al cambiar rápido de filtro salen varias consultas seguidas y pueden responder en otro orden.
+// Solo cuenta la última: la respuesta, o el error, de una anterior se descarta.
+let lastFetch = 0
+
 export const useAdminShippingRatesStore = create<AdminShippingRatesState>((set, get) => ({
   rates: [],
   loading: false,
   fetch: async (params) => {
+    const current = ++lastFetch
     set({ loading: true })
     try {
       const rates = await adminApi.shippingRates.list(params)
-      set({ rates, loading: false })
+      if (current === lastFetch) set({ rates, loading: false })
     } catch (err) {
+      if (current !== lastFetch) return
       set({ loading: false })
       throw err
     }

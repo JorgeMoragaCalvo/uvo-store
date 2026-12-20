@@ -13,6 +13,10 @@ interface AdminOutboxState {
 }
 
 export const useAdminOutboxStore = create<AdminOutboxState>((set, get) => {
+  // Al pasar rápido de página salen varias consultas seguidas y pueden responder en otro orden. Solo cuenta la última:
+  // la respuesta, o el error, de una anterior se descarta.
+  let lastFetch = 0
+
   // Ya no está fallida: sale de la lista sin volver a pedirla.
   function drop(id: number) {
     const data = get().data
@@ -31,11 +35,13 @@ export const useAdminOutboxStore = create<AdminOutboxState>((set, get) => {
     data: null,
     loading: false,
     fetchFailed: async (page) => {
+      const current = ++lastFetch
       set({ loading: true })
       try {
         const data = await adminApi.outbox.failed(page)
-        set({ data, loading: false })
+        if (current === lastFetch) set({ data, loading: false })
       } catch (err) {
+        if (current !== lastFetch) return
         set({ loading: false })
         throw err
       }

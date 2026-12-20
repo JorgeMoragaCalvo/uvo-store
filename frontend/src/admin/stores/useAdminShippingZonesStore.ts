@@ -10,15 +10,21 @@ interface AdminShippingZonesState {
   toggleStatus: (id: number) => Promise<void>
 }
 
+// Al escribir en el buscador salen varias consultas seguidas y pueden responder en otro orden.
+// Solo cuenta la última: la respuesta, o el error, de una anterior se descarta.
+let lastFetch = 0
+
 export const useAdminShippingZonesStore = create<AdminShippingZonesState>((set, get) => ({
   zones: [],
   loading: false,
   fetch: async (search) => {
+    const current = ++lastFetch
     set({ loading: true })
     try {
       const zones = await adminApi.shippingZones.list(search)
-      set({ zones, loading: false })
+      if (current === lastFetch) set({ zones, loading: false })
     } catch (err) {
+      if (current !== lastFetch) return
       set({ loading: false })
       throw err
     }

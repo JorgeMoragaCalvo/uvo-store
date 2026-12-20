@@ -125,6 +125,8 @@ export default function ProductForm() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [featuredImage, setFeaturedImage] = useState<File | null>(null)
   const [galleryImages, setGalleryImages] = useState<File[]>([])
+  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key.
+  const [fileInputsKey, setFileInputsKey] = useState(0)
   // Kept as full DTOs, not just urls: `id` is what the delete endpoint needs and `isFeatured` is
   // what tells the admin which photo the storefront and the product listing actually show.
   const [existingImages, setExistingImages] = useState<ProductImageDto[]>([])
@@ -283,6 +285,11 @@ export default function ProductForm() {
       } else {
         const created = await adminApi.products.create(data)
         if (isVariable) {
+          // React conserva este formulario al pasar a la edición: sin olvidar las fotos ya subidas, el siguiente «Guardar»
+          // las subía otra vez.
+          setFeaturedImage(null)
+          setGalleryImages([])
+          setFileInputsKey((key) => key + 1)
           // Las variantes se agregan en la edición: el producto tiene que existir antes.
           toast.success('Producto creado. Ahora agrega sus variantes')
           navigate(`/admin/products/${created.id}/edit`)
@@ -729,6 +736,7 @@ export default function ProductForm() {
                 <ImageHelp label="Imagen destacada" kind="product" />
               </div>
               <Input
+                key={`featured-${fileInputsKey}`}
                 id="featuredImage"
                 type="file"
                 accept="image/*"
@@ -743,6 +751,7 @@ export default function ProductForm() {
                 <ImageHelp label="Galería" kind="productGallery" />
               </div>
               <Input
+                key={`gallery-${fileInputsKey}`}
                 id="images"
                 type="file"
                 accept="image/*"

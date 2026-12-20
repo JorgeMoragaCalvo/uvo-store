@@ -15,6 +15,10 @@ interface AdminProductsState {
 }
 
 export const useAdminProductsStore = create<AdminProductsState>((set, get) => {
+  // Al escribir en el buscador salen varias consultas seguidas y pueden responder en otro orden. Solo cuenta la última:
+  // la respuesta, o el error, de una anterior se descarta.
+  let lastFetch = 0
+
   function dropRow(id: number) {
     const data = get().data
     if (data) {
@@ -26,11 +30,13 @@ export const useAdminProductsStore = create<AdminProductsState>((set, get) => {
     data: null,
     loading: false,
     fetch: async (params) => {
+      const current = ++lastFetch
       set({ loading: true })
       try {
         const data = await adminApi.products.list(params)
-        set({ data, loading: false })
+        if (current === lastFetch) set({ data, loading: false })
       } catch (err) {
+        if (current !== lastFetch) return
         set({ loading: false })
         throw err
       }

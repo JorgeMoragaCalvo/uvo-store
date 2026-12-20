@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -151,5 +151,38 @@ describe('CategoriesList: eliminar o descontinuar', () => {
       ),
     )
     expect(screen.getByText('Hija')).toBeInTheDocument()
+  })
+
+  // Las respuestas pueden llegar en otro orden: las vigentes pisaban a las descontinuadas, con «Restaurar» al lado.
+  it('«Ver descontinuadas» enseguida de abrir la lista no termina mostrando las vigentes', async () => {
+    const requests: { resolve: (data: CategoryDto[]) => void; reject: (error: unknown) => void }[] = []
+    vi.mocked(adminApi.categories.list).mockImplementation(
+      () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    )
+    const actor = userEvent.setup()
+    renderList()
+    await actor.click(screen.getByRole('button', { name: 'Ver descontinuadas' }))
+
+    await act(async () => requests[1].resolve([category({ active: false })]))
+    await act(async () => requests[0].resolve([category({ id: 1, name: 'Vigente' })]))
+
+    expect(screen.getByText('Temporada')).toBeInTheDocument()
+    expect(screen.queryByText('Vigente')).not.toBeInTheDocument()
+  })
+
+  it('el error de la vista anterior no se avisa en la nueva', async () => {
+    const requests: { resolve: (data: CategoryDto[]) => void; reject: (error: unknown) => void }[] = []
+    vi.mocked(adminApi.categories.list).mockImplementation(
+      () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    )
+    const actor = userEvent.setup()
+    renderList()
+    await actor.click(screen.getByRole('button', { name: 'Ver descontinuadas' }))
+
+    await act(async () => requests[0].reject({ message: 'timeout' }))
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await act(async () => requests[1].resolve([category({ active: false })]))
+    expect(screen.getByText('Temporada')).toBeInTheDocument()
   })
 })

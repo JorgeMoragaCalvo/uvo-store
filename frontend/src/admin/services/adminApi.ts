@@ -3,6 +3,7 @@ import type { BankTransfer, Page } from '@/types/api'
 import type { BusinessType } from '@/utils/businessTypes'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
+import { UploadTooLargeError, uploadSizeError } from '@/admin/services/uploadLimits'
 import type {
   Attribute,
   AttributeRequest,
@@ -77,6 +78,13 @@ client.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  return config
+})
+
+// Aquí y no en cada pantalla: vale para todo lo que sube imágenes (productos, categorías, banners, tienda y usuarios).
+client.interceptors.request.use((config) => {
+  const problem = config.data instanceof FormData ? uploadSizeError(config.data) : null
+  if (problem) throw new UploadTooLargeError(problem)
   return config
 })
 

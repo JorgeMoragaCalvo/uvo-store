@@ -28,12 +28,27 @@ import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
 const MAX_COMBINATIONS = 100
 
 const NATIVE_SELECT =
-  'h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'h-9 rounded-md border border-input bg-transparent px-2 text-base md:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
-// La combinación y las acciones quedan fijas a los lados: con la tabla desplazada se sigue viendo de qué fila se trata y
+// Con ancho suficiente es una tabla; si no (un teléfono, una tableta vertical), cada variante es una ficha con sus campos
+// hacia abajo. Manda el ancho del editor (@container) y no el de la pantalla, porque el menú lateral le quita espacio. En
+// un teléfono, las columnas fijas dejaban 12 px para el precio y el stock.
+//
+// En la tabla, la combinación y las acciones quedan fijas a los lados: desplazada, se sigue viendo de qué fila se trata y
 // su «Guardar». Con fondo propio, para que lo que pasa por debajo no se transparente.
-const STICKY_START = 'sticky left-0 z-10 border-r bg-background'
-const STICKY_END = 'sticky right-0 z-10 border-l bg-background'
+const STICKY_START = '@2xl:sticky @2xl:left-0 @2xl:z-10 @2xl:border-r @2xl:bg-background'
+const STICKY_END = '@2xl:sticky @2xl:right-0 @2xl:z-10 @2xl:border-l @2xl:bg-background'
+const CELL = 'p-0 @2xl:table-cell @2xl:p-2'
+const FIELD_CELL = `flex min-w-0 flex-col items-start gap-1 ${CELL}`
+
+/** El nombre del campo en la ficha; en la tabla lo dice el encabezado. El lector de pantalla ya lo lee en cada campo. */
+function CardLabel({ children }: { children: string }) {
+  return (
+    <span aria-hidden="true" className="text-xs text-muted-foreground @2xl:hidden">
+      {children}
+    </span>
+  )
+}
 
 /** attributeId → valueId: una variante vista por sus valores. */
 type Combination = Record<number, number>
@@ -485,7 +500,7 @@ export default function VariationsEditor({
           )}
 
           {variations.length > 0 && (
-            <section aria-labelledby="variant-table-title" className="flex flex-col gap-3">
+            <section aria-labelledby="variant-table-title" className="@container flex flex-col gap-3">
               <h3 id="variant-table-title" className="text-sm font-medium">
                 3. Ajusta cada variante
               </h3>
@@ -493,9 +508,9 @@ export default function VariationsEditor({
                 «Precio normal» es el precio tachado: llénalo solo si la variante está rebajada. Una variante inactiva no
                 se vende ni aparece en la tienda.
               </p>
-              <div className="overflow-x-auto rounded-md border">
-                <Table>
-                  <TableHeader>
+              <div className="overflow-x-auto @2xl:rounded-md @2xl:border">
+                <Table className="block @2xl:table">
+                  <TableHeader className="hidden @2xl:table-header-group">
                     <TableRow>
                       <TableHead className={STICKY_START}>Combinación</TableHead>
                       <TableHead>SKU</TableHead>
@@ -508,7 +523,7 @@ export default function VariationsEditor({
                       <TableHead className={`${STICKY_END} text-right`}>Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody className="flex flex-col gap-3 @2xl:table-row-group [&_tr:last-child]:border @2xl:[&_tr:last-child]:border-0">
                     {rows.map((variation) => {
                       const label = labelOf(variation)
                       const draft = draftOf(variation)
@@ -517,9 +532,12 @@ export default function VariationsEditor({
                       const hintId = `variation-${variation.id}-pos-hint`
                       const swatch = swatchOf(variation, allAttributes)
                       return (
-                        <TableRow key={variation.id}>
-                          <TableCell className={STICKY_START}>
-                            <div className="flex items-center gap-2 whitespace-nowrap">
+                        <TableRow
+                          key={variation.id}
+                          className="grid grid-cols-2 gap-3 rounded-md border p-3 @2xl:table-row @2xl:rounded-none @2xl:border-0 @2xl:border-b"
+                        >
+                          <TableCell className={`col-span-2 ${CELL} ${STICKY_START}`}>
+                            <div className="flex items-center gap-2 whitespace-normal @2xl:whitespace-nowrap">
                               {swatch && (
                                 <span
                                   aria-hidden="true"
@@ -536,68 +554,74 @@ export default function VariationsEditor({
                               </p>
                             )}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={`col-span-2 ${FIELD_CELL}`}>
+                            <CardLabel>SKU</CardLabel>
                             <Input
                               aria-label={`SKU de ${label}`}
-                              className="w-32"
+                              className="w-full @2xl:w-32"
                               value={draft.sku}
                               disabled={linked}
                               aria-describedby={linked ? hintId : undefined}
                               onChange={(event) => edit(variation, { sku: event.target.value })}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Precio</CardLabel>
                             <Input
                               aria-label={`Precio de ${label}`}
                               type="number"
                               min="1"
                               step="1"
-                              className="w-24"
+                              className="w-full @2xl:w-24"
                               value={draft.price}
                               disabled={linked}
                               aria-describedby={linked ? hintId : undefined}
                               onChange={(event) => edit(variation, { price: event.target.value })}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Precio normal</CardLabel>
                             <Input
                               aria-label={`Precio normal de ${label}`}
                               type="number"
                               min="1"
                               step="1"
-                              className="w-24"
+                              className="w-full @2xl:w-24"
                               value={draft.compareAtPrice}
                               onChange={(event) => edit(variation, { compareAtPrice: event.target.value })}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Stock</CardLabel>
                             <Input
                               aria-label={`Stock de ${label}`}
                               type="number"
                               min="0"
                               step="1"
-                              className="w-20"
+                              className="w-full @2xl:w-20"
                               value={draft.stock}
                               disabled={linked}
                               aria-describedby={linked ? hintId : undefined}
                               onChange={(event) => edit(variation, { stock: event.target.value })}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Peso (kg)</CardLabel>
                             <Input
                               aria-label={`Peso en kg de ${label}`}
                               type="number"
                               min="0"
                               step="0.01"
-                              className="w-20"
+                              className="w-full @2xl:w-20"
                               value={draft.weight}
                               onChange={(event) => edit(variation, { weight: event.target.value })}
                             />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Foto</CardLabel>
                             <select
                               aria-label={`Foto de ${label}`}
-                              className={`${NATIVE_SELECT} w-28`}
+                              className={`${NATIVE_SELECT} w-full @2xl:w-28`}
                               value={draft.imageId}
                               onChange={(event) => edit(variation, { imageId: event.target.value })}
                             >
@@ -609,14 +633,15 @@ export default function VariationsEditor({
                               ))}
                             </select>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={FIELD_CELL}>
+                            <CardLabel>Activa</CardLabel>
                             <Switch
                               aria-label={`Activa: ${label}`}
                               checked={draft.active}
                               onCheckedChange={(checked) => edit(variation, { active: checked })}
                             />
                           </TableCell>
-                          <TableCell className={STICKY_END}>
+                          <TableCell className={`col-span-2 ${CELL} ${STICKY_END}`}>
                             <div className="flex justify-end gap-1">
                               <Button
                                 type="button"

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { toast } from 'sonner'
 import OrdersList from './OrdersList'
 import adminApi from '@/admin/services/adminApi'
+import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
 import type { AdminOrderSummary } from '@/admin/types/admin'
+import type { Page } from '@/types/api'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -37,6 +40,7 @@ function renderList() {
 describe('OrdersList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAdminOrdersStore.setState({ data: null, loading: false })
     vi.mocked(adminApi.orders.list).mockResolvedValue({ content: [order], totalElements: 1, totalPages: 1, number: 0, size: 20 })
   })
 
@@ -70,5 +74,28 @@ describe('OrdersList', () => {
     expect(adminApi.orders.list).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryDate: '2027-02-13', page: 1 }))
     await user.click(screen.getByRole('button', { name: 'Todos los días' }))
     expect(adminApi.orders.list).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryDate: undefined }))
+  })
+
+  // Las respuestas pueden llegar en otro orden: la de la pestaña anterior pisaba la de la elegida.
+  it('muestra las órdenes de la última pestaña elegida aunque la respuesta anterior llegue después', async () => {
+    const requests: { tab?: string; resolve: (data: Page<AdminOrderSummary>) => void; reject: (error: unknown) => void }[] = []
+    vi.mocked(adminApi.orders.list).mockImplementation(
+      (params) => new Promise((resolve, reject) => requests.push({ tab: params.tab, resolve, reject })),
+    )
+    const page = (content: AdminOrderSummary[]) => ({ content, totalElements: content.length, totalPages: 1, number: 0, size: 20 })
+    const user = userEvent.setup()
+    renderList()
+    await user.click(screen.getByRole('tab', { name: 'Pagadas' }))
+    await user.click(screen.getByRole('tab', { name: 'Pendientes' }))
+    expect(requests.map((request) => request.tab)).toEqual(['all', 'paid', 'pending'])
+
+    await act(async () => requests[0].reject({ message: 'timeout' }))
+    expect(toast.error).not.toHaveBeenCalled()
+    await act(async () => requests[2].resolve(page([{ ...order, id: 8, orderNumber: 'ORD-8' }])))
+    expect(await screen.findByRole('link', { name: 'ORD-8' })).toBeInTheDocument()
+    await act(async () => requests[1].resolve(page([order])))
+
+    expect(screen.getByRole('link', { name: 'ORD-8' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'ORD-7' })).not.toBeInTheDocument()
   })
 })

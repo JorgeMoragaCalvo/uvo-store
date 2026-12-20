@@ -345,3 +345,30 @@ test('tienda: abre la guía de tallas desde la ficha, y sin guía no hay botón'
   await openProduct(page, SLUG, OTHER_PRODUCT.name)
   await expect(page.getByRole('button', { name: 'Guía de tallas' })).toHaveCount(0)
 })
+
+// Un teléfono chico. El menú no se desplazaba y dejaba fuera las últimas secciones; y en la tabla de variantes, las
+// columnas fijas tapaban el precio y el stock.
+test('panel en un celular: cada variante es una ficha, y el menú llega a la última sección', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await restorePanelSession(page, SLUG, shop.session)
+  await page.goto(storeUrl(SLUG, `/admin/products/${shop.productId}/edit`))
+
+  const stock = page.getByLabel('Stock de Azul / L', { exact: true })
+  await stock.fill('6')
+  // El campo se ve entero, al lado del de peso y no debajo de una columna fija.
+  expect((await stock.boundingBox())?.width).toBeGreaterThan(100)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Guardar Azul / L', exact: true }).click()
+  await expect(page.getByText('Variante guardada')).toBeVisible()
+
+  // El aviso queda abajo: con la página al final, no tapa su último botón.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const notice = await page.locator('[data-sonner-toast]').first().boundingBox()
+  const last = await page.locator('#admin-main button').last().boundingBox()
+  expect(last!.y + last!.height).toBeLessThanOrEqual(notice!.y)
+
+  await page.getByRole('button', { name: 'Abrir menú' }).click()
+  await page.getByRole('dialog', { name: 'UvoStore Admin' }).getByRole('link', { name: 'Config. general' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/settings\/general$/)
+})

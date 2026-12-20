@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -230,5 +230,69 @@ describe('ProductsList: eliminar o descontinuar', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
     expect(screen.getByText('Crema facial')).toBeInTheDocument()
+  })
+})
+
+/**
+ * Cada letra escrita en el buscador pide la lista de nuevo, y las respuestas pueden llegar en otro orden: la de la lista
+ * completa pisaba la de la búsqueda, y quedaban a la vista productos que no calzaban con lo escrito.
+ */
+describe('ProductsList: buscar', () => {
+  const taza = product({ id: 8, name: 'Taza sin marca', slug: 'taza-sin-marca' })
+  const crema = product()
+
+  /** Las consultas quedan pendientes: cada prueba decide cuál se responde primero. */
+  function pending() {
+    const requests: { search?: string; resolve: (data: Page<ProductDto>) => void; reject: (error: unknown) => void }[] = []
+    vi.mocked(adminApi.products.list).mockImplementation(
+      (params) => new Promise((resolve, reject) => requests.push({ search: params.search, resolve, reject })),
+    )
+    return requests
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAdminProductsStore.setState({ data: null, loading: false })
+  })
+
+  it('keeps the result of what was typed last, even if an older response arrives later', async () => {
+    const requests = pending()
+    const user = userEvent.setup()
+    renderList()
+    await user.type(screen.getByRole('textbox', { name: 'Buscar productos' }), 'c')
+    expect(requests.map((request) => request.search)).toEqual([undefined, 'c'])
+
+    await act(async () => requests[1].resolve(page([crema])))
+    expect(await screen.findByText('Crema facial')).toBeInTheDocument()
+    await act(async () => requests[0].resolve(page([taza, crema])))
+
+    expect(screen.getByText('Crema facial')).toBeInTheDocument()
+    expect(screen.queryByText('Taza sin marca')).not.toBeInTheDocument()
+  })
+
+  it('does not show an older response while the last one is on its way', async () => {
+    const requests = pending()
+    const user = userEvent.setup()
+    renderList()
+    await user.type(screen.getByRole('textbox', { name: 'Buscar productos' }), 'c')
+
+    await act(async () => requests[0].resolve(page([taza, crema])))
+    expect(screen.queryByText('Taza sin marca')).not.toBeInTheDocument()
+
+    await act(async () => requests[1].resolve(page([crema])))
+    expect(await screen.findByText('Crema facial')).toBeInTheDocument()
+  })
+
+  it('ignores the failure of an older request, but not of the last one', async () => {
+    const requests = pending()
+    const user = userEvent.setup()
+    renderList()
+    await user.type(screen.getByRole('textbox', { name: 'Buscar productos' }), 'cr')
+
+    await act(async () => requests[0].reject({ message: 'timeout' }))
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await act(async () => requests[2].reject({ message: 'timeout' }))
+    expect(toast.error).toHaveBeenCalledWith('No se pudieron cargar los productos')
   })
 })

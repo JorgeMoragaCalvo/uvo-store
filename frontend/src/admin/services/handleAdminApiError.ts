@@ -1,4 +1,5 @@
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
+import { UploadTooLargeError } from '@/admin/services/uploadLimits'
 import { NETWORK_ERROR_MESSAGE } from '@/services/errors'
 
 interface AxiosLikeError {
@@ -43,11 +44,13 @@ export function handleAdminApiError(error: AxiosLikeError): Promise<never> {
 // pone "Network Error" o "timeout of …", y con una respuesta que no es del backend (un 502 del proxy, en
 // HTML), "Request failed with status code 502". Así el respaldo en español de cada pantalla casi nunca se
 // veía. Ahora:
+// - no se envió porque las imágenes pesan demasiado → ese texto, que dice cuánto;
 // - sin respuesta → un texto de red en español;
 // - 4xx de negocio, permisos y validación → el mensaje del backend, que está pensado para el usuario;
 // - 404 y 5xx → nada, para que cada pantalla diga en contexto qué no se pudo hacer. El 404 trae el texto de
 //   la excepción de Java ("Order 42 not found") y el 500, un genérico que no dice qué falló.
 function adminMessage(error: AxiosLikeError): string | undefined {
+  if (error instanceof UploadTooLargeError) return error.message
   if (!error.response) return NETWORK_ERROR_MESSAGE
   const status = error.response.status ?? 0
   if (status === 404 || status >= 500) return undefined

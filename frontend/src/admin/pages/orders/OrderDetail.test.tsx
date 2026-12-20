@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import OrderDetail from './OrderDetail'
 import adminApi from '@/admin/services/adminApi'
@@ -386,3 +386,76 @@ describe('OrderDetail: entrega', () => {
     expect(screen.queryByText(/Día de (entrega|retiro)/)).not.toBeInTheDocument()
   })
 })
+
+/**
+ * Abrir una orden, volver y abrir otra enseguida. La ficha muestra solo la orden de la dirección: con la anterior a la
+ * vista, «Cancelar» o «Reembolsar» se aplicarían a la que no es.
+ */
+describe('OrderDetail: pasar de una orden a otra', () => {
+  const other = order([], { id: 11, orderNumber: 'ORD-11' })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+  })
+
+  /** Abre la 10 y enseguida la 11. Las consultas quedan pendientes: cada prueba decide cuál se responde primero. */
+  async function openTwo(beforeLeaving?: (requests: Pending[]) => Promise<void>) {
+    const requests: Pending[] = []
+    vi.mocked(adminApi.orders.getById).mockImplementation(
+      () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Link to="/admin/orders/11">Abrir la otra</Link>
+        <Routes>
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await beforeLeaving?.(requests)
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Abrir la otra' }))
+    return requests
+  }
+
+  it('conserva la última aunque la anterior responda después', async () => {
+    const requests = await openTwo()
+
+    await act(async () => requests[1].resolve(other))
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+    await act(async () => requests[0].resolve(order([])))
+
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+  })
+
+  it('no muestra la anterior mientras carga la última, ni si la última falla', async () => {
+    const requests = await openTwo(async (pending) => {
+      await act(async () => pending[0].resolve(order([])))
+      expect(screen.getByRole('heading', { name: 'ORD-10' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('heading', { name: 'ORD-10' })).not.toBeInTheDocument()
+
+    await act(async () => requests[1].reject({ message: 'timeout' }))
+
+    expect(toast.error).toHaveBeenCalledWith('No se pudo cargar la orden')
+    expect(screen.queryByRole('heading', { name: 'ORD-10' })).not.toBeInTheDocument()
+  })
+
+  it('una acción de la anterior que termina tarde no la trae de vuelta', async () => {
+    let finish!: (updated: AdminOrderDetail) => void
+    const requests = await openTwo(async (pending) => {
+      await act(async () => pending[0].resolve(order([])))
+      void useAdminOrdersStore.getState().applyDetailUpdate(() => new Promise((resolve) => (finish = resolve)))
+    })
+    await act(async () => requests[1].resolve(other))
+
+    await act(async () => finish(order([], { status: 'CANCELLED' })))
+
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+  })
+})
+
+interface Pending {
+  resolve: (detail: AdminOrderDetail) => void
+  reject: (error: unknown) => void
+}

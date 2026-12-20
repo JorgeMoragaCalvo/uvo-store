@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import ProductForm from './ProductForm'
 import adminApi from '@/admin/services/adminApi'
@@ -614,6 +614,66 @@ describe('ProductForm type', () => {
     expect(formData.has('stock')).toBe(false)
     expect(toast.success).toHaveBeenCalledWith('Producto creado. Ahora agrega sus variantes')
     expect(navigateMock).toHaveBeenCalledWith('/admin/products/42/edit')
+  })
+
+  // Al crear, se pasa de /new a /:id/edit y React conserva el formulario: las fotos seguían elegidas, y el siguiente
+  // «Guardar» las subía otra vez (de 2 a 4).
+  it('does not upload the photos again when saving after creating a product with variants', async () => {
+    const created = product({ id: 42, productType: 'variable', price: null, images: [image(), image({ id: 11, isFeatured: false })] })
+    vi.mocked(adminApi.products.create).mockResolvedValue(created)
+    vi.mocked(adminApi.products.getById).mockResolvedValue(created)
+    vi.mocked(adminApi.products.update).mockResolvedValue(created)
+    const router = createMemoryRouter(
+      [
+        { path: '/admin/products/new', element: <ProductForm /> },
+        { path: '/admin/products/:id/edit', element: <ProductForm /> },
+      ],
+      { initialEntries: ['/admin/products/new'] },
+    )
+    navigateMock.mockImplementationOnce((to: string) => void router.navigate(to))
+    const user = userEvent.setup()
+    render(<RouterProvider router={router} />)
+
+    await user.click(screen.getByRole('radio', { name: /con variantes/i }))
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Polera')
+    await user.upload(screen.getByLabelText(/^imagen destacada$/i), new File(['a'], 'portada.png', { type: 'image/png' }))
+    await user.upload(screen.getByLabelText(/^galería$/i), new File(['b'], 'detalle.png', { type: 'image/png' }))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [createData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect((createData.get('featuredImage') as File).name).toBe('portada.png')
+    expect(createData.getAll('images')).toHaveLength(1)
+
+    // Ya en la edición, los dos campos están vacíos: las fotos se ven arriba, con su «Quitar».
+    expect(await screen.findByLabelText<HTMLInputElement>(/^reemplazar destacada$/i)).toHaveProperty('files.length', 0)
+    expect(screen.getByLabelText(/^añadir a galería$/i)).toHaveProperty('files.length', 0)
+    expect(screen.getAllByRole('button', { name: /^quitar$/i })).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(adminApi.products.update).toHaveBeenCalledTimes(1)
+    const [id, updateData] = vi.mocked(adminApi.products.update).mock.calls[0]
+    expect(id).toBe(42)
+    expect(updateData.has('featuredImage')).toBe(false)
+    expect(updateData.has('images')).toBe(false)
+  })
+
+  // Si el servidor rechaza el producto, las fotos siguen elegidas: no hay que buscarlas de nuevo.
+  it('keeps the chosen photos when creating fails', async () => {
+    vi.mocked(adminApi.products.create).mockRejectedValue({ message: 'Ya existe un producto con ese nombre' })
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.click(screen.getByRole('radio', { name: /con variantes/i }))
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Polera')
+    await user.upload(screen.getByLabelText(/^galería$/i), new File(['b'], 'detalle.png', { type: 'image/png' }))
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(toast.error).toHaveBeenCalledWith('Ya existe un producto con ese nombre')
+    expect(screen.getByLabelText(/^galería$/i)).toHaveProperty('files.length', 1)
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+    const [retry] = vi.mocked(adminApi.products.create).mock.calls[1]
+    expect(retry.getAll('images')).toHaveLength(1)
   })
 
   it('does not offer to change the type when editing', async () => {

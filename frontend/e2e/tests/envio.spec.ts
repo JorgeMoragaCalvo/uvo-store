@@ -116,10 +116,13 @@ test('el despacho viene marcado, y se cobra', async ({ page }, testInfo) => {
   await expectAccessible(page, testInfo, 'checkout-entrega')
 
   const desktop = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(choice).toBeVisible()
-  // Nada se sale por el costado: en el celular, la página no se desplaza hacia el lado.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  // Nada se sale por el costado: en el celular, la página no se desplaza hacia el lado. Con 360 px, el más angosto de los
+  // comunes, el campo del cupón la ensanchaba.
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(choice).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  }
   await testInfo.attach('checkout-entrega-celular.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
   if (desktop) await page.setViewportSize(desktop)
 

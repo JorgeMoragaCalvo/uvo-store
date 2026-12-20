@@ -44,7 +44,8 @@ export default function CustomerDetail() {
     fetchDetail(Number(id)).catch(() => toast.error('No se pudo cargar el cliente'))
   }, [id, fetchDetail])
 
-  if (loading || !customer) {
+  // El cliente del store puede ser todavía el anterior: recién se entra, o este no cargó.
+  if (loading || !customer || customer.id !== Number(id)) {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 

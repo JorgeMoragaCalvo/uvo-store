@@ -13,15 +13,21 @@ interface AdminCategoriesState {
   restore: (id: number) => Promise<void>
 }
 
+// Al pasar rápido de las vigentes a las descontinuadas salen varias consultas seguidas y pueden responder en otro orden.
+// Solo cuenta la última: la respuesta, o el error, de una anterior se descarta.
+let lastFetch = 0
+
 export const useAdminCategoriesStore = create<AdminCategoriesState>((set, get) => ({
   categories: [],
   loading: false,
   fetch: async (discontinued = false) => {
+    const current = ++lastFetch
     set({ loading: true })
     try {
       const categories = await adminApi.categories.list(discontinued)
-      set({ categories, loading: false })
+      if (current === lastFetch) set({ categories, loading: false })
     } catch (err) {
+      if (current !== lastFetch) return
       set({ loading: false })
       throw err
     }
