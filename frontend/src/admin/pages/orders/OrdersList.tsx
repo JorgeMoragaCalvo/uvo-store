@@ -10,6 +10,7 @@ import { formatDeliveryDate } from '@/utils/deliveryDate'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
 
 const TABS = [
@@ -38,6 +39,7 @@ function formatCurrency(value: number) {
 export default function OrdersList() {
   const data = useAdminOrdersStore((state) => state.data)
   const loading = useAdminOrdersStore((state) => state.loading)
+  const failed = useAdminOrdersStore((state) => state.failed)
   const fetchList = useAdminOrdersStore((state) => state.fetchList)
 
   const [tab, setTab] = useState('all')
@@ -45,12 +47,14 @@ export default function OrdersList() {
   // V47. AAAA-MM-DD: las órdenes para entregar o retirar ese día. Vacío, todas.
   const [deliveryDate, setDeliveryDate] = useState('')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetchList({ tab, search: search || undefined, deliveryDate: deliveryDate || undefined, page }).catch(() =>
       toast.error('No se pudieron cargar las órdenes'),
     )
-  }, [fetchList, tab, search, deliveryDate, page])
+  }, [fetchList, tab, search, deliveryDate, page, attempt])
 
   return (
     <div className="flex flex-col gap-4">
@@ -142,6 +146,9 @@ export default function OrdersList() {
                       Cargando…
                     </TableCell>
                   </TableRow>
+                )}
+                {failed && (
+                  <LoadFailedRow colSpan={7} message="No se pudieron cargar las órdenes." onRetry={() => setAttempt((count) => count + 1)} />
                 )}
                 {!loading && data?.content.length === 0 && (
                   <TableRow>

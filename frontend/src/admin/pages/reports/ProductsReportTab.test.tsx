@@ -135,4 +135,32 @@ describe('ProductsReportTab', () => {
     expect(screen.getByText('Noviembre')).toBeInTheDocument()
     expect(screen.queryByText('No se pudo cargar. Cambia las fechas o recarga la página.')).not.toBeInTheDocument()
   })
+
+  // Seguía en la página 3 del período anterior: si el nuevo tenía menos, decía «Sin datos» aunque hubiera ventas.
+  it('al cambiar el período vuelve a la página 1, sin pedir antes la página anterior', async () => {
+    vi.mocked(adminApi.reports.products.list).mockResolvedValue({ ...page([row(7, 'Crema facial')]), totalElements: 41, totalPages: 3 })
+    const user = userEvent.setup()
+    const { rerender } = render(<ProductsReportTab dateRange={NOVEMBER} />)
+    await user.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    expect(adminApi.reports.products.list).toHaveBeenLastCalledWith({ ...NOVEMBER, search: undefined, page: 2 })
+    vi.mocked(adminApi.reports.products.list).mockClear()
+
+    rerender(<ProductsReportTab dateRange={DECEMBER} />)
+
+    expect(await screen.findByText('Página 1 de 3 · 41 resultados')).toBeInTheDocument()
+    expect(vi.mocked(adminApi.reports.products.list).mock.calls).toEqual([[{ ...DECEMBER, search: undefined, page: 1 }]])
+  })
+
+  // Las tarjetas quedaban cargando para siempre, sin aviso. Los otros dos reportes ya lo decían (PROD-24b).
+  it('si el resumen no carga, lo dice, y el aviso se va cuando vuelve a cargar', async () => {
+    vi.mocked(adminApi.reports.products.summary).mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValue(summary(71))
+    const { rerender } = render(<ProductsReportTab dateRange={NOVEMBER} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el resumen del período.')
+    expect(screen.getAllByText('Sin datos')).toHaveLength(4)
+
+    rerender(<ProductsReportTab dateRange={DECEMBER} />)
+    expect(await screen.findByText('71')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

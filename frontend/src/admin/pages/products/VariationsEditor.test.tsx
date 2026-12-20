@@ -110,6 +110,26 @@ describe('VariationsEditor', () => {
     expect(await screen.findByRole('link', { name: 'Atributos' })).toHaveAttribute('href', '/admin/attributes')
   })
 
+  // Decía «Todavía no tienes atributos» y mandaba a crearlos otra vez.
+  it('says so when the attributes do not load, and lets the merchant retry', async () => {
+    vi.mocked(adminApi.attributes.list).mockReset().mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValue([color, talla])
+    renderEditor([variation(1, 21, 11)])
+
+    expect(await screen.findByText('No se pudieron cargar los atributos.')).toBeInTheDocument()
+    expect(screen.queryByText(/Todavía no tienes atributos/)).not.toBeInTheDocument()
+    // Las variantes siguen ahí: editarlas no depende de los atributos.
+    expect(screen.getByDisplayValue('POL-ROJO-S')).toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    // Y quedan marcados los valores que ya usan, como en una carga normal.
+    expect(await screen.findByRole('checkbox', { name: 'Rojo' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'S' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Azul' })).not.toBeChecked()
+    // Reintentar los atributos no vuelve a pedir los vínculos.
+    expect(adminApi.pos.variantLinks).toHaveBeenCalledTimes(1)
+  })
+
   it('generates only the combinations that are missing, one request each', async () => {
     const existing = variation(100, 21, 12)
     let created = [existing]
@@ -260,6 +280,55 @@ describe('VariationsEditor', () => {
       stock: null,
       compareAtPrice: 15000,
     }))
+  })
+
+  // Se veían como no vinculadas, con sus campos abiertos, y vincular de nuevo una cambiaba su Producto del POS.
+  it('keeps SKU, price and stock locked until it knows which variants are linked', async () => {
+    vi.mocked(adminApi.pos.variantLinks)
+      .mockReset()
+      .mockRejectedValueOnce({ message: 'timeout' })
+      .mockResolvedValue([{ variationId: 100, posProductId: 555 }])
+    const row = variation(100, 21, 12)
+    const other = variation(101, 22, 12)
+    vi.mocked(adminApi.products.variations.update).mockResolvedValue(productWith([{ ...row, compareAtPrice: 15000 }, other]))
+    const user = userEvent.setup()
+    renderEditor([row, other])
+
+    const notice = /^No se pudo saber qué variantes están vinculadas a UvoPOS/
+    expect(await screen.findByText(notice)).toBeInTheDocument()
+    for (const label of ['Rojo / M', 'Azul / M']) {
+      expect(screen.getByLabelText(`SKU de ${label}`)).toBeDisabled()
+      expect(screen.getByLabelText(`Precio de ${label}`)).toBeDisabled()
+      expect(screen.getByLabelText(`Stock de ${label}`)).toBeDisabled()
+    }
+    expect(screen.getByLabelText('Precio de Rojo / M')).toHaveAccessibleDescription(notice)
+    expect(screen.queryByRole('button', { name: 'Vincular' })).not.toBeInTheDocument()
+
+    // Lo que es de la tienda se puede guardar: lo demás va vacío, y el servidor lo conserva.
+    await user.type(screen.getByLabelText('Precio normal de Rojo / M'), '15000')
+    await user.click(screen.getByRole('button', { name: 'Guardar Rojo / M' }))
+    expect(adminApi.products.variations.update).toHaveBeenCalledWith(7, 100, expect.objectContaining({
+      sku: null,
+      price: null,
+      stock: null,
+      compareAtPrice: 15000,
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByText('Producto del POS 555')).toBeInTheDocument()
+    expect(screen.getByLabelText('Precio de Rojo / M')).toBeDisabled()
+    expect(screen.getByLabelText('Precio de Azul / M')).toBeEnabled()
+    expect(screen.queryByText(notice)).not.toBeInTheDocument()
+    expect(adminApi.attributes.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not show the variants as unlinked while it is still asking', async () => {
+    vi.mocked(adminApi.pos.variantLinks).mockReset().mockReturnValue(new Promise(() => {}))
+    renderEditor([variation(100, 21, 12)])
+
+    expect(await screen.findByLabelText('Precio de Rojo / M')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Vincular' })).not.toBeInTheDocument()
   })
 
   it('unlocks the fields when the variant is unlinked from UvoPOS', async () => {

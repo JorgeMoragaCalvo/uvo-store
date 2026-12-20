@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
@@ -48,12 +49,26 @@ export default function OrderDetail() {
   const navigate = useNavigate()
   const order = useAdminOrdersStore((state) => state.detail)
   const loading = useAdminOrdersStore((state) => state.detailLoading)
+  const failedId = useAdminOrdersStore((state) => state.failedDetailId)
   const fetchDetail = useAdminOrdersStore((state) => state.fetchDetail)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!id) return
     fetchDetail(Number(id)).catch(() => toast.error('No se pudo cargar la orden'))
-  }, [id, fetchDetail])
+  }, [id, fetchDetail, attempt])
+
+  if (failedId === Number(id)) {
+    return (
+      <LoadFailedPage
+        message="No se pudo cargar la orden."
+        backLabel="Volver a las órdenes"
+        onBack={() => navigate('/admin/orders')}
+        onRetry={() => setAttempt((count) => count + 1)}
+      />
+    )
+  }
 
   // La orden del store puede ser todavía la anterior (recién se entra, o esta no cargó): con ella a la vista, «Cancelar» o
   // «Reembolsar» se aplicarían a la que no es.

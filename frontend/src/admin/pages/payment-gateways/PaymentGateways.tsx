@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import LoadFailed from '@/admin/components/LoadFailed'
 import { useAdminPaymentGatewaysStore } from '@/admin/stores/useAdminPaymentGatewaysStore'
 import type { PaymentGateway, PaymentGatewayAvailability, PaymentGatewayConfigDto } from '@/admin/types/admin'
 import BankTransferCard from './BankTransferCard'
@@ -135,11 +136,14 @@ export default function PaymentGateways() {
   const configs = useAdminPaymentGatewaysStore((state) => state.configs)
   const availability = useAdminPaymentGatewaysStore((state) => state.availability)
   const loading = useAdminPaymentGatewaysStore((state) => state.loading)
+  const failed = useAdminPaymentGatewaysStore((state) => state.failed)
   const fetch = useAdminPaymentGatewaysStore((state) => state.fetch)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudieron cargar las pasarelas de pago'))
-  }, [fetch])
+  }, [fetch, attempt])
 
   return (
     <div className="flex flex-col gap-4">
@@ -153,17 +157,23 @@ export default function PaymentGateways() {
       {loading ? (
         <p className="text-muted-foreground">Cargando…</p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {GATEWAYS.map((definition) => (
-            <GatewayCard
-              key={definition.gateway}
-              definition={definition}
-              config={configs.find((c) => c.gateway === definition.gateway)}
-              availability={availability.find((a) => a.gateway === definition.gateway)}
-            />
-          ))}
-          <BankTransferCard />
-        </div>
+        <>
+          {/* Sin tarjetas: aparecerían apagadas, y «Guardar» apagaría la que está cobrando. */}
+          {failed && (
+            <LoadFailed message="No se pudieron cargar las pasarelas de pago." onRetry={() => setAttempt((count) => count + 1)} />
+          )}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {!failed && GATEWAYS.map((definition) => (
+              <GatewayCard
+                key={definition.gateway}
+                definition={definition}
+                config={configs.find((c) => c.gateway === definition.gateway)}
+                availability={availability.find((a) => a.gateway === definition.gateway)}
+              />
+            ))}
+            <BankTransferCard />
+          </div>
+        </>
       )}
     </div>
   )

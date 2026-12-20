@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminCustomersStore } from '@/admin/stores/useAdminCustomersStore'
 import type { AdminCustomerStatsDto, AdminCustomerSummaryDto } from '@/admin/types/admin'
@@ -34,11 +35,14 @@ export default function CustomersList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminCustomersStore((state) => state.data)
   const loading = useAdminCustomersStore((state) => state.loading)
+  const failed = useAdminCustomersStore((state) => state.failed)
   const fetchList = useAdminCustomersStore((state) => state.fetchList)
   const remove = useAdminCustomersStore((state) => state.remove)
 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
   const [stats, setStats] = useState<AdminCustomerStatsDto | null>(null)
 
   useEffect(() => {
@@ -47,7 +51,7 @@ export default function CustomersList() {
 
   useEffect(() => {
     fetchList({ search: search || undefined, page }).catch(() => toast.error('No se pudieron cargar los clientes'))
-  }, [fetchList, search, page])
+  }, [fetchList, search, page, attempt])
 
   async function handleDelete(customer: AdminCustomerSummaryDto) {
     try {
@@ -119,6 +123,9 @@ export default function CustomersList() {
                   Cargando…
                 </TableCell>
               </TableRow>
+            )}
+            {failed && (
+              <LoadFailedRow colSpan={6} message="No se pudieron cargar los clientes." onRetry={() => setAttempt((count) => count + 1)} />
             )}
             {!loading && data?.content.length === 0 && (
               <TableRow>

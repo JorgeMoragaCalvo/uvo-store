@@ -6,6 +6,8 @@ import type { AdminUserDto } from '@/admin/types/admin'
 interface AdminUsersState {
   data: Page<AdminUserDto> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   fetchList: (params: UserListParams) => Promise<void>
   remove: (id: number) => Promise<void>
   toggleStatus: (id: number) => Promise<void>
@@ -19,15 +21,16 @@ let lastFetch = 0
 export const useAdminUsersStore = create<AdminUsersState>((set, get) => ({
   data: null,
   loading: false,
+  failed: false,
   fetchList: async (params) => {
     const current = ++lastFetch
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const data = await adminApi.users.list(params)
       if (current === lastFetch) set({ data, loading: false })
     } catch (err) {
       if (current !== lastFetch) return
-      set({ loading: false })
+      set({ data: null, loading: false, failed: true })
       throw err
     }
   },

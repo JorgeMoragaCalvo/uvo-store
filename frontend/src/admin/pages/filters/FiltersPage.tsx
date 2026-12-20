@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import type { SpecFilterDto } from '@/admin/types/admin'
@@ -31,6 +32,9 @@ export default function FiltersPage() {
   const user = useAdminAuthStore((state) => state.user)
   const canManage = hasPermission(user, 'products.manage')
   const [filters, setFilters] = useState<SpecFilterDto[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const saving = useRef(false)
   // Al guardar, la fila cambia de lugar y el navegador suelta el foco: se devuelve al control que se usó.
   const controls = useRef(new Map<string, HTMLButtonElement>())
@@ -42,9 +46,14 @@ export default function FiltersPage() {
       .then(setFilters)
       .catch(() => {
         toast.error('No se pudieron cargar los filtros')
-        setFilters([])
+        setFailed(true)
       })
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
 
   useEffect(() => {
     if (!refocus.current) return
@@ -113,7 +122,8 @@ export default function FiltersPage() {
         </p>
       </div>
 
-      {filters === null && <p className="text-muted-foreground">Cargando…</p>}
+      {failed && <LoadFailed message="No se pudieron cargar los filtros." onRetry={retry} />}
+      {filters === null && !failed && <p className="text-muted-foreground">Cargando…</p>}
       {filters !== null && filters.length === 0 && (
         <p className="text-muted-foreground">
           Todavía no hay características. Agrégalas al crear o editar un producto, en la tarjeta «Características», y

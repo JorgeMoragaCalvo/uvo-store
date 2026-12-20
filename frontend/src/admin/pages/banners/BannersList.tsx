@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminBannersStore } from '@/admin/stores/useAdminBannersStore'
 import type { HomeBannerDto } from '@/admin/types/admin'
 
@@ -23,14 +24,17 @@ export default function BannersList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const banners = useAdminBannersStore((state) => state.banners)
   const loading = useAdminBannersStore((state) => state.loading)
+  const failed = useAdminBannersStore((state) => state.failed)
   const fetch = useAdminBannersStore((state) => state.fetch)
   const remove = useAdminBannersStore((state) => state.remove)
   const toggle = useAdminBannersStore((state) => state.toggle)
   const reorder = useAdminBannersStore((state) => state.reorder)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudieron cargar los banners'))
-  }, [fetch])
+  }, [fetch, attempt])
 
   async function handleDelete(banner: HomeBannerDto) {
     try {
@@ -96,7 +100,10 @@ export default function BannersList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && banners.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={5} message="No se pudieron cargar los banners." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && banners.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   No hay banners.
@@ -104,6 +111,7 @@ export default function BannersList() {
               </TableRow>
             )}
             {!loading &&
+              !failed &&
               banners.map((banner, index) => (
                 <TableRow key={banner.id}>
                   <TableCell>

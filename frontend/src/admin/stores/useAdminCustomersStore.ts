@@ -6,10 +6,15 @@ import type { AdminCustomerDetailDto, AdminCustomerSummaryDto, AdminOrderSummary
 interface AdminCustomersState {
   data: Page<AdminCustomerSummaryDto> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   detail: AdminCustomerDetailDto | null
   detailLoading: boolean
+  // La ficha que no cargó.
+  failedDetailId: number | null
   orders: Page<AdminOrderSummary> | null
   ordersLoading: boolean
+  ordersFailed: boolean
   fetchList: (params: CustomerListParams) => Promise<void>
   fetchDetail: (id: number) => Promise<void>
   fetchOrders: (customerId: number, page: number) => Promise<void>
@@ -28,19 +33,22 @@ let lastDetailFetch = 0
 export const useAdminCustomersStore = create<AdminCustomersState>((set, get) => ({
   data: null,
   loading: false,
+  failed: false,
   detail: null,
   detailLoading: false,
+  failedDetailId: null,
   orders: null,
   ordersLoading: false,
+  ordersFailed: false,
   fetchList: async (params) => {
     const current = ++lastFetch
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const data = await adminApi.customers.list(params)
       if (current === lastFetch) set({ data, loading: false })
     } catch (err) {
       if (current !== lastFetch) return
-      set({ loading: false })
+      set({ data: null, loading: false, failed: true })
       throw err
     }
   },
@@ -48,25 +56,25 @@ export const useAdminCustomersStore = create<AdminCustomersState>((set, get) => 
     const current = ++lastDetailFetch
     // Las órdenes de la ficha anterior, cargadas o en camino, no son de este cliente.
     lastOrdersFetch++
-    set({ detailLoading: true, orders: null, ordersLoading: false })
+    set({ detailLoading: true, failedDetailId: null, orders: null, ordersLoading: false, ordersFailed: false })
     try {
       const detail = await adminApi.customers.getById(id)
       if (current === lastDetailFetch) set({ detail, detailLoading: false })
     } catch (err) {
       if (current !== lastDetailFetch) return
-      set({ detailLoading: false })
+      set({ detailLoading: false, failedDetailId: id })
       throw err
     }
   },
   fetchOrders: async (customerId, page) => {
     const current = ++lastOrdersFetch
-    set({ ordersLoading: true })
+    set({ ordersLoading: true, ordersFailed: false })
     try {
       const orders = await adminApi.customers.getOrders(customerId, page)
       if (current === lastOrdersFetch) set({ orders, ordersLoading: false })
     } catch (err) {
       if (current !== lastOrdersFetch) return
-      set({ ordersLoading: false })
+      set({ orders: null, ordersLoading: false, ordersFailed: true })
       throw err
     }
   },

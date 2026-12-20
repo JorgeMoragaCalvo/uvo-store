@@ -455,6 +455,53 @@ describe('OrderDetail: pasar de una orden a otra', () => {
   })
 })
 
+describe('OrderDetail: la orden no carga', () => {
+  it('lo dice en la página, y deja reintentar o volver', async () => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+    vi.mocked(adminApi.orders.getById).mockRejectedValue({ message: 'timeout' })
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders" element={<p>Lista de órdenes</p>} />
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('No se pudo cargar la orden.')).toBeInTheDocument()
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
+
+    vi.mocked(adminApi.orders.getById).mockResolvedValue(order([]))
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'ORD-10' })).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo cargar la orden.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Volver a las órdenes' }))
+    expect(screen.getByText('Lista de órdenes')).toBeInTheDocument()
+  })
+
+  it('desde el error también se puede volver a la lista', async () => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+    vi.mocked(adminApi.orders.getById).mockRejectedValue({ message: 'timeout' })
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders" element={<p>Lista de órdenes</p>} />
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('No se pudo cargar la orden.')
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Volver a las órdenes' }))
+
+    expect(screen.getByText('Lista de órdenes')).toBeInTheDocument()
+  })
+})
+
 interface Pending {
   resolve: (detail: AdminOrderDetail) => void
   reject: (error: unknown) => void

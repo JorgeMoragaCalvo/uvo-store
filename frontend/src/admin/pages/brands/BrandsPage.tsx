@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import type { BrandDto } from '@/admin/types/admin'
@@ -48,6 +49,9 @@ export default function BrandsPage() {
   const user = useAdminAuthStore((state) => state.user)
   const canManage = hasPermission(user, 'products.manage')
   const [brands, setBrands] = useState<BrandDto[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const [dialog, setDialog] = useState<BrandDialog | null>(null)
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -58,9 +62,14 @@ export default function BrandsPage() {
       .then((list) => setBrands(byName(list)))
       .catch(() => {
         toast.error('No se pudieron cargar las marcas')
-        setBrands([])
+        setFailed(true)
       })
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
 
   function openDialog(next: BrandDialog) {
     setName(next.mode === 'edit' ? next.brand.name : '')
@@ -82,7 +91,8 @@ export default function BrandsPage() {
         toast.success('Marca actualizada')
       } else {
         const created = await adminApi.brands.create({ name: name.trim() })
-        setBrands((prev) => byName([...(prev ?? []), created]))
+        // Sin la lista cargada no se agrega: se vería como la única.
+        setBrands((prev) => prev && byName([...prev, created]))
         toast.success(`Marca «${created.name}» creada`)
       }
       setDialog(null)
@@ -126,7 +136,8 @@ export default function BrandsPage() {
         )}
       </div>
 
-      {brands === null && <p className="text-muted-foreground">Cargando…</p>}
+      {failed && <LoadFailed message="No se pudieron cargar las marcas." onRetry={retry} />}
+      {brands === null && !failed && <p className="text-muted-foreground">Cargando…</p>}
       {brands !== null && brands.length === 0 && (
         <p className="text-muted-foreground">Todavía no hay marcas. Crea la primera aquí o desde un producto.</p>
       )}

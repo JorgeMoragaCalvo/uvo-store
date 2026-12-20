@@ -22,12 +22,21 @@ const LOAD_FAILED = 'No se pudo cargar. Cambia las fechas o recarga la página.'
 
 export default function ProductsReportTab({ dateRange }: { dateRange: ReportDateRangeParams }) {
   const [summary, setSummary] = useState<ProductsSummaryDto | null>(null)
+  const [summaryFailed, setSummaryFailed] = useState(false)
   const [rows, setRows] = useState<Page<ProductReportRowDto> | null>(null)
   const [rowsFailed, setRowsFailed] = useState(false)
   // null: no se pudo cargar.
   const [byCategory, setByCategory] = useState<CategoryRevenueDto[] | null>([])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  // Otro período es otra lista: vuelve a la página 1. Se ajusta al dibujar y no en un efecto, para no pedir antes la página
+  // anterior, que el período nuevo puede no tener.
+  const period = `${dateRange.startDate}/${dateRange.endDate}`
+  const [pagePeriod, setPagePeriod] = useState(period)
+  if (period !== pagePeriod) {
+    setPagePeriod(period)
+    setPage(1)
+  }
   const [exporting, setExporting] = useState(false)
 
   // Al escribir en el buscador o cambiar el período salen varias consultas seguidas y pueden responder en otro orden. Solo
@@ -37,10 +46,14 @@ export default function ProductsReportTab({ dateRange }: { dateRange: ReportDate
     adminApi.reports.products
       .summary({ ...dateRange, search: search || undefined })
       .then((result) => {
-        if (!cancelled) setSummary(result)
+        if (cancelled) return
+        setSummary(result)
+        setSummaryFailed(false)
       })
       .catch(() => {
-        if (!cancelled) setSummary(null)
+        if (cancelled) return
+        setSummary(null)
+        setSummaryFailed(true)
       })
     return () => {
       cancelled = true
@@ -128,6 +141,13 @@ export default function ProductsReportTab({ dateRange }: { dateRange: ReportDate
         </Button>
       </div>
 
+      {/* Como en los otros dos reportes (PROD-24b): si el resumen fallaba, las tarjetas quedaban cargando para siempre. */}
+      {summaryFailed && (
+        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          No se pudo cargar el resumen del período. Vuelve a intentarlo cambiando las fechas o recargando la página.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
           <Card key={card.label}>
@@ -135,7 +155,16 @@ export default function ProductsReportTab({ dateRange }: { dateRange: ReportDate
               <CardTitle className="text-sm font-medium text-muted-foreground">{card.label}</CardTitle>
             </CardHeader>
             <CardContent>
-              {card.value === undefined ? <Skeleton className="h-8 w-16" /> : <div className="text-2xl font-bold">{card.value}</div>}
+              {card.value !== undefined ? (
+                <div className="text-2xl font-bold">{card.value}</div>
+              ) : summaryFailed ? (
+                <div className="text-2xl font-bold text-muted-foreground">
+                  <span aria-hidden="true">—</span>
+                  <span className="sr-only">Sin datos</span>
+                </div>
+              ) : (
+                <Skeleton className="h-8 w-16" />
+              )}
             </CardContent>
           </Card>
         ))}

@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminCouponsStore } from '@/admin/stores/useAdminCouponsStore'
 import type { CouponDto } from '@/admin/types/admin'
 
@@ -42,6 +43,7 @@ export default function CouponsList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminCouponsStore((state) => state.data)
   const loading = useAdminCouponsStore((state) => state.loading)
+  const failed = useAdminCouponsStore((state) => state.failed)
   const fetchList = useAdminCouponsStore((state) => state.fetchList)
   const remove = useAdminCouponsStore((state) => state.remove)
   const toggleStatus = useAdminCouponsStore((state) => state.toggleStatus)
@@ -49,10 +51,12 @@ export default function CouponsList() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetchList({ search: search || undefined, status, page }).catch(() => toast.error('No se pudieron cargar los cupones'))
-  }, [fetchList, search, status, page])
+  }, [fetchList, search, status, page, attempt])
 
   async function handleDelete(coupon: CouponDto) {
     try {
@@ -142,6 +146,9 @@ export default function CouponsList() {
                   Cargando…
                 </TableCell>
               </TableRow>
+            )}
+            {failed && (
+              <LoadFailedRow colSpan={7} message="No se pudieron cargar los cupones." onRetry={() => setAttempt((count) => count + 1)} />
             )}
             {!loading && data?.content.length === 0 && (
               <TableRow>

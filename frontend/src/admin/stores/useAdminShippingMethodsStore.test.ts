@@ -17,7 +17,7 @@ function method(overrides: Partial<ShippingMethodDto> = {}): ShippingMethodDto {
     name: 'Courier',
     code: 'courier',
     description: null,
-    type: 'COURIER',
+    type: 'courier',
     hasApiIntegration: false,
     carrier: null,
     credentialsSet: {},

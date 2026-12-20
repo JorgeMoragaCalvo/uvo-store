@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminStoreSettingsStore } from '@/admin/stores/useAdminStoreSettingsStore'
 import type { BusinessTypeDto, StoreSettingsDto, SuggestedBenefit } from '@/admin/types/admin'
@@ -196,7 +197,10 @@ const BENEFITS = [1, 2, 3, 4] as const
 export default function StoreSettingsPage() {
   const settings = useAdminStoreSettingsStore((state) => state.settings)
   const loading = useAdminStoreSettingsStore((state) => state.loading)
+  const failed = useAdminStoreSettingsStore((state) => state.failed)
   const fetch = useAdminStoreSettingsStore((state) => state.fetch)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   // Etapa 4 por rubro. Aquí y no en la tarjeta: los beneficios sugeridos los usa el formulario. Si no carga, la página
   // sigue sirviendo sin la tarjeta.
   const [business, setBusiness] = useState<BusinessTypeDto | null>(null)
@@ -204,7 +208,16 @@ export default function StoreSettingsPage() {
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudo cargar la configuración de la tienda'))
     adminApi.businessType.get().then(setBusiness).catch(() => toast.error('No se pudo cargar el rubro de la tienda'))
-  }, [fetch])
+  }, [fetch, attempt])
+
+  if (failed) {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold">Configuración de tienda</h1>
+        <LoadFailed message="No se pudo cargar la configuración de la tienda." onRetry={() => setAttempt((count) => count + 1)} />
+      </div>
+    )
+  }
 
   if (loading || !settings) {
     return <p className="text-muted-foreground">Cargando…</p>

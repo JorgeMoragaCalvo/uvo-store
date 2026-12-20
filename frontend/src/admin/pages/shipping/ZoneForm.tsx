@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import api from '@/services/api'
 import type { ShippingZoneDto, ShippingZoneRequest } from '@/admin/types/admin'
@@ -52,6 +53,9 @@ export default function ZoneForm() {
   const [unrecognized, setUnrecognized] = useState<string[]>([])
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // PROD-24b. Lo que falta elegir, junto a la cobertura y no en un toast que se va solo: quien usa lector de
   // pantalla o teclado necesita llegar al mensaje y al campo que lo resuelve. `region` dice cuál bloque.
@@ -78,9 +82,18 @@ export default function ZoneForm() {
           setUnrecognized(loaded.unrecognized)
         }
       })
-      .catch(() => toast.error(id ? 'No se pudo cargar la zona' : 'No se pudo cargar el catálogo de regiones'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error(id ? 'No se pudo cargar la zona' : 'No se pudo cargar el catálogo de regiones')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   function toggleRegion(region: string, checked: boolean) {
     setCoverageError(null)
@@ -163,6 +176,18 @@ export default function ZoneForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title={isEdit ? 'Editar zona' : 'Nueva zona'}
+        message={isEdit ? 'No se pudo cargar la zona.' : 'No se pudo cargar el catálogo de regiones.'}
+        backLabel="Volver a las zonas de envío"
+        onBack={() => navigate('/admin/shipping/zones')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (

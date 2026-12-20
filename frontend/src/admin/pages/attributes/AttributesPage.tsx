@@ -27,6 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import type { Attribute, AttributeType, AttributeValue } from '@/admin/types/admin'
@@ -58,6 +59,9 @@ export default function AttributesPage() {
   const user = useAdminAuthStore((state) => state.user)
   const canManage = hasPermission(user, 'products.manage')
   const [attributes, setAttributes] = useState<Attribute[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const [attributeDialog, setAttributeDialog] = useState<AttributeDialog | null>(null)
   const [attributeForm, setAttributeForm] = useState<{ name: string; type: AttributeType }>({ name: '', type: 'button' })
   const [valueDialog, setValueDialog] = useState<ValueDialog | null>(null)
@@ -71,9 +75,14 @@ export default function AttributesPage() {
       .then(setAttributes)
       .catch(() => {
         toast.error('No se pudieron cargar los atributos')
-        setAttributes([])
+        setFailed(true)
       })
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
 
   function replace(updated: Attribute) {
     setAttributes((prev) => (prev ?? []).map((a) => (a.id === updated.id ? updated : a)))
@@ -99,7 +108,8 @@ export default function AttributesPage() {
         toast.success('Atributo actualizado')
       } else {
         const created = await adminApi.attributes.create(request)
-        setAttributes((prev) => [...(prev ?? []), created].sort((a, b) => a.name.localeCompare(b.name, 'es')))
+        // Sin la lista cargada no se agrega: se vería como el único.
+        setAttributes((prev) => prev && [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'es')))
         toast.success(`Atributo «${created.name}» creado: ahora agrégale valores`)
       }
       setAttributeDialog(null)
@@ -228,7 +238,8 @@ export default function AttributesPage() {
         )}
       </div>
 
-      {attributes === null && <p className="text-muted-foreground">Cargando…</p>}
+      {failed && <LoadFailed message="No se pudieron cargar los atributos." onRetry={retry} />}
+      {attributes === null && !failed && <p className="text-muted-foreground">Cargando…</p>}
       {attributes !== null && attributes.length === 0 && (
         <p className="text-muted-foreground">Todavía no hay atributos. Crea el primero, por ejemplo «Talla».</p>
       )}

@@ -18,6 +18,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedPage, LoadFailedRow } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminCustomersStore } from '@/admin/stores/useAdminCustomersStore'
 import type { AdminCustomerDetailDto, ShippingAddressDto } from '@/admin/types/admin'
@@ -37,12 +38,26 @@ export default function CustomerDetail() {
   const navigate = useNavigate()
   const customer = useAdminCustomersStore((state) => state.detail)
   const loading = useAdminCustomersStore((state) => state.detailLoading)
+  const failedId = useAdminCustomersStore((state) => state.failedDetailId)
   const fetchDetail = useAdminCustomersStore((state) => state.fetchDetail)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!id) return
     fetchDetail(Number(id)).catch(() => toast.error('No se pudo cargar el cliente'))
-  }, [id, fetchDetail])
+  }, [id, fetchDetail, attempt])
+
+  if (failedId === Number(id)) {
+    return (
+      <LoadFailedPage
+        message="No se pudo cargar el cliente."
+        backLabel="Volver a los clientes"
+        onBack={() => navigate('/admin/customers')}
+        onRetry={() => setAttempt((count) => count + 1)}
+      />
+    )
+  }
 
   // El cliente del store puede ser todavía el anterior: recién se entra, o este no cargó.
   if (loading || !customer || customer.id !== Number(id)) {
@@ -55,16 +70,18 @@ export default function CustomerDetail() {
 function CustomerDetailContent({ customer, onBack }: { customer: AdminCustomerDetailDto; onBack: () => void }) {
   const orders = useAdminCustomersStore((state) => state.orders)
   const ordersLoading = useAdminCustomersStore((state) => state.ordersLoading)
+  const ordersFailed = useAdminCustomersStore((state) => state.ordersFailed)
   const fetchOrders = useAdminCustomersStore((state) => state.fetchOrders)
   const refreshDetail = useAdminCustomersStore((state) => state.refreshDetail)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   const [ordersPage, setOrdersPage] = useState(1)
+  const [ordersAttempt, setOrdersAttempt] = useState(0)
   const [busyAddressId, setBusyAddressId] = useState<number | null>(null)
 
   useEffect(() => {
     fetchOrders(customer.id, ordersPage).catch(() => toast.error('No se pudo cargar el historial de compras'))
-  }, [customer.id, ordersPage, fetchOrders])
+  }, [customer.id, ordersPage, fetchOrders, ordersAttempt])
 
   async function handleSetDefault(address: ShippingAddressDto) {
     setBusyAddressId(address.id)
@@ -230,6 +247,13 @@ function CustomerDetailContent({ customer, onBack }: { customer: AdminCustomerDe
                     Cargando…
                   </TableCell>
                 </TableRow>
+              )}
+              {ordersFailed && (
+                <LoadFailedRow
+                  colSpan={4}
+                  message="No se pudo cargar el historial de compras."
+                  onRetry={() => setOrdersAttempt((count) => count + 1)}
+                />
               )}
               {!ordersLoading && orders?.content.length === 0 && (
                 <TableRow>

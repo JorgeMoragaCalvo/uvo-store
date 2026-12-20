@@ -5,6 +5,8 @@ import type { ShippingMethodDto } from '@/admin/types/admin'
 interface AdminShippingMethodsState {
   methods: ShippingMethodDto[]
   loading: boolean
+  // No cargó: la página lo dice en vez de mostrarse vacía.
+  failed: boolean
   fetch: () => Promise<void>
   remove: (id: number) => Promise<void>
   toggleStatus: (id: number) => Promise<void>
@@ -13,13 +15,14 @@ interface AdminShippingMethodsState {
 export const useAdminShippingMethodsStore = create<AdminShippingMethodsState>((set, get) => ({
   methods: [],
   loading: false,
+  failed: false,
   fetch: async () => {
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const methods = await adminApi.shippingMethods.list()
       set({ methods, loading: false })
     } catch (err) {
-      set({ loading: false })
+      set({ loading: false, failed: true })
       throw err
     }
   },

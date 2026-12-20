@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import adminApi from '@/admin/services/adminApi'
 import FieldHelp from '@/admin/components/FieldHelp'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import type { CategoryDto } from '@/admin/types/admin'
 
 /** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
@@ -86,6 +87,9 @@ export default function CategoryForm() {
   const [sizeGuide, setSizeGuide] = useState<File | null>(null)
   const [currentSizeGuide, setCurrentSizeGuide] = useState<string | null>(null)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -109,9 +113,18 @@ export default function CategoryForm() {
         setCurrentImage(category.image)
         setCurrentSizeGuide(category.sizeGuideImage)
       })
-      .catch(() => toast.error('No se pudo cargar la categoría'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar la categoría')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -171,6 +184,18 @@ export default function CategoryForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar categoría"
+        message="No se pudo cargar la categoría."
+        backLabel="Volver a las categorías"
+        onBack={() => navigate('/admin/categories')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   // Al editar no se ofrece la propia categoría ni sus subcategorías: cualquiera de ellas como padre sería un ciclo.

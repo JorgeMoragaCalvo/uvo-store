@@ -26,6 +26,7 @@ import { filledSpecs, specsError, toRows } from '@/admin/pages/products/specs'
 import type { SpecRow } from '@/admin/pages/products/specs'
 import VariationsEditor from '@/admin/pages/products/VariationsEditor'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 
 interface FormState {
   name: string
@@ -131,6 +132,9 @@ export default function ProductForm() {
   // what tells the admin which photo the storefront and the product listing actually show.
   const [existingImages, setExistingImages] = useState<ProductImageDto[]>([])
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [removingImageId, setRemovingImageId] = useState<number | null>(null)
   // POS-2. Los campos que gestiona UvoPOS en este producto: se muestran bloqueados y no se envían. Un producto
@@ -213,10 +217,20 @@ export default function ProductForm() {
         setExistingImages(product.images)
         setIsVariable(product.productType === 'variable')
         setVariations(product.productType === 'variable' ? product.variations : [])
+        setLoadFailed(false)
       })
-      .catch(() => toast.error('No se pudo cargar el producto'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el producto')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   function buildFormData(): FormData {
     const data = new FormData()
@@ -347,6 +361,19 @@ export default function ProductForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  // isEdit: al volver atrás a «Nuevo producto», React conserva este formulario y su falla.
+  if (isEdit && loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar producto"
+        message="No se pudo cargar el producto."
+        backLabel="Volver a los productos"
+        onBack={() => navigate('/admin/products')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (

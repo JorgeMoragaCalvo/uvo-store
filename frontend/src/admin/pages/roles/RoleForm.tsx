@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import LoadFailed, { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { PermissionDto } from '@/admin/types/admin'
 
@@ -15,15 +16,26 @@ export default function RoleForm() {
   const isEdit = Boolean(id)
   const navigate = useNavigate()
 
-  const [permissionGroups, setPermissionGroups] = useState<Record<string, PermissionDto[]>>({})
+  const [permissionGroups, setPermissionGroups] = useState<Record<string, PermissionDto[]> | null>(null)
+  const [permissionsFailed, setPermissionsFailed] = useState(false)
+  const [permissionsAttempt, setPermissionsAttempt] = useState(0)
   const [name, setName] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    adminApi.roles.permissions().then(setPermissionGroups).catch(() => toast.error('No se pudieron cargar los permisos'))
-  }, [])
+    adminApi.roles
+      .permissions()
+      .then(setPermissionGroups)
+      .catch(() => {
+        setPermissionsFailed(true)
+        toast.error('No se pudieron cargar los permisos')
+      })
+  }, [permissionsAttempt])
 
   useEffect(() => {
     if (!id) return
@@ -33,9 +45,24 @@ export default function RoleForm() {
         setName(role.name)
         setSelectedIds(new Set(role.permissions.map((permission) => permission.id)))
       })
-      .catch(() => toast.error('No se pudo cargar el rol'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el rol')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
+
+  // Aparte del rol: lo que ya se escribió en el formulario se conserva.
+  function retryPermissions() {
+    setPermissionsFailed(false)
+    setPermissionsAttempt((count) => count + 1)
+  }
 
   function togglePermission(permissionId: number, checked: boolean) {
     setSelectedIds((current) => {
@@ -71,6 +98,18 @@ export default function RoleForm() {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar rol"
+        message="No se pudo cargar el rol."
+        backLabel="Volver a los roles"
+        onBack={() => navigate('/admin/roles')}
+        onRetry={retryLoad}
+      />
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">{isEdit ? 'Editar rol' : 'Nuevo rol'}</h1>
@@ -93,7 +132,7 @@ export default function RoleForm() {
             <CardTitle>Permisos</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
-            {Object.entries(permissionGroups).map(([group, permissions]) => (
+            {Object.entries(permissionGroups ?? {}).map(([group, permissions]) => (
               <div key={group} className="flex flex-col gap-2">
                 <p className="text-sm font-medium capitalize">{group}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -112,7 +151,9 @@ export default function RoleForm() {
                 </div>
               </div>
             ))}
-            {Object.keys(permissionGroups).length === 0 && (
+            {permissionsFailed && <LoadFailed message="No se pudieron cargar los permisos." onRetry={retryPermissions} />}
+            {permissionGroups === null && !permissionsFailed && <p className="text-sm text-muted-foreground">Cargando…</p>}
+            {permissionGroups !== null && Object.keys(permissionGroups).length === 0 && (
               <p className="text-sm text-muted-foreground">No hay permisos disponibles.</p>
             )}
           </CardContent>

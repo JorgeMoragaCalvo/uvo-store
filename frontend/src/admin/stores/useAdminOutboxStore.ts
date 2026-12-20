@@ -7,6 +7,8 @@ import type { OutboxFailure } from '@/admin/types/admin'
 interface AdminOutboxState {
   data: Page<OutboxFailure> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   fetchFailed: (page: number) => Promise<void>
   retry: (id: number, note: string, posChecked: boolean) => Promise<void>
   resolve: (id: number, note: string) => Promise<void>
@@ -34,15 +36,16 @@ export const useAdminOutboxStore = create<AdminOutboxState>((set, get) => {
   return {
     data: null,
     loading: false,
+    failed: false,
     fetchFailed: async (page) => {
       const current = ++lastFetch
-      set({ loading: true })
+      set({ loading: true, failed: false })
       try {
         const data = await adminApi.outbox.failed(page)
         if (current === lastFetch) set({ data, loading: false })
       } catch (err) {
         if (current !== lastFetch) return
-        set({ loading: false })
+        set({ data: null, loading: false, failed: true })
         throw err
       }
     },

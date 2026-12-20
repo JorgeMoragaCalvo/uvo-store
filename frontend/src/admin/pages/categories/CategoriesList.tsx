@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminCategoriesStore } from '@/admin/stores/useAdminCategoriesStore'
 import type { CategoryDto } from '@/admin/types/admin'
 
@@ -27,15 +28,18 @@ export default function CategoriesList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const categories = useAdminCategoriesStore((state) => state.categories)
   const loading = useAdminCategoriesStore((state) => state.loading)
+  const failed = useAdminCategoriesStore((state) => state.failed)
   const fetch = useAdminCategoriesStore((state) => state.fetch)
   const remove = useAdminCategoriesStore((state) => state.remove)
   const restore = useAdminCategoriesStore((state) => state.restore)
   // V40. Las descontinuadas son otra vista: la lista normal no las muestra, y en esta solo se pueden restaurar.
   const [showingDiscontinued, setShowingDiscontinued] = useState(false)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch(showingDiscontinued).catch(() => toast.error('No se pudieron cargar las categorías'))
-  }, [fetch, showingDiscontinued])
+  }, [fetch, showingDiscontinued, attempt])
 
   async function handleDelete(category: CategoryDto) {
     try {
@@ -105,7 +109,10 @@ export default function CategoriesList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && categories.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={5} message="No se pudieron cargar las categorías." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && categories.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   {showingDiscontinued ? 'No hay categorías descontinuadas.' : 'No hay categorías.'}

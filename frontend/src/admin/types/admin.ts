@@ -261,8 +261,9 @@ export interface PaymentStatusDistributionDto {
   totalAmount: number
 }
 
-export type ShippingRateType = 'FLAT' | 'WEIGHT_BASED' | 'PRICE_BASED' | 'FREE'
-export type ShippingMethodKind = 'COURIER' | 'PICKUP' | 'CUSTOM'
+// En minúsculas, como los envía el servidor (al guardar los acepta igual).
+export type ShippingRateType = 'flat' | 'weight_based' | 'price_based' | 'free'
+export type ShippingMethodKind = 'courier' | 'pickup' | 'custom'
 export type ShippingCarrier = 'CHILEXPRESS' | 'CORREOS_CHILE'
 
 export interface ShippingZoneDto {

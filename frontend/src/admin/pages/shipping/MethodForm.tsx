@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type {
   ShippingCarrier,
@@ -53,7 +54,7 @@ const EMPTY_FORM: FormState = {
   name: '',
   code: '',
   description: '',
-  type: 'COURIER',
+  type: 'courier',
   hasApiIntegration: false,
   carrier: '',
   minDeliveryDays: '',
@@ -98,6 +99,9 @@ export default function MethodForm() {
   const [credentialInputs, setCredentialInputs] = useState<Record<string, string>>({})
   const [availableCarriers, setAvailableCarriers] = useState<string[]>([])
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [savingCredentials, setSavingCredentials] = useState(false)
 
@@ -134,9 +138,18 @@ export default function MethodForm() {
         })
         setCredentialsSet(method.credentialsSet)
       })
-      .catch(() => toast.error('No se pudo cargar el método'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el método')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -197,6 +210,18 @@ export default function MethodForm() {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar método"
+        message="No se pudo cargar el método."
+        backLabel="Volver a los métodos de envío"
+        onBack={() => navigate('/admin/shipping/methods')}
+        onRetry={retryLoad}
+      />
+    )
+  }
+
   const credentialFields = form.carrier ? (CREDENTIAL_FIELDS[form.carrier] ?? []) : []
 
   return (
@@ -226,13 +251,13 @@ export default function MethodForm() {
                 rows={2}
                 value={form.description}
                 placeholder={
-                  form.type === 'PICKUP' ? 'Ej.: Av. Matta 1234, Santiago. Lunes a viernes de 10:00 a 18:00.' : undefined
+                  form.type === 'pickup' ? 'Ej.: Av. Matta 1234, Santiago. Lunes a viernes de 10:00 a 18:00.' : undefined
                 }
                 aria-describedby="description-hint"
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
               />
               <p id="description-hint" className="text-xs text-muted-foreground">
-                {form.type === 'PICKUP'
+                {form.type === 'pickup'
                   ? 'Escribe la dirección y el horario de retiro: es lo que leerá el comprador en el checkout y en su correo.'
                   : 'La ve el comprador en el checkout, debajo del nombre y el plazo.'}
               </p>
@@ -245,9 +270,9 @@ export default function MethodForm() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="COURIER">Courier</SelectItem>
-                    <SelectItem value="PICKUP">Retiro en tienda</SelectItem>
-                    <SelectItem value="CUSTOM">Personalizado</SelectItem>
+                    <SelectItem value="courier">Courier</SelectItem>
+                    <SelectItem value="pickup">Retiro en tienda</SelectItem>
+                    <SelectItem value="custom">Personalizado</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -387,7 +412,7 @@ export default function MethodForm() {
  * una vez para todos los métodos, en «Métodos de envío».
  */
 function DeliveryDateCard({ form, setForm }: { form: FormState; setForm: (form: FormState) => void }) {
-  const pickup = form.type === 'PICKUP'
+  const pickup = form.type === 'pickup'
 
   function toggleWeekday(day: Weekday, checked: boolean) {
     setForm({

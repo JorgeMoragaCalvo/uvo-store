@@ -25,6 +25,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminProductsStore } from '@/admin/stores/useAdminProductsStore'
 import type { ProductDto } from '@/admin/types/admin'
 
@@ -46,6 +47,7 @@ export default function ProductsList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminProductsStore((state) => state.data)
   const loading = useAdminProductsStore((state) => state.loading)
+  const failed = useAdminProductsStore((state) => state.failed)
   const fetch = useAdminProductsStore((state) => state.fetch)
   const toggleActive = useAdminProductsStore((state) => state.toggleActive)
   const remove = useAdminProductsStore((state) => state.remove)
@@ -54,6 +56,8 @@ export default function ProductsList() {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('all')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
   const showingDiscontinued = activeFilter === DISCONTINUED
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export default function ProductsList() {
       page,
       perPage: 15,
     }).catch(() => toast.error('No se pudieron cargar los productos'))
-  }, [fetch, search, activeFilter, page])
+  }, [fetch, search, activeFilter, page, attempt])
 
   async function handleToggleActive(product: ProductDto) {
     try {
@@ -166,6 +170,9 @@ export default function ProductsList() {
                   Cargando…
                 </TableCell>
               </TableRow>
+            )}
+            {failed && (
+              <LoadFailedRow colSpan={6} message="No se pudieron cargar los productos." onRetry={() => setAttempt((count) => count + 1)} />
             )}
             {!loading && data?.content.length === 0 && (
               <TableRow>

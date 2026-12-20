@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -656,6 +656,36 @@ describe('ProductForm type', () => {
     expect(id).toBe(42)
     expect(updateData.has('featuredImage')).toBe(false)
     expect(updateData.has('images')).toBe(false)
+  })
+
+  // El formulario es el mismo al volver atrás: «Nuevo producto» no puede quedarse con la falla de la edición.
+  it('does not carry a failed load from the edit page back to the new product', async () => {
+    const created = product({ id: 42, productType: 'variable', price: null })
+    vi.mocked(adminApi.products.create).mockResolvedValue(created)
+    vi.mocked(adminApi.products.getById).mockReset().mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValue(created)
+    const router = createMemoryRouter(
+      [
+        { path: '/admin/products/new', element: <ProductForm /> },
+        { path: '/admin/products/:id/edit', element: <ProductForm /> },
+      ],
+      { initialEntries: ['/admin/products/new'] },
+    )
+    navigateMock.mockImplementationOnce((to: string) => void router.navigate(to))
+    const user = userEvent.setup()
+    render(<RouterProvider router={router} />)
+
+    await user.click(screen.getByRole('radio', { name: /con variantes/i }))
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Polera')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+    expect(await screen.findByText('No se pudo cargar el producto.')).toBeInTheDocument()
+
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('heading', { name: 'Nuevo producto' })).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo cargar el producto.')).not.toBeInTheDocument()
+
+    await act(() => router.navigate(1))
+    expect(await screen.findByRole('heading', { name: 'Editar producto' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^guardar$/i })).toBeEnabled()
   })
 
   // Si el servidor rechaza el producto, las fotos siguen elegidas: no hay que buscarlas de nuevo.

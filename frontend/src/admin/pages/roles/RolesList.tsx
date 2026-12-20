@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminRolesStore } from '@/admin/stores/useAdminRolesStore'
 import type { RoleDto } from '@/admin/types/admin'
 
@@ -22,12 +23,15 @@ export default function RolesList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const roles = useAdminRolesStore((state) => state.roles)
   const loading = useAdminRolesStore((state) => state.loading)
+  const failed = useAdminRolesStore((state) => state.failed)
   const fetch = useAdminRolesStore((state) => state.fetch)
   const remove = useAdminRolesStore((state) => state.remove)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudieron cargar los roles'))
-  }, [fetch])
+  }, [fetch, attempt])
 
   async function handleDelete(role: RoleDto) {
     try {
@@ -71,7 +75,10 @@ export default function RolesList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && roles.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={3} message="No se pudieron cargar los roles." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && roles.length === 0 && (
               <TableRow>
                 <TableCell colSpan={3} className="py-8 text-center text-muted-foreground">
                   No hay roles.
@@ -79,6 +86,7 @@ export default function RolesList() {
               </TableRow>
             )}
             {!loading &&
+              !failed &&
               roles.map((role) => (
                 <TableRow key={role.id}>
                   <TableCell className="font-medium">{role.name}</TableCell>

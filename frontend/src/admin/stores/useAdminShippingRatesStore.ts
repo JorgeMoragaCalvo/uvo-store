@@ -5,6 +5,8 @@ import type { ShippingRateDto } from '@/admin/types/admin'
 interface AdminShippingRatesState {
   rates: ShippingRateDto[]
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   fetch: (params: ShippingRateListParams) => Promise<void>
   remove: (id: number) => Promise<void>
   toggleStatus: (id: number) => Promise<void>
@@ -17,15 +19,16 @@ let lastFetch = 0
 export const useAdminShippingRatesStore = create<AdminShippingRatesState>((set, get) => ({
   rates: [],
   loading: false,
+  failed: false,
   fetch: async (params) => {
     const current = ++lastFetch
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const rates = await adminApi.shippingRates.list(params)
       if (current === lastFetch) set({ rates, loading: false })
     } catch (err) {
       if (current !== lastFetch) return
-      set({ loading: false })
+      set({ rates: [], loading: false, failed: true })
       throw err
     }
   },

@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminUsersStore } from '@/admin/stores/useAdminUsersStore'
 import type { AdminUserDto } from '@/admin/types/admin'
 
@@ -33,6 +34,7 @@ export default function UsersList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminUsersStore((state) => state.data)
   const loading = useAdminUsersStore((state) => state.loading)
+  const failed = useAdminUsersStore((state) => state.failed)
   const fetchList = useAdminUsersStore((state) => state.fetchList)
   const remove = useAdminUsersStore((state) => state.remove)
   const toggleStatus = useAdminUsersStore((state) => state.toggleStatus)
@@ -40,12 +42,14 @@ export default function UsersList() {
 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
   // PROD-06: el id que se está reenviando, para no dejar pulsar dos veces mientras el correo sale.
   const [resending, setResending] = useState<number | null>(null)
 
   useEffect(() => {
     fetchList({ search: search || undefined, page }).catch(() => toast.error('No se pudieron cargar los usuarios'))
-  }, [fetchList, search, page])
+  }, [fetchList, search, page, attempt])
 
   async function handleDelete(user: AdminUserDto) {
     try {
@@ -129,6 +133,9 @@ export default function UsersList() {
                   Cargando…
                 </TableCell>
               </TableRow>
+            )}
+            {failed && (
+              <LoadFailedRow colSpan={5} message="No se pudieron cargar los usuarios." onRetry={() => setAttempt((count) => count + 1)} />
             )}
             {!loading && data?.content.length === 0 && (
               <TableRow>

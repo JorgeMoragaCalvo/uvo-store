@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { DeliveryClosedDate } from '@/admin/types/admin'
 import { formatDeliveryDate } from '@/utils/deliveryDate'
@@ -15,7 +16,10 @@ import { formatDeliveryDate } from '@/utils/deliveryDate'
  * día. Las órdenes que ya eligieron uno de esos días no cambian: se encuentran filtrando por el día en «Órdenes».
  */
 export default function ClosedDatesCard() {
-  const [dates, setDates] = useState<DeliveryClosedDate[]>([])
+  const [dates, setDates] = useState<DeliveryClosedDate[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const [newDate, setNewDate] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -23,8 +27,16 @@ export default function ClosedDatesCard() {
     adminApi.shippingClosedDates
       .list()
       .then(setDates)
-      .catch(() => toast.error('No se pudieron cargar los días sin entregas'))
-  }, [])
+      .catch(() => {
+        toast.error('No se pudieron cargar los días sin entregas')
+        setFailed(true)
+      })
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleAdd(event: FormEvent) {
     event.preventDefault()
@@ -32,7 +44,8 @@ export default function ClosedDatesCard() {
     setSaving(true)
     try {
       const added = await adminApi.shippingClosedDates.create(newDate)
-      setDates([...dates, added].sort((a, b) => a.date.localeCompare(b.date)))
+      // Sin la lista cargada no se agrega: se vería como el único.
+      setDates((prev) => prev && [...prev, added].sort((a, b) => a.date.localeCompare(b.date)))
       setNewDate('')
       toast.success('Día cerrado')
     } catch (err) {
@@ -46,7 +59,7 @@ export default function ClosedDatesCard() {
   async function handleRemove(closed: DeliveryClosedDate) {
     try {
       await adminApi.shippingClosedDates.delete(closed.id)
-      setDates(dates.filter((other) => other.id !== closed.id))
+      setDates((prev) => prev && prev.filter((other) => other.id !== closed.id))
       toast.success('Día abierto de nuevo')
     } catch (err) {
       const message = (err as { message?: string })?.message
@@ -82,7 +95,11 @@ export default function ClosedDatesCard() {
             {saving ? 'Guardando…' : 'Cerrar este día'}
           </Button>
         </form>
-        {dates.length === 0 ? (
+        {failed ? (
+          <LoadFailed message="No se pudieron cargar los días sin entregas." onRetry={retry} />
+        ) : dates === null ? (
+          <p className="text-sm text-muted-foreground">Cargando…</p>
+        ) : dates.length === 0 ? (
           <p className="text-sm text-muted-foreground">No hay días cerrados desde hoy.</p>
         ) : (
           <ul className="flex flex-col divide-y rounded-md border" aria-label="Días cerrados">

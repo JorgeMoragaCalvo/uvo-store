@@ -19,7 +19,7 @@ function rate(overrides: Partial<ShippingRateDto> = {}): ShippingRateDto {
     zoneId: 1,
     zoneName: 'Región Metropolitana',
     name: 'Tarifa estándar',
-    rateType: 'FLAT',
+    rateType: 'flat',
     flatRate: 3000,
     weightRatePerKg: null,
     baseWeightRate: null,

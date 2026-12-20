@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { Attribute, ProductImageDto, ProductVariationDto, VariationRequest } from '@/admin/types/admin'
 import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
@@ -165,7 +166,14 @@ export default function VariationsEditor({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [attributes, setAttributes] = useState<Attribute[] | null>(null)
-  const [links, setLinks] = useState<Record<number, number>>({})
+  const [attributesFailed, setAttributesFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
+  // null: todavía no se sabe cuáles están vinculadas a UvoPOS. Mostrarlas como no vinculadas dejaría vincular de nuevo una,
+  // y eso le cambia su Producto del POS.
+  const [links, setLinks] = useState<Record<number, number> | null>(null)
+  const [linksFailed, setLinksFailed] = useState(false)
+  const [linksAttempt, setLinksAttempt] = useState(0)
   const [selected, setSelected] = useState<Record<number, number[]>>({})
   const [newValues, setNewValues] = useState<Record<number, { value: string; color: string }>>({})
   const [generatePrice, setGeneratePrice] = useState('')
@@ -180,8 +188,11 @@ export default function VariationsEditor({
       .then(setAttributes)
       .catch(() => {
         toast.error('No se pudieron cargar los atributos')
-        setAttributes([])
+        setAttributesFailed(true)
       })
+  }, [attempt])
+
+  useEffect(() => {
     adminApi.pos
       .variantLinks(productId)
       .then((list) => {
@@ -191,8 +202,21 @@ export default function VariationsEditor({
         })
         setLinks(byVariation)
       })
-      .catch(() => toast.error('No se pudo leer el vínculo de las variantes con UvoPOS'))
-  }, [productId])
+      .catch(() => {
+        toast.error('No se pudo leer el vínculo de las variantes con UvoPOS')
+        setLinksFailed(true)
+      })
+  }, [productId, linksAttempt])
+
+  function retryAttributes() {
+    setAttributesFailed(false)
+    setAttempt((count) => count + 1)
+  }
+
+  function retryLinks() {
+    setLinksFailed(false)
+    setLinksAttempt((count) => count + 1)
+  }
 
   const allAttributes = useMemo(() => attributes ?? [], [attributes])
   const rows = useMemo(() => sortVariations(variations, allAttributes), [variations, allAttributes])
@@ -300,16 +324,17 @@ export default function VariationsEditor({
 
   async function save(variation: ProductVariationDto) {
     const draft = draftOf(variation)
-    const linked = links[variation.id] != null
-    if (!linked && !(Number(draft.price) > 0)) {
+    const locked = links === null || links[variation.id] != null
+    if (!locked && !(Number(draft.price) > 0)) {
       toast.error('El precio de la variante debe ser mayor que 0')
       return
     }
-    // Una variante vinculada no envía SKU, precio ni stock: son del POS, y el backend conserva los guardados.
+    // Una variante vinculada, o que no se sabe si lo está, no envía SKU, precio ni stock: son del POS, y el backend
+    // conserva los guardados.
     const request: VariationRequest = {
-      sku: linked ? null : draft.sku.trim(),
-      price: linked ? null : Number(draft.price),
-      stock: linked ? null : Number(draft.stock || 0),
+      sku: locked ? null : draft.sku.trim(),
+      price: locked ? null : Number(draft.price),
+      stock: locked ? null : Number(draft.stock || 0),
       compareAtPrice: draft.compareAtPrice ? Number(draft.compareAtPrice) : null,
       weight: draft.weight ? Number(draft.weight) : null,
       imageId: draft.imageId ? Number(draft.imageId) : null,
@@ -363,7 +388,8 @@ export default function VariationsEditor({
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          {attributes === null && <p className="text-sm text-muted-foreground">Cargando atributos…</p>}
+          {attributesFailed && <LoadFailed message="No se pudieron cargar los atributos." onRetry={retryAttributes} />}
+          {attributes === null && !attributesFailed && <p className="text-sm text-muted-foreground">Cargando atributos…</p>}
           {attributes !== null && attributes.length === 0 && (
             <p className="text-sm">
               Todavía no tienes atributos. Créalos en{' '}
@@ -508,6 +534,13 @@ export default function VariationsEditor({
                 «Precio normal» es el precio tachado: llénalo solo si la variante está rebajada. Una variante inactiva no
                 se vende ni aparece en la tienda.
               </p>
+              {linksFailed && (
+                <LoadFailed
+                  messageId="variant-links-failed"
+                  message="No se pudo saber qué variantes están vinculadas a UvoPOS. Hasta saberlo, el SKU, el precio y el stock quedan bloqueados."
+                  onRetry={retryLinks}
+                />
+              )}
               <div className="overflow-x-auto @2xl:rounded-md @2xl:border">
                 <Table className="block @2xl:table">
                   <TableHeader className="hidden @2xl:table-header-group">
@@ -528,8 +561,10 @@ export default function VariationsEditor({
                       const label = labelOf(variation)
                       const draft = draftOf(variation)
                       const changed = !sameDraft(draft, initialDraft(variation, images))
-                      const linked = links[variation.id] != null
+                      const linked = links?.[variation.id] != null
+                      const locked = links === null || linked
                       const hintId = `variation-${variation.id}-pos-hint`
+                      const lockReason = linked ? hintId : linksFailed ? 'variant-links-failed' : undefined
                       const swatch = swatchOf(variation, allAttributes)
                       return (
                         <TableRow
@@ -560,8 +595,8 @@ export default function VariationsEditor({
                               aria-label={`SKU de ${label}`}
                               className="w-full @2xl:w-32"
                               value={draft.sku}
-                              disabled={linked}
-                              aria-describedby={linked ? hintId : undefined}
+                              disabled={locked}
+                              aria-describedby={lockReason}
                               onChange={(event) => edit(variation, { sku: event.target.value })}
                             />
                           </TableCell>
@@ -574,8 +609,8 @@ export default function VariationsEditor({
                               step="1"
                               className="w-full @2xl:w-24"
                               value={draft.price}
-                              disabled={linked}
-                              aria-describedby={linked ? hintId : undefined}
+                              disabled={locked}
+                              aria-describedby={lockReason}
                               onChange={(event) => edit(variation, { price: event.target.value })}
                             />
                           </TableCell>
@@ -600,8 +635,8 @@ export default function VariationsEditor({
                               step="1"
                               className="w-full @2xl:w-20"
                               value={draft.stock}
-                              disabled={linked}
-                              aria-describedby={linked ? hintId : undefined}
+                              disabled={locked}
+                              aria-describedby={lockReason}
                               onChange={(event) => edit(variation, { stock: event.target.value })}
                             />
                           </TableCell>
@@ -690,7 +725,7 @@ export default function VariationsEditor({
           )}
         </CardContent>
       </Card>
-      {variations.length > 0 && (
+      {variations.length > 0 && links && (
         <PosVariantLinks
           productId={productId}
           variations={rows}

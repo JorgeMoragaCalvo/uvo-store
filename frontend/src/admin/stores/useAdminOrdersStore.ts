@@ -6,8 +6,12 @@ import type { AdminOrderDetail, AdminOrderSummary } from '@/admin/types/admin'
 interface AdminOrdersState {
   data: Page<AdminOrderSummary> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   detail: AdminOrderDetail | null
   detailLoading: boolean
+  // La ficha que no cargó.
+  failedDetailId: number | null
   fetchList: (params: OrderListParams) => Promise<void>
   fetchDetail: (id: number) => Promise<void>
   applyDetailUpdate: (action: () => Promise<AdminOrderDetail>) => Promise<void>
@@ -22,29 +26,31 @@ let lastDetailFetch = 0
 export const useAdminOrdersStore = create<AdminOrdersState>((set, get) => ({
   data: null,
   loading: false,
+  failed: false,
   detail: null,
   detailLoading: false,
+  failedDetailId: null,
   fetchList: async (params) => {
     const current = ++lastFetch
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const data = await adminApi.orders.list(params)
       if (current === lastFetch) set({ data, loading: false })
     } catch (err) {
       if (current !== lastFetch) return
-      set({ loading: false })
+      set({ data: null, loading: false, failed: true })
       throw err
     }
   },
   fetchDetail: async (id) => {
     const current = ++lastDetailFetch
-    set({ detailLoading: true })
+    set({ detailLoading: true, failedDetailId: null })
     try {
       const detail = await adminApi.orders.getById(id)
       if (current === lastDetailFetch) set({ detail, detailLoading: false })
     } catch (err) {
       if (current !== lastDetailFetch) return
-      set({ detailLoading: false })
+      set({ detailLoading: false, failedDetailId: id })
       throw err
     }
   },

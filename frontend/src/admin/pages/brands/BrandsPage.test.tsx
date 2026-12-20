@@ -61,6 +61,27 @@ describe('BrandsPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  // La única fila visible se leería como la única marca de la tienda.
+  it('does not show a brand created over a failed list as the only one', async () => {
+    vi.mocked(adminApi.brands.list).mockReset().mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValue([adidas, puma])
+    vi.mocked(adminApi.brands.create).mockResolvedValue({ id: 3, name: 'Nike', slug: 'nike', productsCount: 0 })
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('No se pudieron cargar las marcas.')
+    await user.click(screen.getByRole('button', { name: 'Nueva marca' }))
+    const dialog = screen.getByRole('dialog', { name: 'Nueva marca' })
+    await user.type(within(dialog).getByLabelText('Nombre'), 'Nike')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('No se pudieron cargar las marcas.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('Adidas')).toBeInTheDocument()
+  })
+
   it('renames a brand from its current name', async () => {
     vi.mocked(adminApi.brands.update).mockResolvedValue({ ...puma, name: 'Puma Chile', slug: 'puma-chile' })
     const user = userEvent.setup()

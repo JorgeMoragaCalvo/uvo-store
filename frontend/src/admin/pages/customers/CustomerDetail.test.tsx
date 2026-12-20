@@ -115,3 +115,54 @@ describe('CustomerDetail: pasar de un cliente a otro', () => {
     expect(screen.getByRole('heading', { name: 'Berta Rojas' })).toBeInTheDocument()
   })
 })
+
+describe('CustomerDetail: algo no carga', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAdminCustomersStore.setState({ detail: null, detailLoading: false, orders: null, ordersLoading: false })
+  })
+
+  function renderCustomer() {
+    render(
+      <MemoryRouter initialEntries={['/admin/customers/1']}>
+        <Routes>
+          <Route path="/admin/customers" element={<p>Lista de clientes</p>} />
+          <Route path="/admin/customers/:id" element={<CustomerDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('la ficha lo dice en la página, y deja reintentar o volver', async () => {
+    vi.mocked(adminApi.customers.getById).mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValue(customer(1, 'Ana'))
+    vi.mocked(adminApi.customers.getOrders).mockResolvedValue(page([orderOf(1)]))
+    const user = userEvent.setup()
+    renderCustomer()
+
+    expect(await screen.findByText('No se pudo cargar el cliente.')).toBeInTheDocument()
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Volver a los clientes' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'Ana Rojas' })).toBeInTheDocument()
+  })
+
+  it('una página del historial que falla no deja las órdenes de la anterior', async () => {
+    vi.mocked(adminApi.customers.getById).mockResolvedValue(customer(1, 'Ana'))
+    vi.mocked(adminApi.customers.getOrders)
+      .mockResolvedValueOnce({ ...page([orderOf(1)]), totalElements: 41, totalPages: 3 })
+      .mockRejectedValueOnce({ message: 'timeout' })
+      .mockResolvedValue({ ...page([orderOf(2)]), totalElements: 41, totalPages: 3 })
+    const user = userEvent.setup()
+    renderCustomer()
+    expect(await screen.findByText('ORD-DE-1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }))
+    expect(await screen.findByText('No se pudo cargar el historial de compras.')).toBeInTheDocument()
+    expect(screen.queryByText('ORD-DE-1')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('ORD-DE-2')).toBeInTheDocument()
+    expect(adminApi.customers.getOrders).toHaveBeenLastCalledWith(1, 2)
+  })
+})
