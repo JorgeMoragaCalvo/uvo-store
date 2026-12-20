@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { RoleDto } from '@/admin/types/admin'
 
@@ -46,6 +47,9 @@ export default function UserForm() {
   const [avatar, setAvatar] = useState<File | null>(null)
   const [currentAvatar, setCurrentAvatar] = useState<string | null>(null)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -71,9 +75,18 @@ export default function UserForm() {
         })
         setCurrentAvatar(user.avatar)
       })
-      .catch(() => toast.error('No se pudo cargar el usuario'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el usuario')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   // Invitar solo tiene sentido al crear: a un administrador que ya existe no se le manda una invitación.
   const invites = !isEdit && form.sendInvitation
@@ -115,6 +128,18 @@ export default function UserForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar usuario"
+        message="No se pudo cargar el usuario."
+        backLabel="Volver a los usuarios"
+        onBack={() => navigate('/admin/users')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (

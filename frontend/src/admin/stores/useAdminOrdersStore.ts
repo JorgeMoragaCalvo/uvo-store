@@ -6,40 +6,57 @@ import type { AdminOrderDetail, AdminOrderSummary } from '@/admin/types/admin'
 interface AdminOrdersState {
   data: Page<AdminOrderSummary> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   detail: AdminOrderDetail | null
   detailLoading: boolean
+  // La ficha que no cargó.
+  failedDetailId: number | null
   fetchList: (params: OrderListParams) => Promise<void>
   fetchDetail: (id: number) => Promise<void>
   applyDetailUpdate: (action: () => Promise<AdminOrderDetail>) => Promise<void>
 }
 
-export const useAdminOrdersStore = create<AdminOrdersState>((set) => ({
+// Al escribir en el buscador o cambiar de pestaña salen varias consultas seguidas y pueden responder en otro orden.
+// Solo cuenta la última: la respuesta, o el error, de una anterior se descarta.
+let lastFetch = 0
+// Lo mismo con la ficha: abrir una orden, volver y abrir otra enseguida.
+let lastDetailFetch = 0
+
+export const useAdminOrdersStore = create<AdminOrdersState>((set, get) => ({
   data: null,
   loading: false,
+  failed: false,
   detail: null,
   detailLoading: false,
+  failedDetailId: null,
   fetchList: async (params) => {
-    set({ loading: true })
+    const current = ++lastFetch
+    set({ loading: true, failed: false })
     try {
       const data = await adminApi.orders.list(params)
-      set({ data, loading: false })
+      if (current === lastFetch) set({ data, loading: false })
     } catch (err) {
-      set({ loading: false })
+      if (current !== lastFetch) return
+      set({ data: null, loading: false, failed: true })
       throw err
     }
   },
   fetchDetail: async (id) => {
-    set({ detailLoading: true })
+    const current = ++lastDetailFetch
+    set({ detailLoading: true, failedDetailId: null })
     try {
       const detail = await adminApi.orders.getById(id)
-      set({ detail, detailLoading: false })
+      if (current === lastDetailFetch) set({ detail, detailLoading: false })
     } catch (err) {
-      set({ detailLoading: false })
+      if (current !== lastDetailFetch) return
+      set({ detailLoading: false, failedDetailId: id })
       throw err
     }
   },
   applyDetailUpdate: async (action) => {
     const detail = await action()
-    set({ detail })
+    // Si mientras tanto se abrió otra orden, la respuesta ya no es de la que está a la vista.
+    if (get().detail?.id === detail.id) set({ detail })
   },
 }))

@@ -50,6 +50,33 @@ describe('AdminLayout permissions', () => {
     expect(screen.queryByRole('link', { name: /pasarelas/i })).not.toBeInTheDocument()
   })
 
+  // Etapa 1 por rubro. Los atributos son parte del catálogo: los ve quien ve los productos.
+  it('shows «Atributos» to whoever can see the products', () => {
+    renderAt('/admin', ['products.view'])
+
+    expect(screen.getByRole('link', { name: /atributos/i })).toHaveAttribute('href', '/admin/attributes')
+  })
+
+  it('shows «Marcas» to whoever can see the products', () => {
+    renderAt('/admin', ['products.view'])
+
+    expect(screen.getByRole('link', { name: /marcas/i })).toHaveAttribute('href', '/admin/brands')
+  })
+
+  it('shows «Filtros» to whoever can see the products', () => {
+    renderAt('/admin', ['products.view'])
+
+    expect(screen.getByRole('link', { name: /filtros/i })).toHaveAttribute('href', '/admin/filters')
+  })
+
+  it('hides «Atributos», «Marcas» and «Filtros» without products.view', () => {
+    renderAt('/admin', ['orders.view'])
+
+    expect(screen.queryByRole('link', { name: /atributos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /marcas/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /filtros/i })).not.toBeInTheDocument()
+  })
+
   it('always shows the dashboard, whatever the role', () => {
     renderAt('/admin', [])
 

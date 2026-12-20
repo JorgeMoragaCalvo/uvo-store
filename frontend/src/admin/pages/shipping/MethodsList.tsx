@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -17,26 +17,31 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminShippingMethodsStore } from '@/admin/stores/useAdminShippingMethodsStore'
 import type { ShippingMethodDto } from '@/admin/types/admin'
+import ClosedDatesCard from './ClosedDatesCard'
 
 const TYPE_LABEL: Record<string, string> = {
-  COURIER: 'Courier',
-  PICKUP: 'Retiro en tienda',
-  CUSTOM: 'Personalizado',
+  courier: 'Courier',
+  pickup: 'Retiro en tienda',
+  custom: 'Personalizado',
 }
 
 export default function MethodsList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const methods = useAdminShippingMethodsStore((state) => state.methods)
   const loading = useAdminShippingMethodsStore((state) => state.loading)
+  const failed = useAdminShippingMethodsStore((state) => state.failed)
   const fetch = useAdminShippingMethodsStore((state) => state.fetch)
   const remove = useAdminShippingMethodsStore((state) => state.remove)
   const toggleStatus = useAdminShippingMethodsStore((state) => state.toggleStatus)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudieron cargar los métodos de envío'))
-  }, [fetch])
+  }, [fetch, attempt])
 
   async function handleDelete(method: ShippingMethodDto) {
     try {
@@ -91,7 +96,10 @@ export default function MethodsList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && methods.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={6} message="No se pudieron cargar los métodos de envío." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && methods.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                   No hay métodos de envío.
@@ -99,6 +107,7 @@ export default function MethodsList() {
               </TableRow>
             )}
             {!loading &&
+              !failed &&
               methods.map((method) => (
                 <TableRow key={method.id}>
                   <TableCell>
@@ -147,6 +156,8 @@ export default function MethodsList() {
           </TableBody>
         </Table>
       </div>
+
+      <ClosedDatesCard />
     </div>
   )
 }

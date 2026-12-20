@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { CouponRequest, CouponType } from '@/admin/types/admin'
 
@@ -65,6 +66,9 @@ export default function CouponForm() {
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -87,9 +91,18 @@ export default function CouponForm() {
           active: coupon.active,
         })
       })
-      .catch(() => toast.error('No se pudo cargar el cupón'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el cupón')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -128,6 +141,18 @@ export default function CouponForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar cupón"
+        message="No se pudo cargar el cupón."
+        backLabel="Volver a los cupones"
+        onBack={() => navigate('/admin/coupons')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (

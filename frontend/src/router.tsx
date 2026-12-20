@@ -105,6 +105,12 @@ export const routes: RouteObject[] = [
           { path: 'products/new', lazy: lazyRoute(() => import('./admin/pages/products/ProductForm')), handle: { permission: 'products.manage' } },
           { path: 'products/:id/edit', lazy: lazyRoute(() => import('./admin/pages/products/ProductForm')), handle: { permission: 'products.manage' } },
           { path: 'categories', lazy: lazyRoute(() => import('./admin/pages/categories/CategoriesList')), handle: { permission: 'categories.view' } },
+          // Etapa 1 por rubro. Los atributos (Talla, Color) son parte del catálogo de productos: mismos permisos.
+          { path: 'attributes', lazy: lazyRoute(() => import('./admin/pages/attributes/AttributesPage')), handle: { permission: 'products.view' } },
+          // Etapa 2 por rubro. Las marcas, igual.
+          { path: 'brands', lazy: lazyRoute(() => import('./admin/pages/brands/BrandsPage')), handle: { permission: 'products.view' } },
+          // Etapa 3 por rubro. Qué características filtran la tienda.
+          { path: 'filters', lazy: lazyRoute(() => import('./admin/pages/filters/FiltersPage')), handle: { permission: 'products.view' } },
           { path: 'categories/new', lazy: lazyRoute(() => import('./admin/pages/categories/CategoryForm')), handle: { permission: 'categories.manage' } },
           { path: 'categories/:id/edit', lazy: lazyRoute(() => import('./admin/pages/categories/CategoryForm')), handle: { permission: 'categories.manage' } },
           { path: 'orders', lazy: lazyRoute(() => import('./admin/pages/orders/OrdersList')), handle: { permission: 'orders.view' } },

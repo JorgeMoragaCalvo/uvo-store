@@ -12,6 +12,9 @@ import org.uvo.uvostore.repository.OrderRepository;
 import org.uvo.uvostore.service.customer.CustomerAccountsPolicy;
 import org.uvo.uvostore.service.url.StorePublicUrlResolver;
 
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 /**
  * PROD-13b. Los tres correos de una orden, armados en una transacción de lectura corta: el envío va
  * después, fuera de ella, para no tener una conexión de Hikari tomada mientras responde el SMTP.
@@ -26,6 +29,10 @@ import org.uvo.uvostore.service.url.StorePublicUrlResolver;
  */
 @Component
 public class OrderEmailComposer {
+
+    /** «sábado 14 de febrero de 2027». */
+    static final java.time.format.DateTimeFormatter DELIVERY_DAY = java.time.format.DateTimeFormatter
+            .ofPattern("EEEE d 'de' MMMM 'de' yyyy", java.util.Locale.forLanguageTag("es-CL"));
 
     private final OrderRepository orderRepository;
     private final StorePublicUrlResolver publicUrls;
@@ -115,6 +122,7 @@ public class OrderEmailComposer {
         sb.append("Recibimos tu pedido ").append(order.getOrderNumber()).append(". Este es el detalle:\n\n");
         appendItems(sb, order);
         sb.append("\nTotal: $").append(order.getTotal()).append("\n\n");
+        appendDelivery(sb, order);
         if (order.getPaymentMethod() == PaymentMethodType.MANUAL) {
             appendBankTransfer(sb, order);
         } else {
@@ -161,8 +169,38 @@ public class OrderEmailComposer {
         sb.append("Gracias por tu compra. Este es el resumen de tu pedido ").append(order.getOrderNumber()).append(":\n\n");
         appendItems(sb, order);
         sb.append("\nTotal: $").append(order.getTotal()).append("\n\n");
-        sb.append("Te avisaremos cuando tu pedido sea despachado.");
+        appendDelivery(sb, order);
+        sb.append(order.isPickup()
+                ? "Este pedido se retira en la tienda: no se despacha a tu dirección."
+                : "Te avisaremos cuando tu pedido sea despachado.");
         return sb.toString();
+    }
+
+    /**
+     * Etapa 5 por rubro. Cómo eligió recibirlo: con despacho, a qué dirección; con retiro, lo que el comerciante escribió en el
+     * método, que es dónde y cuándo retirarlo. Nada si la tienda no cobraba envío: no hubo qué elegir.
+     */
+    private static void appendDelivery(StringBuilder sb, Order order) {
+        if (order.getShippingMethod() == null) {
+            return;
+        }
+        sb.append("Entrega: ").append(order.getShippingMethod()).append("\n");
+        // V47. El día que eligió, si su método lo pedía.
+        if (order.getDeliveryDate() != null) {
+            sb.append(order.isPickup() ? "Día de retiro: " : "Día de entrega: ")
+                    .append(DELIVERY_DAY.format(order.getDeliveryDate())).append("\n");
+        }
+        if (order.isPickup()) {
+            String description = order.getShippingMethodRef().getDescription();
+            if (description != null && !description.isBlank()) {
+                sb.append(description.strip()).append("\n");
+            }
+        } else if (order.getShippingAddress() != null) {
+            sb.append("Dirección: ").append(Stream.of(order.getShippingAddress().getAddressLine1(),
+                            order.getShippingAddress().getAddressLine2(), order.getShippingCommune(), order.getShippingRegion())
+                    .filter(part -> part != null && !part.isBlank()).collect(Collectors.joining(", "))).append("\n");
+        }
+        sb.append("\n");
     }
 
     /**

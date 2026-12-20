@@ -13,4 +13,7 @@ public interface ProductVariationAttributeRepository extends JpaRepository<Produ
     List<ProductVariationAttribute> findByVariationId(Long variationId);
     Optional<ProductVariationAttribute> findByVariationIdAndAttributeId(Long variationId, Long attributeId);
     void deleteByVariationId(Long variationId);
+
+    // Etapa 1 por rubro. Un valor en uso no se borra: el ON DELETE CASCADE lo quitaría en silencio de sus variantes.
+    long countByAttributeValueId(Long attributeValueId);
 }

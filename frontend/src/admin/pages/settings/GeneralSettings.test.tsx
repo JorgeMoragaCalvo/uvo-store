@@ -5,7 +5,12 @@ import GeneralSettings from './GeneralSettings'
 import { toast } from 'sonner'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminGeneralSettingsStore } from '@/admin/stores/useAdminGeneralSettingsStore'
-import type { GeneralSettingsDto, GeneralSettingsUpdateRequest, PosResyncSummary } from '@/admin/types/admin'
+import type {
+  GeneralSettingsDto,
+  GeneralSettingsUpdateRequest,
+  PosConnectionKeyView,
+  PosResyncSummary,
+} from '@/admin/types/admin'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/admin/services/adminApi', () => ({
@@ -200,6 +205,39 @@ describe('GeneralSettings: resincronizar con UvoPOS', () => {
  * IMP-07. Con STRIPE_ENABLED=false el backend rechaza activar Stripe y rechazaría el formulario entero: el interruptor
  * queda bloqueado, el motivo se ve, y una tienda que lo tenía activado de antes guarda con Stripe apagado.
  */
+// La lista desaparecía sin aviso, y desde ella se revoca una llave.
+describe('GeneralSettings: llaves de UvoPOS que no cargan', () => {
+  const KEY: PosConnectionKeyView = {
+    direction: 'OUTBOUND',
+    keyId: 'llave-1',
+    createdAt: '2026-12-01T00:00:00Z',
+    retiresAt: null,
+    revokedAt: null,
+    usable: true,
+  }
+
+  it('says so and lets the merchant retry, without saving the form around it', async () => {
+    const update = vi.fn()
+    useAdminGeneralSettingsStore.setState({
+      settings: { ...BASE, posIntegrationAvailable: true },
+      loading: false,
+      fetch: () => Promise.resolve(),
+      update,
+    })
+    vi.mocked(adminApi.pos.keys).mockRejectedValueOnce({ message: 'timeout' }).mockResolvedValueOnce([KEY])
+    const user = userEvent.setup()
+    render(<GeneralSettings />)
+    await user.click(screen.getByRole('tab', { name: /pos/i }))
+
+    expect(await screen.findByText('No se pudieron cargar las llaves de la conexión.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByRole('button', { name: 'Revocar' })).toBeInTheDocument()
+    expect(screen.queryByText('No se pudieron cargar las llaves de la conexión.')).not.toBeInTheDocument()
+    expect(update).not.toHaveBeenCalled()
+  })
+})
+
 describe('GeneralSettings: Stripe sin ofrecer en la plataforma', () => {
   const REASON = 'Stripe no está disponible en esta plataforma. Elige otro medio de pago o consulta a quien opera la tienda.'
 

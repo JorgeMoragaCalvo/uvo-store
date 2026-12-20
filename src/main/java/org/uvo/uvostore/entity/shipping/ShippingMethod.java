@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -89,6 +90,31 @@ public class ShippingMethod {
 
     @Column(name = "max_delivery_days")
     private Integer maxDeliveryDays;
+
+    // V47. El comprador elige el día de entrega o de retiro, entre los que salen de este calendario y de los días cerrados de
+    // la tienda (DeliveryCalendar).
+    @Column(name = "delivery_date_enabled", nullable = false)
+    @Builder.Default
+    private boolean deliveryDateEnabled = false;
+
+    /** Los días de la semana en que entrega o atiende retiros: un bit por día, de lunes (1) a domingo (64). */
+    @Column(name = "delivery_weekdays", nullable = false)
+    @Builder.Default
+    private int deliveryWeekdays = 63;
+
+    /** Días corridos de preparación: con 0 se puede elegir hoy; con 1, desde mañana. */
+    @Column(name = "delivery_lead_days", nullable = false)
+    @Builder.Default
+    private int deliveryLeadDays = 1;
+
+    /** Desde esta hora, hoy ya no cuenta como día de preparación. Null: sin hora de corte. */
+    @Column(name = "delivery_cutoff_time")
+    private LocalTime deliveryCutoffTime;
+
+    /** El último día que se puede elegir, contado desde hoy. */
+    @Column(name = "delivery_window_days", nullable = false)
+    @Builder.Default
+    private int deliveryWindowDays = 30;
 
     @Column(name = "is_active", nullable = false)
     @Builder.Default

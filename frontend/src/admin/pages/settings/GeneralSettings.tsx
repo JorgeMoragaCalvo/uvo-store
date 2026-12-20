@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminGeneralSettingsStore } from '@/admin/stores/useAdminGeneralSettingsStore'
 import type {
@@ -154,14 +155,29 @@ function PosResync({ disabledReason }: { disabledReason: string | null }) {
 // y la rotación van por el formulario: un key_id nuevo con su secreto es una rotación y la anterior vive 7 días.
 function PosKeys({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const [keys, setKeys] = useState<PosConnectionKeyView[]>([])
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const [revoking, setRevoking] = useState<string | null>(null)
 
   useEffect(() => {
     adminApi.pos
       .keys()
-      .then(setKeys)
-      .catch(() => setKeys([]))
-  }, [refreshKey])
+      .then((list) => {
+        setKeys(list)
+        setFailed(false)
+      })
+      .catch(() => {
+        toast.error('No se pudieron cargar las llaves de la conexión')
+        setKeys([])
+        setFailed(true)
+      })
+  }, [refreshKey, attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
 
   async function revoke(key: PosConnectionKeyView) {
     setRevoking(key.keyId)
@@ -174,6 +190,15 @@ function PosKeys({ refreshKey, onChanged }: { refreshKey: number; onChanged: () 
     } finally {
       setRevoking(null)
     }
+  }
+
+  if (failed) {
+    return (
+      <div className="border-t pt-4">
+        <p className="text-sm font-medium">Llaves de la conexión</p>
+        <LoadFailed message="No se pudieron cargar las llaves de la conexión." onRetry={retry} />
+      </div>
+    )
   }
 
   if (keys.length === 0) return null
@@ -213,11 +238,23 @@ function PosKeys({ refreshKey, onChanged }: { refreshKey: number; onChanged: () 
 export default function GeneralSettings() {
   const settings = useAdminGeneralSettingsStore((state) => state.settings)
   const loading = useAdminGeneralSettingsStore((state) => state.loading)
+  const failed = useAdminGeneralSettingsStore((state) => state.failed)
   const fetch = useAdminGeneralSettingsStore((state) => state.fetch)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch().catch(() => toast.error('No se pudo cargar la configuración'))
-  }, [fetch])
+  }, [fetch, attempt])
+
+  if (failed) {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold">Configuración general</h1>
+        <LoadFailed message="No se pudo cargar la configuración." onRetry={() => setAttempt((count) => count + 1)} />
+      </div>
+    )
+  }
 
   if (loading || !settings) {
     return <p className="text-muted-foreground">Cargando…</p>

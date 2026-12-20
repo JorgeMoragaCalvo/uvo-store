@@ -1,8 +1,19 @@
 import axios from 'axios'
 import type { BankTransfer, Page } from '@/types/api'
+import type { BusinessType } from '@/utils/businessTypes'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
+import { UploadTooLargeError, uploadSizeError } from '@/admin/services/uploadLimits'
 import type {
+  Attribute,
+  AttributeRequest,
+  AttributeValueRequest,
+  BrandDto,
+  BrandRequest,
+  BusinessTypeDto,
+  SpecFilterDto,
+  SpecFiltersRequest,
+  VariationRequest,
   BankTransferUpdate,
   TransferInstitutionGroup,
   AdminCustomerDetailDto,
@@ -20,6 +31,7 @@ import type {
   CouponDto,
   CouponRequest,
   DeletionResultDto,
+  DeliveryClosedDate,
   GeneralSettingsDto,
   GeneralSettingsUpdateRequest,
   HomeBannerDto,
@@ -66,6 +78,13 @@ client.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  return config
+})
+
+// Aquí y no en cada pantalla: vale para todo lo que sube imágenes (productos, categorías, banners, tienda y usuarios).
+client.interceptors.request.use((config) => {
+  const problem = config.data instanceof FormData ? uploadSizeError(config.data) : null
+  if (problem) throw new UploadTooLargeError(problem)
   return config
 })
 
@@ -133,6 +152,8 @@ export interface OrderListParams {
   tab?: string
   search?: string
   paymentStatus?: string
+  // V47. AAAA-MM-DD: las órdenes para entregar o retirar ese día.
+  deliveryDate?: string
   sortField?: string
   sortDirection?: 'asc' | 'desc'
   page?: number
@@ -175,6 +196,49 @@ export const adminApi = {
       client.delete(`/products/${id}/images/${imageId}`),
     toggleActive: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-active`),
     toggleFeatured: (id: number): Promise<ProductDto> => client.post(`/products/${id}/toggle-featured`),
+    // Etapa 2 por rubro. Los nombres de características que la tienda ya usó, para sugerirlos al escribir.
+    specNames: (): Promise<string[]> => client.get('/products/spec-names'),
+    // Etapa 4 por rubro. Los que sugiere la plantilla del rubro de la tienda; vacío con «Otro».
+    specSuggestions: (): Promise<string[]> => client.get('/products/spec-suggestions'),
+    // Etapa 1 por rubro. Las variantes de un producto con variantes; crear y editar devuelven el producto entero.
+    variations: {
+      create: (productId: number, request: VariationRequest): Promise<ProductDto> =>
+        client.post(`/products/${productId}/variations`, request),
+      update: (productId: number, variationId: number, request: VariationRequest): Promise<ProductDto> =>
+        client.put(`/products/${productId}/variations/${variationId}`, request),
+      delete: (productId: number, variationId: number): Promise<void> =>
+        client.delete(`/products/${productId}/variations/${variationId}`),
+    },
+  },
+  // Etapa 1 por rubro. Los atributos de la tienda (Talla, Color) y sus valores; las escrituras devuelven el atributo.
+  attributes: {
+    list: (): Promise<Attribute[]> => client.get('/attributes'),
+    create: (request: AttributeRequest): Promise<Attribute> => client.post('/attributes', request),
+    update: (id: number, request: AttributeRequest): Promise<Attribute> => client.put(`/attributes/${id}`, request),
+    delete: (id: number): Promise<void> => client.delete(`/attributes/${id}`),
+    createValue: (attributeId: number, request: AttributeValueRequest): Promise<Attribute> =>
+      client.post(`/attributes/${attributeId}/values`, request),
+    updateValue: (valueId: number, request: AttributeValueRequest): Promise<Attribute> =>
+      client.put(`/attributes/values/${valueId}`, request),
+    deleteValue: (valueId: number): Promise<Attribute> => client.delete(`/attributes/values/${valueId}`),
+  },
+  // Etapa 2 por rubro. Las marcas de la tienda. Una en uso no se elimina: 400 con cuántos productos la usan.
+  brands: {
+    list: (): Promise<BrandDto[]> => client.get('/brands'),
+    create: (request: BrandRequest): Promise<BrandDto> => client.post('/brands', request),
+    update: (id: number, request: BrandRequest): Promise<BrandDto> => client.put(`/brands/${id}`, request),
+    delete: (id: number): Promise<void> => client.delete(`/brands/${id}`),
+  },
+  // Etapa 3 por rubro. Qué características sirven de filtro en la tienda; guardar devuelve la lista como quedó.
+  specFilters: {
+    list: (): Promise<SpecFilterDto[]> => client.get('/spec-filters'),
+    replace: (request: SpecFiltersRequest): Promise<SpecFilterDto[]> => client.put('/spec-filters', request),
+  },
+  // Etapa 4 por rubro. Las tres responden lo mismo: el rubro y lo que falta por agregar.
+  businessType: {
+    get: (): Promise<BusinessTypeDto> => client.get('/business-type'),
+    update: (request: { businessType: BusinessType }): Promise<BusinessTypeDto> => client.put('/business-type', request),
+    addSuggestions: (): Promise<BusinessTypeDto> => client.post('/business-type/suggestions'),
   },
   categories: {
     // V40. Sin argumento, las vigentes (también alimenta los selectores de categoría y de categoría padre, que
@@ -190,6 +254,8 @@ export const adminApi = {
     delete: (id: number): Promise<DeletionResultDto> => client.delete(`/categories/${id}`),
     restore: (id: number): Promise<CategoryDto> => client.post(`/categories/${id}/restore`),
     removeImage: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/image`),
+    // V44. Borra la imagen y el texto de la guía propia.
+    removeSizeGuide: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/size-guide`),
   },
   reports: {
     sales: {
@@ -237,6 +303,12 @@ export const adminApi = {
     toggleStatus: (id: number): Promise<ShippingMethodDto> => client.post(`/shipping/methods/${id}/toggle-status`),
     updateCredentials: (id: number, credentials: Record<string, string>): Promise<ShippingMethodDto> =>
       client.put(`/shipping/methods/${id}/credentials`, credentials),
+  },
+  // V47. Los días sin entregas ni retiros de la tienda: valen para todos sus métodos. La lista trae desde hoy.
+  shippingClosedDates: {
+    list: (): Promise<DeliveryClosedDate[]> => client.get('/shipping/closed-dates'),
+    create: (date: string): Promise<DeliveryClosedDate> => client.post('/shipping/closed-dates', { date }),
+    delete: (id: number): Promise<void> => client.delete(`/shipping/closed-dates/${id}`),
   },
   // PROD-12: los transportistas que esta instalación tiene habilitados. El formulario los pide en vez
   // de listar los dos literales que tenía escritos a mano, uno de los cuales no está implementado.

@@ -5,11 +5,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.uvo.uvostore.entity.audit.enums.AuditAction;
 import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
+import org.uvo.uvostore.entity.catalog.Brand;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductImage;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 import org.uvo.uvostore.entity.catalog.enums.ProductType;
+import org.uvo.uvostore.repository.BrandRepository;
 import org.uvo.uvostore.repository.CategoryRepository;
 import org.uvo.uvostore.repository.OrderItemRepository;
 import org.uvo.uvostore.repository.ProductRepository;
@@ -45,6 +47,8 @@ public class ProductServiceImpl implements ProductService {
     private final ProductSyncMappingRepository mappingRepository;
     private final FileStorageService fileStorageService;
     private final ProductSlugs productSlugs;
+    private final SkuGuard skuGuard;
+    private final BrandRepository brandRepository;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -55,7 +59,9 @@ public class ProductServiceImpl implements ProductService {
             OrderItemRepository orderItemRepository,
             ProductSyncMappingRepository mappingRepository,
             FileStorageService fileStorageService,
-            ProductSlugs productSlugs) {
+            ProductSlugs productSlugs,
+            SkuGuard skuGuard,
+            BrandRepository brandRepository) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageService = productImageService;
@@ -65,12 +71,15 @@ public class ProductServiceImpl implements ProductService {
         this.mappingRepository = mappingRepository;
         this.fileStorageService = fileStorageService;
         this.productSlugs = productSlugs;
+        this.skuGuard = skuGuard;
+        this.brandRepository = brandRepository;
     }
 
     @Override
     @Transactional
     public Product createSimpleProduct(ProductCreateCommand command) {
         checkSale(command, ProductType.SIMPLE, command.price());
+        checkWeight(command.weight());
         requireFreeSku(command.sku(), null);
         Product product = new Product();
         product.setStore(TenantContext.requireCurrent());
@@ -81,6 +90,7 @@ public class ProductServiceImpl implements ProductService {
         product.setPrice(command.price());
         product.setStock(command.stock() != null ? command.stock() : 0);
         product.setManageStock(command.manageStock() == null || command.manageStock());
+        product.setWeight(command.weight());
         product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
         Product saved = productRepository.save(product);
         persistImages(saved, command.featuredImage(), command.images());
@@ -133,6 +143,7 @@ public class ProductServiceImpl implements ProductService {
         // Con el precio en manos del POS, la oferta se compara con el precio guardado: el formulario no lo envía.
         checkSale(command, product.getProductType(),
                 posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
+        checkWeight(command.weight());
         if (product.getProductType() == ProductType.SIMPLE && !posOwned.contains(PosOwnedField.SKU)) {
             requireFreeSku(command.sku(), product.getId());
         }
@@ -150,6 +161,10 @@ public class ProductServiceImpl implements ProductService {
             }
             if (!posOwned.contains(PosOwnedField.MANAGE_STOCK) && command.manageStock() != null) {
                 product.setManageStock(command.manageStock());
+            }
+            // De la tienda, también en un producto del POS: el contrato no lo trae.
+            if (command.weight() != null) {
+                product.setWeight(command.weight());
             }
         }
         product.setDiscountPercentage(discountPercentage(product.getPrice(), product.getSalePrice()));
@@ -279,6 +294,13 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    // Etapa 5 por rubro. La misma regla que el peso de una variante (ProductVariationServiceImpl).
+    private static void checkWeight(BigDecimal weight) {
+        if (weight != null && weight.signum() < 0) {
+            throw new BusinessException("El peso del producto no puede ser negativo.");
+        }
+    }
+
     // El descuento en % entero, o null cuando no hay rebaja creíble que expresar.
     static Integer discountPercentage(BigDecimal regularPrice, BigDecimal salePrice) {
         if (regularPrice == null || salePrice == null || regularPrice.signum() <= 0 || salePrice.signum() <= 0
@@ -312,7 +334,12 @@ public class ProductServiceImpl implements ProductService {
     // V40: el slug solo se calcula al crear o al cambiar el nombre, y libre (ProductSlugs: "-2", "-3"…). Antes era
     // slugify(nombre) en cada guardado, y un nombre repetido —por ejemplo el de un producto descontinuado, que
     // conserva su slug— chocaba con UNIQUE(store_id, slug) como un 500.
+    //
+    // Etapa 2 por rubro: la marca y las características son de la tienda, también en un producto del POS. Se validan antes
+    // de escribir nada: un rechazo deja el producto como estaba.
     private void applyCommonFields(Product product, ProductCreateCommand command, Set<PosOwnedField> posOwned) {
+        List<ProductSpecCommand> specs = ProductSpecs.validated(command.specs());
+        Brand brand = command.brandId() == null ? null : findBrand(command.brandId());
         if (!posOwned.contains(PosOwnedField.NAME)) {
             boolean renamed = product.getSlug() == null || !Objects.equals(product.getName(), command.name());
             product.setName(command.name());
@@ -343,6 +370,11 @@ public class ProductServiceImpl implements ProductService {
         product.setSalePrice(command.salePrice());
         product.setSaleStartsAt(command.saleStartsAt());
         product.setSaleEndsAt(command.saleEndsAt());
+        if (command.pickupOnly() != null) {
+            product.setPickupOnly(command.pickupOnly());
+        }
+        ProductSpecs.apply(product, specs);
+        product.setBrand(brand);
 
         if (command.categoryId() != null) {
             Category category = categoryRepository.findById(command.categoryId())
@@ -358,22 +390,19 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
+    private Brand findBrand(Long brandId) {
+        return brandRepository.findById(brandId)
+                .filter(brand -> brand.getStore().getId().equals(TenantContext.requireStoreId()))
+                .orElseThrow(() -> new NoSuchElementException("Brand " + brandId + " not found"));
+    }
+
     /**
      * V40. Un SKU repetido como 400 con el producto que lo usa, en vez del 500 de {@code UNIQUE(store_id, sku)}. Pasa
-     * más ahora que un producto descontinuado conserva el suyo: en ese caso se sugiere restaurarlo.
+     * más ahora que un producto descontinuado conserva el suyo: en ese caso se sugiere restaurarlo. Desde la Etapa 1 por
+     * rubro tampoco puede ser el de una variante ({@link SkuGuard}).
      */
     private void requireFreeSku(String sku, Long selfId) {
-        if (sku == null || sku.isBlank()) {
-            return;
-        }
-        productRepository.findByStoreIdAndSku(TenantContext.requireStoreId(), sku)
-                .filter(other -> !other.getId().equals(selfId))
-                .ifPresent(other -> {
-                    throw new BusinessException(other.isDiscontinued()
-                            ? "El SKU " + sku + " lo usa el producto descontinuado «" + other.getName()
-                                    + "». Restáuralo desde el filtro «Descontinuados» o usa otro SKU."
-                            : "El SKU " + sku + " ya lo usa el producto «" + other.getName() + "».");
-                });
+        skuGuard.requireFree(TenantContext.requireStoreId(), sku, selfId, null);
     }
 
     // Str::slug($value) equivalent: lowercase, non-alphanumeric runs collapsed to single hyphens,

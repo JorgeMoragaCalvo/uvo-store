@@ -13,6 +13,19 @@ export interface CategoryRef {
   slug: string
 }
 
+// Etapa 2 por rubro. La marca de un producto: solo su nombre, y el slug con que la tienda filtra (`/shop?brand=nike`).
+export interface BrandRef {
+  id: number
+  name: string
+  slug: string
+}
+
+// Etapa 2 por rubro. Un dato que el comprador lee («Material: Algodón»). Un nombre puede venir varias veces, con otro valor.
+export interface ProductSpec {
+  name: string
+  value: string
+}
+
 export interface ProductImage {
   id: number
   url: string
@@ -66,10 +79,49 @@ export interface Product {
   metaTitle: string | null
   metaDescription: string | null
   category: CategoryRef | null
+  brand: BrandRef | null
   variations: ProductVariation[]
   variationsCount: number | null
+  // Etapa 1 por rubro: los grupos de la ficha (Color, Talla) con los valores de las variantes activas, ya ordenados
+  // por el backend (VariantOptions). Vacío en un producto simple.
+  variantOptions: VariantOption[]
+  // Las características, en el orden que eligió el comerciante.
+  specs: ProductSpec[]
+  // Etapa 5 por rubro: la guía de tallas de su categoría, o la heredada de la categoría padre. Solo viene en la ficha
+  // (getBySlug); en los listados es null.
+  sizeGuide: SizeGuide | null
+  // En kg. Solo en un producto simple: con variantes, cada una trae el suyo.
+  weight: number | null
+  // No se despacha: si va en el carrito, todo el pedido se retira.
+  pickupOnly: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface SizeGuide {
+  image: string
+  // Las indicaciones del comerciante, con sus saltos de línea.
+  text: string | null
+}
+
+// Etapa 1 por rubro. `type` decide cómo se dibuja: círculos de color, botones o una lista desplegable.
+export type AttributeType = 'select' | 'button' | 'swatch'
+
+export interface VariantOptionValue {
+  id: number
+  value: string
+  slug: string
+  colorHex: string | null
+  sortOrder: number
+}
+
+export interface VariantOption {
+  id: number
+  name: string
+  // La clave de `ProductVariation.attributeIds`.
+  slug: string
+  type: AttributeType
+  values: VariantOptionValue[]
 }
 
 export interface Page<T> {
@@ -108,13 +160,44 @@ export interface Attribute {
   id: number
   name: string
   slug: string
-  type: string
+  type: AttributeType
   values: AttributeValue[]
 }
 
-export interface ProductSearchParams {
+// Etapa 3 por rubro. Una opción de un filtro de la tienda: `key` va en la URL y `count` es cuántos productos salen al
+// marcarla, con los demás filtros que ya están puestos.
+export interface FacetOption {
+  key: string
+  name: string
+  colorHex: string | null
+  count: number
+}
+
+// Mirrors FacetGroupDto. `type` es null en una característica.
+export interface FacetGroup {
+  key: string
+  name: string
+  type: AttributeType | null
+  options: FacetOption[]
+}
+
+// Mirrors ProductFacetsDto.
+export interface ProductFacets {
+  brands: FacetOption[]
+  attributes: FacetGroup[]
+  specs: FacetGroup[]
+}
+
+// Los filtros que reciben por igual el listado de productos y sus conteos.
+export interface ProductFilterParams {
   search?: string
   category?: string
+  // Slugs de marca. Se combinan con «o», igual que los valores de un mismo atributo o característica.
+  brand?: string[]
+  // `atributo:valor`, por sus slugs: `talla:m`.
+  attr?: string[]
+  // `característica:valor`, por sus claves: `material:algodon`.
+  spec?: string[]
   type?: 'SIMPLE' | 'VARIABLE'
   featured?: boolean
   in_stock?: boolean
@@ -122,6 +205,9 @@ export interface ProductSearchParams {
   on_sale?: boolean
   min_price?: number
   max_price?: number
+}
+
+export interface ProductSearchParams extends ProductFilterParams {
   sort_by?: 'name' | 'price' | 'createdAt' | 'stock'
   sort_order?: 'asc' | 'desc'
   per_page?: number
@@ -150,6 +236,27 @@ export interface CartCalculationResult {
   // entered means the code was rejected.
   shippingAvailable: boolean
   couponApplied: boolean
+  // Etapa 5 por rubro. Las formas de recibir el pedido en ese destino; la primera es la que viene marcada. Vacía sin
+  // destino, sin cobertura o con el envío apagado.
+  shippingOptions: ShippingOption[]
+  // La que se cobró en `shippingCost`: la pedida, o la marcada si no se pidió o ya no se ofrece.
+  shippingMethodId: number | null
+  // Los productos del carrito que solo se retiran en tienda (ids de producto, también para una variante).
+  pickupOnlyProductIds: number[]
+}
+
+export interface ShippingOption {
+  methodId: number
+  name: string
+  // En un retiro, dónde y cuándo.
+  description: string | null
+  pickup: boolean
+  cost: number
+  // null si el comerciante no puso días.
+  deliveryTime: string | null
+  // V47. Los días que se pueden elegir (AAAA-MM-DD), en orden; null si el método no pide el día. Vacía si lo pide y no queda
+  // ninguno: con ella no se puede confirmar.
+  deliveryDates: string[] | null
 }
 
 // One region the store delivers to, with the communes a buyer can pick in it — never empty: a region
@@ -166,6 +273,7 @@ export interface PublicShippingMethod {
   description: string | null
   minDeliveryDays: number | null
   maxDeliveryDays: number | null
+  pickup: boolean
 }
 
 // Catálogo de regiones y comunas de Chile (GET /api/v1/geo/regions), de norte a sur.
@@ -224,6 +332,11 @@ export interface CheckoutRequestPayload {
   customerNotes?: string
   // GAP-07: el total que el comprador vio al confirmar; si el backend cotiza otro, responde 409.
   expectedTotal?: number
+  // Etapa 5 por rubro: cómo quiere recibirlo, de las `shippingOptions` de la cotización. Si ya no se ofrece, responde 409.
+  shippingMethodId?: number
+  // V47: el día de entrega o de retiro (AAAA-MM-DD), de los `deliveryDates` de esa opción. Si falta, 400; si ya no se
+  // ofrece, 409.
+  deliveryDate?: string
 }
 
 export interface OrderConfirmation {
@@ -383,4 +496,10 @@ export interface OrderTracking {
   createdAt: string
   shippedAt: string | null
   deliveredAt: string | null
+  // Etapa 5 por rubro: cómo se recibe (null si la tienda no cobraba envío) y, en un retiro, dónde y cuándo.
+  shippingMethod: string | null
+  pickup: boolean
+  pickupInstructions: string | null
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }

@@ -10,8 +10,15 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
-import type { ShippingCarrier, ShippingMethodDto, ShippingMethodKind, ShippingMethodRequest } from '@/admin/types/admin'
+import type {
+  ShippingCarrier,
+  ShippingMethodDto,
+  ShippingMethodKind,
+  ShippingMethodRequest,
+  Weekday,
+} from '@/admin/types/admin'
 
 interface FormState {
   name: string
@@ -24,19 +31,42 @@ interface FormState {
   maxDeliveryDays: string
   active: boolean
   sortOrder: string
+  // V47.
+  deliveryDateEnabled: boolean
+  deliveryWeekdays: Weekday[]
+  deliveryLeadDays: string
+  deliveryCutoffTime: string
+  deliveryWindowDays: string
 }
+
+// V47. De lunes a domingo, en el orden en que se muestran y se mandan.
+const WEEKDAYS: { value: Weekday; label: string }[] = [
+  { value: 'MONDAY', label: 'Lunes' },
+  { value: 'TUESDAY', label: 'Martes' },
+  { value: 'WEDNESDAY', label: 'Miércoles' },
+  { value: 'THURSDAY', label: 'Jueves' },
+  { value: 'FRIDAY', label: 'Viernes' },
+  { value: 'SATURDAY', label: 'Sábado' },
+  { value: 'SUNDAY', label: 'Domingo' },
+]
 
 const EMPTY_FORM: FormState = {
   name: '',
   code: '',
   description: '',
-  type: 'COURIER',
+  type: 'courier',
   hasApiIntegration: false,
   carrier: '',
   minDeliveryDays: '',
   maxDeliveryDays: '',
   active: true,
   sortOrder: '0',
+  // Lo mismo que un método nuevo en el servidor: de lunes a sábado, desde mañana y hasta 30 días adelante.
+  deliveryDateEnabled: false,
+  deliveryWeekdays: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
+  deliveryLeadDays: '1',
+  deliveryCutoffTime: '',
+  deliveryWindowDays: '30',
 }
 
 const CREDENTIAL_FIELDS: Record<string, { key: string; label: string }[]> = {
@@ -69,6 +99,9 @@ export default function MethodForm() {
   const [credentialInputs, setCredentialInputs] = useState<Record<string, string>>({})
   const [availableCarriers, setAvailableCarriers] = useState<string[]>([])
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [savingCredentials, setSavingCredentials] = useState(false)
 
@@ -97,12 +130,26 @@ export default function MethodForm() {
           maxDeliveryDays: method.maxDeliveryDays != null ? String(method.maxDeliveryDays) : '',
           active: method.active,
           sortOrder: String(method.sortOrder),
+          deliveryDateEnabled: method.deliveryDateEnabled,
+          deliveryWeekdays: method.deliveryWeekdays,
+          deliveryLeadDays: String(method.deliveryLeadDays),
+          deliveryCutoffTime: method.deliveryCutoffTime ?? '',
+          deliveryWindowDays: String(method.deliveryWindowDays),
         })
         setCredentialsSet(method.credentialsSet)
       })
-      .catch(() => toast.error('No se pudo cargar el método'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el método')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -119,6 +166,12 @@ export default function MethodForm() {
         maxDeliveryDays: toNumberOrNull(form.maxDeliveryDays),
         active: form.active,
         sortOrder: Number(form.sortOrder) || 0,
+        // V47. Un número vacío no se manda (queda el que había); la hora vacía quita la hora de corte.
+        deliveryDateEnabled: form.deliveryDateEnabled,
+        deliveryWeekdays: WEEKDAYS.map((day) => day.value).filter((day) => form.deliveryWeekdays.includes(day)),
+        deliveryLeadDays: toNumberOrNull(form.deliveryLeadDays) ?? undefined,
+        deliveryCutoffTime: form.deliveryCutoffTime,
+        deliveryWindowDays: toNumberOrNull(form.deliveryWindowDays) ?? undefined,
       }
 
       if (isEdit) {
@@ -157,6 +210,18 @@ export default function MethodForm() {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar método"
+        message="No se pudo cargar el método."
+        backLabel="Volver a los métodos de envío"
+        onBack={() => navigate('/admin/shipping/methods')}
+        onRetry={retryLoad}
+      />
+    )
+  }
+
   const credentialFields = form.carrier ? (CREDENTIAL_FIELDS[form.carrier] ?? []) : []
 
   return (
@@ -185,8 +250,17 @@ export default function MethodForm() {
                 id="description"
                 rows={2}
                 value={form.description}
+                placeholder={
+                  form.type === 'pickup' ? 'Ej.: Av. Matta 1234, Santiago. Lunes a viernes de 10:00 a 18:00.' : undefined
+                }
+                aria-describedby="description-hint"
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
               />
+              <p id="description-hint" className="text-xs text-muted-foreground">
+                {form.type === 'pickup'
+                  ? 'Escribe la dirección y el horario de retiro: es lo que leerá el comprador en el checkout y en su correo.'
+                  : 'La ve el comprador en el checkout, debajo del nombre y el plazo.'}
+              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="flex flex-col gap-2">
@@ -196,9 +270,9 @@ export default function MethodForm() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="COURIER">Courier</SelectItem>
-                    <SelectItem value="PICKUP">Retiro en tienda</SelectItem>
-                    <SelectItem value="CUSTOM">Personalizado</SelectItem>
+                    <SelectItem value="courier">Courier</SelectItem>
+                    <SelectItem value="pickup">Retiro en tienda</SelectItem>
+                    <SelectItem value="custom">Personalizado</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -238,6 +312,8 @@ export default function MethodForm() {
             </div>
           </CardContent>
         </Card>
+
+        <DeliveryDateCard form={form} setForm={setForm} />
 
         <Card>
           <CardHeader>
@@ -328,5 +404,107 @@ export default function MethodForm() {
         </Card>
       )}
     </div>
+  )
+}
+
+/**
+ * V47. El calendario del método: qué días se pueden elegir en el checkout. Los feriados y las vacaciones no van aquí: se cierran
+ * una vez para todos los métodos, en «Métodos de envío».
+ */
+function DeliveryDateCard({ form, setForm }: { form: FormState; setForm: (form: FormState) => void }) {
+  const pickup = form.type === 'pickup'
+
+  function toggleWeekday(day: Weekday, checked: boolean) {
+    setForm({
+      ...form,
+      deliveryWeekdays: checked ? [...form.deliveryWeekdays, day] : form.deliveryWeekdays.filter((other) => other !== day),
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{pickup ? 'Día de retiro' : 'Día de entrega'}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
+          <Label htmlFor="deliveryDateEnabled">
+            {pickup ? 'El comprador elige el día en que retira' : 'El comprador elige el día en que lo recibe'}
+          </Label>
+          <Switch
+            id="deliveryDateEnabled"
+            checked={form.deliveryDateEnabled}
+            onCheckedChange={(checked) => setForm({ ...form, deliveryDateEnabled: checked })}
+          />
+        </div>
+        {form.deliveryDateEnabled && (
+          <>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">{pickup ? 'Días en que se retira' : 'Días en que entregas'}</legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {WEEKDAYS.map((day) => (
+                  <label key={day.value} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={form.deliveryWeekdays.includes(day.value)}
+                      onChange={(event) => toggleWeekday(day.value, event.target.checked)}
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="deliveryLeadDays">Días de preparación</Label>
+                <Input
+                  id="deliveryLeadDays"
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={form.deliveryLeadDays}
+                  aria-describedby="deliveryLeadDays-hint"
+                  onChange={(event) => setForm({ ...form, deliveryLeadDays: event.target.value })}
+                />
+                <p id="deliveryLeadDays-hint" className="text-xs text-muted-foreground">
+                  Días corridos desde la compra. Con 0 se puede elegir hoy.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="deliveryCutoffTime">Hora de corte (opcional)</Label>
+                <Input
+                  id="deliveryCutoffTime"
+                  type="time"
+                  value={form.deliveryCutoffTime}
+                  aria-describedby="deliveryCutoffTime-hint"
+                  onChange={(event) => setForm({ ...form, deliveryCutoffTime: event.target.value })}
+                />
+                <p id="deliveryCutoffTime-hint" className="text-xs text-muted-foreground">
+                  Desde esta hora (de Chile), la preparación se cuenta desde mañana.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="deliveryWindowDays">Días adelante</Label>
+                <Input
+                  id="deliveryWindowDays"
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={form.deliveryWindowDays}
+                  aria-describedby="deliveryWindowDays-hint"
+                  onChange={(event) => setForm({ ...form, deliveryWindowDays: event.target.value })}
+                />
+                <p id="deliveryWindowDays-hint" className="text-xs text-muted-foreground">
+                  Hasta cuántos días desde hoy se puede elegir.
+                </p>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Los feriados y las vacaciones se cierran una sola vez para todos los métodos, en «Métodos de envío».
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import OrderDetail from './OrderDetail'
 import adminApi from '@/admin/services/adminApi'
@@ -81,6 +81,9 @@ function order(refunds: AdminOrderRefund[], overrides: Partial<AdminOrderDetail>
     refunds,
     stockShortage: false,
     taxIncluded: false,
+    shippingMethod: 'Despacho a domicilio',
+    pickup: false,
+    deliveryDate: null,
     ...overrides,
   }
 }
@@ -324,3 +327,182 @@ describe('OrderDetail: IVA de la orden', () => {
     expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument()
   })
 })
+
+// Etapa 5 por rubro. El panel no decía cómo se entregaba el pedido, y un retiro se podía despachar por error.
+describe('OrderDetail: entrega', () => {
+  const address = {
+    firstName: 'Ana',
+    lastName: 'Rojas',
+    addressLine1: 'Calle Uno 123',
+    addressLine2: null,
+    city: 'Santiago',
+    state: 'Metropolitana de Santiago',
+    postalCode: null,
+    phone: '+56911111111',
+  } as unknown as AdminOrderDetail['shippingAddress']
+
+  async function renderOrder(detail: AdminOrderDetail) {
+    useAdminOrdersStore.setState({ detail: null })
+    vi.mocked(adminApi.orders.getById).mockResolvedValue(detail)
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('Productos')
+  }
+
+  it('un despacho muestra el método y la dirección de envío', async () => {
+    await renderOrder(order([], { shippingMethod: 'Despacho a domicilio', pickup: false, shippingAddress: address }))
+
+    expect(screen.getByText('Entrega')).toBeInTheDocument()
+    expect(screen.getByText('Despacho a domicilio')).toBeInTheDocument()
+    expect(screen.getByText('Dirección de envío')).toBeInTheDocument()
+    expect(screen.queryByText(/no lo despaches/i)).not.toBeInTheDocument()
+  })
+
+  it('un retiro avisa que no se despacha, y no llama «de envío» a la dirección', async () => {
+    await renderOrder(order([], { shippingMethod: 'Bodega Matta', pickup: true, shippingAddress: address }))
+
+    expect(screen.getByText('Bodega Matta')).toBeInTheDocument()
+    expect(screen.getByText(/lo retira en la tienda: no lo despaches/i)).toBeInTheDocument()
+    expect(screen.getByText('Dirección del comprador')).toBeInTheDocument()
+    expect(screen.queryByText('Dirección de envío')).not.toBeInTheDocument()
+  })
+
+  // V47.
+  it('muestra el día que eligió el comprador', async () => {
+    await renderOrder(order([], { shippingMethod: 'Bodega Matta', pickup: true, deliveryDate: '2027-02-13' }))
+
+    expect(screen.getByText('Día de retiro:')).toBeInTheDocument()
+    expect(screen.getByText('sábado, 13 de febrero de 2027')).toBeInTheDocument()
+  })
+
+  it('sin día elegido no muestra la línea', async () => {
+    await renderOrder(order([], { shippingAddress: address }))
+
+    expect(screen.queryByText(/Día de (entrega|retiro)/)).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * Abrir una orden, volver y abrir otra enseguida. La ficha muestra solo la orden de la dirección: con la anterior a la
+ * vista, «Cancelar» o «Reembolsar» se aplicarían a la que no es.
+ */
+describe('OrderDetail: pasar de una orden a otra', () => {
+  const other = order([], { id: 11, orderNumber: 'ORD-11' })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+  })
+
+  /** Abre la 10 y enseguida la 11. Las consultas quedan pendientes: cada prueba decide cuál se responde primero. */
+  async function openTwo(beforeLeaving?: (requests: Pending[]) => Promise<void>) {
+    const requests: Pending[] = []
+    vi.mocked(adminApi.orders.getById).mockImplementation(
+      () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Link to="/admin/orders/11">Abrir la otra</Link>
+        <Routes>
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await beforeLeaving?.(requests)
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Abrir la otra' }))
+    return requests
+  }
+
+  it('conserva la última aunque la anterior responda después', async () => {
+    const requests = await openTwo()
+
+    await act(async () => requests[1].resolve(other))
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+    await act(async () => requests[0].resolve(order([])))
+
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+  })
+
+  it('no muestra la anterior mientras carga la última, ni si la última falla', async () => {
+    const requests = await openTwo(async (pending) => {
+      await act(async () => pending[0].resolve(order([])))
+      expect(screen.getByRole('heading', { name: 'ORD-10' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('heading', { name: 'ORD-10' })).not.toBeInTheDocument()
+
+    await act(async () => requests[1].reject({ message: 'timeout' }))
+
+    expect(toast.error).toHaveBeenCalledWith('No se pudo cargar la orden')
+    expect(screen.queryByRole('heading', { name: 'ORD-10' })).not.toBeInTheDocument()
+  })
+
+  it('una acción de la anterior que termina tarde no la trae de vuelta', async () => {
+    let finish!: (updated: AdminOrderDetail) => void
+    const requests = await openTwo(async (pending) => {
+      await act(async () => pending[0].resolve(order([])))
+      void useAdminOrdersStore.getState().applyDetailUpdate(() => new Promise((resolve) => (finish = resolve)))
+    })
+    await act(async () => requests[1].resolve(other))
+
+    await act(async () => finish(order([], { status: 'CANCELLED' })))
+
+    expect(screen.getByRole('heading', { name: 'ORD-11' })).toBeInTheDocument()
+  })
+})
+
+describe('OrderDetail: la orden no carga', () => {
+  it('lo dice en la página, y deja reintentar o volver', async () => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+    vi.mocked(adminApi.orders.getById).mockRejectedValue({ message: 'timeout' })
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders" element={<p>Lista de órdenes</p>} />
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('No se pudo cargar la orden.')).toBeInTheDocument()
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
+
+    vi.mocked(adminApi.orders.getById).mockResolvedValue(order([]))
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'ORD-10' })).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo cargar la orden.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Volver a las órdenes' }))
+    expect(screen.getByText('Lista de órdenes')).toBeInTheDocument()
+  })
+
+  it('desde el error también se puede volver a la lista', async () => {
+    vi.clearAllMocks()
+    useAdminOrdersStore.setState({ detail: null, detailLoading: false })
+    vi.mocked(adminApi.orders.getById).mockRejectedValue({ message: 'timeout' })
+    render(
+      <MemoryRouter initialEntries={['/admin/orders/10']}>
+        <Routes>
+          <Route path="/admin/orders" element={<p>Lista de órdenes</p>} />
+          <Route path="/admin/orders/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('No se pudo cargar la orden.')
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Volver a las órdenes' }))
+
+    expect(screen.getByText('Lista de órdenes')).toBeInTheDocument()
+  })
+})
+
+interface Pending {
+  resolve: (detail: AdminOrderDetail) => void
+  reject: (error: unknown) => void
+}

@@ -18,6 +18,8 @@ export default function OrderSummary() {
 
   const destinationChosen = region !== ''
   const taxIncluded = totals.pricesIncludeTax && totals.taxAmount > 0
+  // Etapa 5 por rubro: cuál es el envío cobrado. Antes solo salía el monto, y un retiro gratis se leía como despacho gratis.
+  const shipping = totals.shippingOptions.find((option) => option.methodId === totals.shippingMethodId)
 
   function shippingLabel() {
     if (totals.shippingCost > 0) return formatCurrency(totals.shippingCost)
@@ -36,9 +38,12 @@ export default function OrderSummary() {
 
         {/* A store that doesn't ship at all has no shipping line to show. */}
         {totals.shippingEnabled && (
-          <div className="flex justify-between">
-            <span>Envío</span>
-            <span>{shippingLabel()}</span>
+          <div className="flex justify-between gap-3">
+            <span className="min-w-0">
+              Envío
+              {shipping && <span className="block break-words text-xs">{shipping.name}</span>}
+            </span>
+            <span className="shrink-0">{shippingLabel()}</span>
           </div>
         )}
 

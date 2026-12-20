@@ -115,4 +115,78 @@ describe('useAdminCustomersStore', () => {
 
     expect(adminApi.customers.getById).not.toHaveBeenCalled()
   })
+
+  // Cada letra del buscador pide la lista de nuevo, y las respuestas pueden llegar en otro orden.
+  it('keeps the last search even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCustomersStore } = await import('./useAdminCustomersStore')
+    let answerOld!: (data: Page<AdminCustomerSummaryDto>) => void
+    vi.mocked(adminApi.customers.list)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(page([summary({ id: 2 })]))
+
+    const old = useAdminCustomersStore.getState().fetchList({ page: 1 })
+    await useAdminCustomersStore.getState().fetchList({ search: 'ana', page: 1 })
+    answerOld(page([summary({ id: 1 }), summary({ id: 2 })]))
+    await old
+
+    expect(useAdminCustomersStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older request and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCustomersStore } = await import('./useAdminCustomersStore')
+    let answerLast!: (data: Page<AdminCustomerSummaryDto>) => void
+    vi.mocked(adminApi.customers.list)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminCustomersStore.getState().fetchList({ page: 1 })
+    const last = useAdminCustomersStore.getState().fetchList({ search: 'ana', page: 1 })
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminCustomersStore.getState().loading).toBe(true)
+
+    answerLast(page([summary({ id: 2 })]))
+    await last
+    expect(useAdminCustomersStore.getState().loading).toBe(false)
+    expect(useAdminCustomersStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
+
+  // Al pasar rápido de página, o de un cliente a otro, las respuestas pueden llegar en otro orden.
+  it('keeps the last page of orders even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCustomersStore } = await import('./useAdminCustomersStore')
+    const order = (id: number) => ({ id, orderNumber: `ORD-${id}` }) as AdminOrderSummary
+    let answerOld!: (data: Page<AdminOrderSummary>) => void
+    vi.mocked(adminApi.customers.getOrders)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(page([order(2)]))
+
+    const old = useAdminCustomersStore.getState().fetchOrders(1, 1)
+    await useAdminCustomersStore.getState().fetchOrders(1, 2)
+    answerOld(page([order(1)]))
+    await old
+
+    expect(useAdminCustomersStore.getState().orders?.content.map((o) => o.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older page of orders and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCustomersStore } = await import('./useAdminCustomersStore')
+    const order = (id: number) => ({ id, orderNumber: `ORD-${id}` }) as AdminOrderSummary
+    let answerLast!: (data: Page<AdminOrderSummary>) => void
+    vi.mocked(adminApi.customers.getOrders)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminCustomersStore.getState().fetchOrders(1, 1)
+    const last = useAdminCustomersStore.getState().fetchOrders(1, 2)
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminCustomersStore.getState().ordersLoading).toBe(true)
+
+    answerLast(page([order(2)]))
+    await last
+    expect(useAdminCustomersStore.getState().ordersLoading).toBe(false)
+    expect(useAdminCustomersStore.getState().orders?.content.map((o) => o.id)).toEqual([2])
+  })
 })

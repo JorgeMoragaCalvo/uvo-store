@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { ShippingMethodDto, ShippingRateRequest, ShippingRateType, ShippingZoneDto } from '@/admin/types/admin'
 
@@ -32,7 +33,7 @@ const EMPTY_FORM: FormState = {
   methodId: '',
   zoneId: '',
   name: '',
-  rateType: 'FLAT',
+  rateType: 'flat',
   flatRate: '',
   weightRatePerKg: '',
   baseWeightRate: '',
@@ -58,6 +59,9 @@ export default function RateForm() {
   const [zones, setZones] = useState<ShippingZoneDto[]>([])
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -87,12 +91,26 @@ export default function RateForm() {
           sortOrder: String(rate.sortOrder),
         })
       })
-      .catch(() => toast.error('No se pudo cargar la tarifa'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar la tarifa')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    const missing = [!form.methodId && 'el método', !form.zoneId && 'la zona'].filter(Boolean)
+    if (missing.length > 0) {
+      toast.error(`Elige ${missing.join(' y ')} de la tarifa`)
+      return
+    }
     setSaving(true)
     try {
       const request: ShippingRateRequest = {
@@ -130,6 +148,18 @@ export default function RateForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar tarifa"
+        message="No se pudo cargar la tarifa."
+        backLabel="Volver a las tarifas de envío"
+        onBack={() => navigate('/admin/shipping/rates')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (
@@ -185,15 +215,15 @@ export default function RateForm() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="FLAT">Monto fijo</SelectItem>
-                  <SelectItem value="WEIGHT_BASED">Por peso</SelectItem>
-                  <SelectItem value="PRICE_BASED">Monto fijo (por precio)</SelectItem>
-                  <SelectItem value="FREE">Gratis</SelectItem>
+                  <SelectItem value="flat">Monto fijo</SelectItem>
+                  <SelectItem value="weight_based">Por peso</SelectItem>
+                  <SelectItem value="price_based">Monto fijo (por precio)</SelectItem>
+                  <SelectItem value="free">Gratis</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {(form.rateType === 'FLAT' || form.rateType === 'PRICE_BASED') && (
+            {(form.rateType === 'flat' || form.rateType === 'price_based') && (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="flatRate">Monto</Label>
                 <Input
@@ -206,7 +236,7 @@ export default function RateForm() {
               </div>
             )}
 
-            {form.rateType === 'WEIGHT_BASED' && (
+            {form.rateType === 'weight_based' && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="baseWeightRate">Costo base</Label>

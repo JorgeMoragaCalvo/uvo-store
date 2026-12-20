@@ -21,6 +21,7 @@ import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.audit.AuditDiff;
 import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
+import org.uvo.uvostore.service.catalog.BusinessTemplateService;
 import org.uvo.uvostore.service.outbox.OutboxService;
 import org.uvo.uvostore.entity.pos.PosConnectionKey;
 import org.uvo.uvostore.security.UvoHmac;
@@ -72,6 +73,7 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
     private final JdbcTemplate jdbcTemplate;
     private final StorePublicUrlResolver publicUrls;
     private final AuditTrail auditTrail;
+    private final BusinessTemplateService businessTemplateService;
 
     public StoreOnboardingServiceImpl(StoreRepository storeRepository, UserRepository userRepository,
                                       StoreOwnerRole storeOwnerRole,
@@ -81,7 +83,8 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
                                       PosIntegrationPolicy posPolicy, PosConnectionKeyService posKeys,
                                       AdminInvitationMailer invitationMailer,
                                       OutboxService outboxService, JdbcTemplate jdbcTemplate,
-                                      StorePublicUrlResolver publicUrls, AuditTrail auditTrail) {
+                                      StorePublicUrlResolver publicUrls, AuditTrail auditTrail,
+                                      BusinessTemplateService businessTemplateService) {
         this.storeRepository = storeRepository;
         this.userRepository = userRepository;
         this.storeOwnerRole = storeOwnerRole;
@@ -95,6 +98,7 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         this.jdbcTemplate = jdbcTemplate;
         this.publicUrls = publicUrls;
         this.auditTrail = auditTrail;
+        this.businessTemplateService = businessTemplateService;
     }
 
     @Override
@@ -127,6 +131,7 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         store.setSlug(slug);
         store.setDomain(domain);
         store.setStatus(StoreStatus.ACTIVE);
+        store.setBusinessType(command.businessType());
         Store savedStore = storeRepository.save(store);
 
         User admin = new User();
@@ -147,6 +152,7 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         storeRepository.save(savedStore);
 
         seedStoreName(savedStore);
+        businessTemplateService.applyTo(savedStore);
         if (pos != null) {
             connect(savedStore, pos);
         }
@@ -159,6 +165,7 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
                         .with("slug", slug)
                         .with("domain", domain)
                         .with("name", command.storeName())
+                        .with("businessType", command.businessType())
                         .with("ownerUserId", savedAdmin.getId())
                         .with("ownerEmail", savedAdmin.getEmail())
                         .with("origin", pos != null ? "POS" : "OPERATOR")
@@ -397,7 +404,8 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
                 publicUrls.storefrontOrigin(store),
                 publicUrls.storefrontUrl(store, "/admin/login"),
                 created,
-                store.getStatus()
+                store.getStatus(),
+                store.getBusinessType()
         );
     }
 }

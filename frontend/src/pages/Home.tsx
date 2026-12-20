@@ -4,13 +4,7 @@ import HeroSlider from '../components/home/HeroSlider'
 import ProductSection from '../components/home/ProductSection'
 import Loading from '../components/Loading'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
-
-const BENEFIT_ICONS: Record<string, string> = {
-  truck: '🚚',
-  'shield-check': '🛡️',
-  refresh: '🔄',
-  headset: '🎧',
-}
+import { benefitIconEmoji } from '../utils/benefitIcons'
 
 export default function Home() {
   const { settings, banners, categories, error } = useStoreSettingsStore()
@@ -90,10 +84,14 @@ export default function Home() {
 
       {settings.showBenefits && benefits.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 py-10">
-          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+          {/* Se reparten según cuántos haya (1 a 4), en vez de una grilla fija de 4 que los cargaba a la izquierda. En
+              el celular van dos por fila y el que queda solo se centra; desde 640 px, todos en una fila en partes
+              iguales. El espacio entre ellos es el px-3 de cada uno (un gap sumado al 50% rompería la fila), y el
+              -mx-3 alinea los bordes con el resto de la página. */}
+          <div className="-mx-3 flex flex-wrap justify-center gap-y-6">
             {benefits.map((benefit) => (
-              <div key={benefit.title} className="flex flex-col items-center gap-2 text-center">
-                <span aria-hidden="true" className="text-3xl">{BENEFIT_ICONS[benefit.icon ?? ''] ?? '✔️'}</span>
+              <div key={benefit.title} className="flex w-1/2 flex-col items-center gap-2 px-3 text-center sm:w-auto sm:flex-1">
+                <span aria-hidden="true" className="text-3xl">{benefitIconEmoji(benefit.icon)}</span>
                 <span className="text-sm font-semibold text-dark">{benefit.title}</span>
                 {benefit.description && <span className="text-xs text-secondary">{benefit.description}</span>}
               </div>

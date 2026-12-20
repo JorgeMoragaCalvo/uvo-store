@@ -80,4 +80,40 @@ describe('useAdminOutboxStore', () => {
     })
     expect(useAdminOutboxStore.getState().data?.content).toHaveLength(1)
   })
+
+  // Al pasar rápido de página, las respuestas pueden llegar en otro orden.
+  it('keeps the last page even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminOutboxStore } = await import('./useAdminOutboxStore')
+    let answerOld!: (data: Page<OutboxFailure>) => void
+    vi.mocked(adminApi.outbox.failed)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(page([failure(2)]))
+
+    const old = useAdminOutboxStore.getState().fetchFailed(1)
+    await useAdminOutboxStore.getState().fetchFailed(2)
+    answerOld(page([failure(1)]))
+    await old
+
+    expect(useAdminOutboxStore.getState().data?.content.map((f) => f.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older page and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminOutboxStore } = await import('./useAdminOutboxStore')
+    let answerLast!: (data: Page<OutboxFailure>) => void
+    vi.mocked(adminApi.outbox.failed)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminOutboxStore.getState().fetchFailed(1)
+    const last = useAdminOutboxStore.getState().fetchFailed(2)
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminOutboxStore.getState().loading).toBe(true)
+
+    answerLast(page([failure(2)]))
+    await last
+    expect(useAdminOutboxStore.getState().loading).toBe(false)
+    expect(useAdminOutboxStore.getState().data?.content.map((f) => f.id)).toEqual([2])
+  })
 })

@@ -14,29 +14,57 @@ function formatCurrency(value: number) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(value)
 }
 
+// Una tabla que no cargó se vacía y lo dice: dejaba las filas del período anterior bajo las fechas nuevas, y «Sin datos»
+// parecería que no hubo ventas.
+const LOAD_FAILED = 'No se pudo cargar. Cambia las fechas o recarga la página.'
+
 export default function PaymentMethodsReportTab({ dateRange }: { dateRange: ReportDateRangeParams }) {
   const [summary, setSummary] = useState<PaymentMethodsSummaryDto | null>(null)
-  const [details, setDetails] = useState<PaymentMethodDetailDto[]>([])
-  const [distribution, setDistribution] = useState<PaymentStatusDistributionDto[]>([])
+  // null: no se pudo cargar.
+  const [details, setDetails] = useState<PaymentMethodDetailDto[] | null>([])
+  const [distribution, setDistribution] = useState<PaymentStatusDistributionDto[] | null>([])
   const [exporting, setExporting] = useState(false)
   const [summaryFailed, setSummaryFailed] = useState(false)
 
+  // Al cambiar el período salen varias consultas seguidas y pueden responder en otro orden. Solo cuenta la última: la
+  // respuesta, o el error, de una anterior se descarta.
   useEffect(() => {
+    let cancelled = false
     adminApi.reports.paymentMethods
       .summary(dateRange)
       .then((result) => {
+        if (cancelled) return
         setSummary(result)
         setSummaryFailed(false)
       })
       .catch(() => {
+        if (cancelled) return
         setSummary(null)
         setSummaryFailed(true)
       })
-    adminApi.reports.paymentMethods.list(dateRange).then(setDetails).catch(() => toast.error('No se pudo cargar el detalle por método'))
+    adminApi.reports.paymentMethods
+      .list(dateRange)
+      .then((result) => {
+        if (!cancelled) setDetails(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setDetails(null)
+        toast.error('No se pudo cargar el detalle por método')
+      })
     adminApi.reports.paymentMethods
       .statusDistribution(dateRange)
-      .then(setDistribution)
-      .catch(() => toast.error('No se pudo cargar la distribución por estado'))
+      .then((result) => {
+        if (!cancelled) setDistribution(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setDistribution(null)
+        toast.error('No se pudo cargar la distribución por estado')
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.startDate, dateRange.endDate])
 
@@ -103,25 +131,29 @@ export default function PaymentMethodsReportTab({ dateRange }: { dateRange: Repo
         </CardHeader>
         <CardContent>
           {/* PROD-24b. Estos conteos no aparecen en ninguna otra parte como texto: van en el aria-label. */}
-          <div
-            className="h-64 w-full"
-            role="img"
-            aria-label={
-              distribution.length === 0
-                ? 'Distribución por estado de pago: sin datos en el período'
-                : `Distribución por estado de pago: ${distribution.map((item) => `${item.paymentStatus}, ${item.count}`).join('; ')}`
-            }
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={distribution}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="paymentStatus" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="count" fill="var(--color-primary, #2563eb)" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {distribution === null ? (
+            <p className="py-6 text-center text-muted-foreground">{LOAD_FAILED}</p>
+          ) : (
+            <div
+              className="h-64 w-full"
+              role="img"
+              aria-label={
+                distribution.length === 0
+                  ? 'Distribución por estado de pago: sin datos en el período'
+                  : `Distribución por estado de pago: ${distribution.map((item) => `${item.paymentStatus}, ${item.count}`).join('; ')}`
+              }
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={distribution}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="paymentStatus" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="var(--color-primary, #2563eb)" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -141,14 +173,14 @@ export default function PaymentMethodsReportTab({ dateRange }: { dateRange: Repo
               </TableRow>
             </TableHeader>
             <TableBody>
-              {details.length === 0 && (
+              {!details?.length && (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                    Sin datos.
+                    {details === null ? LOAD_FAILED : 'Sin datos.'}
                   </TableCell>
                 </TableRow>
               )}
-              {details.map((detail) => (
+              {details?.map((detail) => (
                 <TableRow key={detail.paymentMethod}>
                   <TableCell className="font-medium">{detail.paymentMethod}</TableCell>
                   <TableCell>{detail.ordersCount}</TableCell>

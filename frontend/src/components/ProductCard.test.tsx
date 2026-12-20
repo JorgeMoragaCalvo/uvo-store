@@ -49,6 +49,12 @@ const baseProduct: Product = {
   category: null,
   variations: [],
   variationsCount: null,
+  variantOptions: [],
+  brand: null,
+  specs: [],
+  sizeGuide: null,
+  weight: null,
+  pickupOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
@@ -94,6 +100,13 @@ describe('ProductCard', () => {
     const imageLink = document.querySelector('a[aria-hidden="true"]')
     expect(imageLink).toHaveAttribute('tabindex', '-1')
     expect(imageLink).toHaveAttribute('href', '/product/producto-simple')
+  })
+
+  it('shows the brand as text: the only link is still the product', () => {
+    renderCard({ ...baseProduct, brand: { id: 5, name: 'Nike', slug: 'nike' } })
+
+    expect(screen.getByText('Nike')).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
   it('strikes the regular price through while a sale is on', () => {

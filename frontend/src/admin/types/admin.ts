@@ -1,4 +1,5 @@
-import type { BankAccountType } from '@/types/api'
+import type { AttributeType, BankAccountType } from '@/types/api'
+import type { BusinessType } from '@/utils/businessTypes'
 
 export interface AdminLoginResponse {
   token: string
@@ -28,6 +29,9 @@ export interface CategoryDto {
   sortOrder: number
   parent: CategoryRef | null
   children: CategoryRef[]
+  // V44. La guía de tallas propia. La heredada de la categoría padre no viene aquí.
+  sizeGuideImage: string | null
+  sizeGuideText: string | null
   // Productos asignados directamente: en el panel, todos menos los descontinuados; en la API pública, solo los activos.
   productsCount: number
 }
@@ -47,7 +51,88 @@ export type {
   Product as ProductDto,
   ProductImage as ProductImageDto,
   ProductVariation as ProductVariationDto,
+  Attribute,
+  AttributeValue,
+  AttributeType,
 } from '@/types/api'
+
+// Etapa 1 por rubro. Mirrors AttributeRequest: sin slug, el backend lo genera del nombre (y al editar lo conserva).
+export interface AttributeRequest {
+  name: string
+  type: AttributeType
+}
+
+// Etapa 2 por rubro. Una marca en la página «Marcas». productsCount cuenta todos sus productos, también los
+// descontinuados: son los que impiden eliminarla.
+export interface BrandDto {
+  id: number
+  name: string
+  slug: string
+  productsCount: number
+}
+
+// Mirrors BrandRequest: sin slug, el backend lo genera del nombre.
+export interface BrandRequest {
+  name: string
+}
+
+// Etapa 3 por rubro. Una característica en la página «Filtros». Las encendidas vienen primero, en su orden. valuesCount es 0
+// si todos sus valores son textos largos, que no sirven de opción.
+export interface SpecFilterDto {
+  key: string
+  name: string
+  productsCount: number
+  valuesCount: number
+  enabled: boolean
+}
+
+// Mirrors SpecFiltersRequest: las claves que filtran, en orden. Reemplaza la lista completa.
+export interface SpecFiltersRequest {
+  filters: string[]
+}
+
+// Etapa 4 por rubro. Un atributo de la plantilla que falta, o al que le faltan valores (`existing`).
+export interface MissingAttribute {
+  name: string
+  existing: boolean
+  values: { value: string; colorHex: string | null }[]
+}
+
+export interface SuggestedBenefit {
+  icon: string
+  title: string
+  description: string
+}
+
+// Mirrors BusinessTypeDto: el rubro y lo que falta de su plantilla. Los beneficios vienen siempre todos: los usa el
+// formulario, y no se agregan solos.
+export interface BusinessTypeDto {
+  businessType: BusinessType
+  attributes: MissingAttribute[]
+  filters: string[]
+  benefits: SuggestedBenefit[]
+}
+
+// Mirrors AttributeValueRequest. Sin sortOrder, un valor nuevo va al final y uno editado conserva su lugar.
+export interface AttributeValueRequest {
+  value: string
+  colorHex?: string | null
+  sortOrder?: number
+}
+
+// Mirrors VariationRequest (VariationCommand explica cada nulo). Al editar: sku, price y stock nulos se conservan
+// (así se envían los de una variante vinculada a UvoPOS); compareAtPrice, weight e imageId se reemplazan; active
+// nulo se conserva. attributeValueIdsByAttributeId vacío o nulo conserva los valores.
+export interface VariationRequest {
+  attributeValueIdsByAttributeId?: Record<number, number> | null
+  price?: number | null
+  stock?: number | null
+  sku?: string | null
+  compareAtPrice?: number | null
+  weight?: number | null
+  imageId?: number | null
+  active?: boolean | null
+}
 
 export interface AdminProductStats {
   total: number
@@ -176,8 +261,9 @@ export interface PaymentStatusDistributionDto {
   totalAmount: number
 }
 
-export type ShippingRateType = 'FLAT' | 'WEIGHT_BASED' | 'PRICE_BASED' | 'FREE'
-export type ShippingMethodKind = 'COURIER' | 'PICKUP' | 'CUSTOM'
+// En minúsculas, como los envía el servidor (al guardar los acepta igual).
+export type ShippingRateType = 'flat' | 'weight_based' | 'price_based' | 'free'
+export type ShippingMethodKind = 'courier' | 'pickup' | 'custom'
 export type ShippingCarrier = 'CHILEXPRESS' | 'CORREOS_CHILE'
 
 export interface ShippingZoneDto {
@@ -216,7 +302,19 @@ export interface ShippingMethodDto {
   active: boolean
   sortOrder: number
   ratesCount: number
+  // V47. El comprador elige el día de entrega o de retiro.
+  deliveryDateEnabled: boolean
+  // MONDAY…SUNDAY, de lunes a domingo.
+  deliveryWeekdays: Weekday[]
+  // Días corridos de preparación.
+  deliveryLeadDays: number
+  // HH:mm; desde esa hora, hoy ya no cuenta. null: sin hora de corte.
+  deliveryCutoffTime: string | null
+  // Hasta cuántos días adelante se puede elegir.
+  deliveryWindowDays: number
 }
+
+export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
 
 export interface ShippingMethodRequest {
   name: string
@@ -229,6 +327,18 @@ export interface ShippingMethodRequest {
   maxDeliveryDays: number | null
   active: boolean
   sortOrder: number
+  // V47. Si no vienen, no cambian. La hora de corte vacía la quita.
+  deliveryDateEnabled?: boolean
+  deliveryWeekdays?: Weekday[]
+  deliveryLeadDays?: number
+  deliveryCutoffTime?: string
+  deliveryWindowDays?: number
+}
+
+// V47. Un día sin entregas ni retiros de la tienda (AAAA-MM-DD).
+export interface DeliveryClosedDate {
+  id: number
+  date: string
 }
 
 export interface ShippingRateDto {
@@ -411,6 +521,8 @@ export interface AdminOrderSummary {
   createdAt: string
   // GAP-03: cobrada sin stock para alguna línea; no se despacha hasta reponer o liberar.
   stockShortage: boolean
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }
 
 export interface AdminOrderItem {
@@ -463,6 +575,12 @@ export interface AdminOrderDetail {
   stockShortage: boolean
   // GAP-05: con precios con IVA incluido, subtotal y descuento van con IVA y taxAmount está contenido, no se suma.
   taxIncluded: boolean
+  // Etapa 5 por rubro: cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con `pickup` lo retira en la
+  // tienda, y la dirección es solo la suya.
+  shippingMethod: string | null
+  pickup: boolean
+  // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
+  deliveryDate: string | null
 }
 
 export interface AdminOrderRefund {

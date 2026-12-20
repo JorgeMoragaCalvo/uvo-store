@@ -45,14 +45,14 @@ public class AdminProductVariationController {
     @PutMapping("/{variationId}")
     @PreAuthorize("hasAuthority('products.manage')")
     public ProductDto update(@PathVariable Long productId, @PathVariable Long variationId, @RequestBody VariationRequest request) {
-        productVariationService.updateVariation(variationId, toCommand(request));
+        productVariationService.updateVariation(productId, variationId, toCommand(request));
         return productQueryService.getById(productId);
     }
 
     @DeleteMapping("/{variationId}")
     @PreAuthorize("hasAuthority('products.manage')")
     public ResponseEntity<Void> delete(@PathVariable Long productId, @PathVariable Long variationId) {
-        productVariationService.deleteVariation(variationId);
+        productVariationService.deleteVariation(productId, variationId);
         return ResponseEntity.noContent().build();
     }
 
@@ -82,6 +82,7 @@ public class AdminProductVariationController {
     }
 
     private VariationCommand toCommand(VariationRequest r) {
-        return new VariationCommand(r.attributeValueIdsByAttributeId(), r.price(), r.stock(), r.sku());
+        return new VariationCommand(r.attributeValueIdsByAttributeId(), r.price(), r.stock(), r.sku(),
+                r.compareAtPrice(), r.weight(), r.imageId(), r.active());
     }
 }

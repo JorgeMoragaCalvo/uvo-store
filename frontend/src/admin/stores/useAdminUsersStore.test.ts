@@ -104,4 +104,40 @@ describe('useAdminUsersStore', () => {
     expect(adminApi.users.resendInvitation).toHaveBeenCalledWith(1)
     expect(useAdminUsersStore.getState().data?.content[0].invitationExpiresAt).toBe('2026-02-01T00:00:00Z')
   })
+
+  // Cada letra del buscador pide la lista de nuevo, y las respuestas pueden llegar en otro orden.
+  it('keeps the last search even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminUsersStore } = await import('./useAdminUsersStore')
+    let answerOld!: (data: Page<AdminUserDto>) => void
+    vi.mocked(adminApi.users.list)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(page([user({ id: 2 })]))
+
+    const old = useAdminUsersStore.getState().fetchList({ page: 1 })
+    await useAdminUsersStore.getState().fetchList({ search: 'ana', page: 1 })
+    answerOld(page([user({ id: 1 }), user({ id: 2 })]))
+    await old
+
+    expect(useAdminUsersStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older request and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminUsersStore } = await import('./useAdminUsersStore')
+    let answerLast!: (data: Page<AdminUserDto>) => void
+    vi.mocked(adminApi.users.list)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminUsersStore.getState().fetchList({ page: 1 })
+    const last = useAdminUsersStore.getState().fetchList({ search: 'ana', page: 1 })
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminUsersStore.getState().loading).toBe(true)
+
+    answerLast(page([user({ id: 2 })]))
+    await last
+    expect(useAdminUsersStore.getState().loading).toBe(false)
+    expect(useAdminUsersStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
 })

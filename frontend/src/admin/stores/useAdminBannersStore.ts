@@ -5,6 +5,8 @@ import type { HomeBannerDto } from '@/admin/types/admin'
 interface AdminBannersState {
   banners: HomeBannerDto[]
   loading: boolean
+  // No cargó: la página lo dice en vez de mostrarse vacía.
+  failed: boolean
   fetch: () => Promise<void>
   remove: (id: number) => Promise<void>
   toggle: (id: number) => Promise<void>
@@ -14,13 +16,14 @@ interface AdminBannersState {
 export const useAdminBannersStore = create<AdminBannersState>((set, get) => ({
   banners: [],
   loading: false,
+  failed: false,
   fetch: async () => {
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const banners = await adminApi.banners.list()
       set({ banners: [...banners].sort((a, b) => a.sortOrder - b.sortOrder), loading: false })
     } catch (err) {
-      set({ loading: false })
+      set({ loading: false, failed: true })
       throw err
     }
   },

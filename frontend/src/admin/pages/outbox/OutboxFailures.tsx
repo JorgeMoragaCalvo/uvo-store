@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { useAdminOutboxStore } from '@/admin/stores/useAdminOutboxStore'
 import type { OutboxFailure, OutboxType } from '@/admin/types/admin'
@@ -29,16 +30,19 @@ export default function OutboxFailures() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminOutboxStore((state) => state.data)
   const loading = useAdminOutboxStore((state) => state.loading)
+  const failed = useAdminOutboxStore((state) => state.failed)
   const fetchFailed = useAdminOutboxStore((state) => state.fetchFailed)
   const user = useAdminAuthStore((state) => state.user)
   const canManage = hasPermission(user, 'orders.manage')
 
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
   const [openId, setOpenId] = useState<number | null>(null)
 
   useEffect(() => {
     fetchFailed(page).catch(() => toast.error('No se pudieron cargar los envíos fallidos'))
-  }, [fetchFailed, page])
+  }, [fetchFailed, page, attempt])
 
   function handleDone() {
     setOpenId(null)
@@ -75,6 +79,9 @@ export default function OutboxFailures() {
                   Cargando…
                 </TableCell>
               </TableRow>
+            )}
+            {failed && (
+              <LoadFailedRow colSpan={columns} message="No se pudieron cargar los envíos fallidos." onRetry={() => setAttempt((count) => count + 1)} />
             )}
             {!loading && data?.content.length === 0 && (
               <TableRow>

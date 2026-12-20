@@ -6,10 +6,15 @@ import type { AdminCustomerDetailDto, AdminCustomerSummaryDto, AdminOrderSummary
 interface AdminCustomersState {
   data: Page<AdminCustomerSummaryDto> | null
   loading: boolean
+  // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
+  failed: boolean
   detail: AdminCustomerDetailDto | null
   detailLoading: boolean
+  // La ficha que no cargó.
+  failedDetailId: number | null
   orders: Page<AdminOrderSummary> | null
   ordersLoading: boolean
+  ordersFailed: boolean
   fetchList: (params: CustomerListParams) => Promise<void>
   fetchDetail: (id: number) => Promise<void>
   fetchOrders: (customerId: number, page: number) => Promise<void>
@@ -17,40 +22,59 @@ interface AdminCustomersState {
   refreshDetail: () => Promise<void>
 }
 
+// Al escribir en el buscador salen varias consultas seguidas y pueden responder en otro orden.
+// Solo cuenta la última: la respuesta, o el error, de una anterior se descarta.
+let lastFetch = 0
+// Lo mismo con las órdenes de un cliente, al pasar rápido de página o de un cliente a otro.
+let lastOrdersFetch = 0
+// Y con la ficha: abrir un cliente, volver y abrir otro enseguida.
+let lastDetailFetch = 0
+
 export const useAdminCustomersStore = create<AdminCustomersState>((set, get) => ({
   data: null,
   loading: false,
+  failed: false,
   detail: null,
   detailLoading: false,
+  failedDetailId: null,
   orders: null,
   ordersLoading: false,
+  ordersFailed: false,
   fetchList: async (params) => {
-    set({ loading: true })
+    const current = ++lastFetch
+    set({ loading: true, failed: false })
     try {
       const data = await adminApi.customers.list(params)
-      set({ data, loading: false })
+      if (current === lastFetch) set({ data, loading: false })
     } catch (err) {
-      set({ loading: false })
+      if (current !== lastFetch) return
+      set({ data: null, loading: false, failed: true })
       throw err
     }
   },
   fetchDetail: async (id) => {
-    set({ detailLoading: true })
+    const current = ++lastDetailFetch
+    // Las órdenes de la ficha anterior, cargadas o en camino, no son de este cliente.
+    lastOrdersFetch++
+    set({ detailLoading: true, failedDetailId: null, orders: null, ordersLoading: false, ordersFailed: false })
     try {
       const detail = await adminApi.customers.getById(id)
-      set({ detail, detailLoading: false })
+      if (current === lastDetailFetch) set({ detail, detailLoading: false })
     } catch (err) {
-      set({ detailLoading: false })
+      if (current !== lastDetailFetch) return
+      set({ detailLoading: false, failedDetailId: id })
       throw err
     }
   },
   fetchOrders: async (customerId, page) => {
-    set({ ordersLoading: true })
+    const current = ++lastOrdersFetch
+    set({ ordersLoading: true, ordersFailed: false })
     try {
       const orders = await adminApi.customers.getOrders(customerId, page)
-      set({ orders, ordersLoading: false })
+      if (current === lastOrdersFetch) set({ orders, ordersLoading: false })
     } catch (err) {
-      set({ ordersLoading: false })
+      if (current !== lastOrdersFetch) return
+      set({ orders: null, ordersLoading: false, ordersFailed: true })
       throw err
     }
   },
@@ -65,6 +89,7 @@ export const useAdminCustomersStore = create<AdminCustomersState>((set, get) => 
     const detail = get().detail
     if (!detail) return
     const refreshed = await adminApi.customers.getById(detail.id)
-    set({ detail: refreshed })
+    // Si mientras tanto se abrió otro cliente, la respuesta ya no es del que está a la vista.
+    if (get().detail?.id === refreshed.id) set({ detail: refreshed })
   },
 }))

@@ -25,6 +25,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import DataTablePagination from '@/admin/components/DataTablePagination'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminProductsStore } from '@/admin/stores/useAdminProductsStore'
 import type { ProductDto } from '@/admin/types/admin'
 
@@ -46,6 +47,7 @@ export default function ProductsList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const data = useAdminProductsStore((state) => state.data)
   const loading = useAdminProductsStore((state) => state.loading)
+  const failed = useAdminProductsStore((state) => state.failed)
   const fetch = useAdminProductsStore((state) => state.fetch)
   const toggleActive = useAdminProductsStore((state) => state.toggleActive)
   const remove = useAdminProductsStore((state) => state.remove)
@@ -54,6 +56,8 @@ export default function ProductsList() {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('all')
   const [page, setPage] = useState(1)
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
   const showingDiscontinued = activeFilter === DISCONTINUED
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export default function ProductsList() {
       page,
       perPage: 15,
     }).catch(() => toast.error('No se pudieron cargar los productos'))
-  }, [fetch, search, activeFilter, page])
+  }, [fetch, search, activeFilter, page, attempt])
 
   async function handleToggleActive(product: ProductDto) {
     try {
@@ -117,7 +121,7 @@ export default function ProductsList() {
         <div className="relative w-full max-w-sm">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar por nombre, SKU…"
+            placeholder="Buscar por nombre, SKU o marca…"
             aria-label="Buscar productos"
             className="pl-8"
             value={search}
@@ -167,6 +171,9 @@ export default function ProductsList() {
                 </TableCell>
               </TableRow>
             )}
+            {failed && (
+              <LoadFailedRow colSpan={6} message="No se pudieron cargar los productos." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
             {!loading && data?.content.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
@@ -184,7 +191,10 @@ export default function ProductsList() {
                       ) : (
                         <div className="size-10 rounded bg-muted" />
                       )}
-                      <span className="font-medium">{product.name}</span>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{product.name}</span>
+                        {product.brand && <span className="text-xs text-muted-foreground">{product.brand.name}</span>}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{product.sku ?? '—'}</TableCell>
