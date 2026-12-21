@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.uvo.uvostore.service.mail.MailPlanDto;
+import org.uvo.uvostore.service.mail.FreeMailService;
 import org.uvo.uvostore.service.mail.PlatformMailService;
 
 import java.math.BigDecimal;
@@ -20,6 +21,8 @@ import java.util.List;
 /**
  * V56. El servicio de correo de la plataforma: los planes (precio y cuota mensual, configurables), lo contratado por
  * las tiendas para cobrarlo, y el dominio con que firma por cada tienda, que fija el panel de dominios.
+ *
+ * <p>V65. También el correo gratuito: ROOT lo enciende y apaga desde FrontPOS, y AlfozAPI llama a estas rutas.
  */
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Correo (plataforma)", description = "Planes del servicio de correo, suscripciones para cobrar y dominio de envío por tienda; header X-Platform-Key, solo desde la red privada")
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "platformApiKey")
@@ -28,9 +31,37 @@ import java.util.List;
 public class PlatformMailController {
 
     private final PlatformMailService service;
+    private final FreeMailService freeMail;
 
-    public PlatformMailController(PlatformMailService service) {
+    public PlatformMailController(PlatformMailService service, FreeMailService freeMail) {
         this.service = service;
+        this.freeMail = freeMail;
+    }
+
+    /** V65. La configuración del correo gratuito y, por tienda, lo enviado gratis en el mes {@code period}. */
+    @GetMapping("/mail/free-service")
+    public FreeMailService.Report freeService(@RequestParam(required = false) String period) {
+        return freeMail.report(period);
+    }
+
+    /** V65. Lo que no viene, no cambia. Repetir lo mismo no hace nada. */
+    @PutMapping("/mail/free-service")
+    public FreeMailService.Config updateFreeService(@RequestBody FreeServiceRequest request) {
+        return freeMail.update(request.enabled(), request.monthlyLimit());
+    }
+
+    /** V65. Saca la tienda del correo gratuito hasta que se la vuelva a incluir. */
+    @PutMapping("/stores/{id}/mail-free-exclusion")
+    public ResponseEntity<Void> excludeFromFreeMail(@PathVariable Long id,
+                                                    @RequestBody(required = false) FreeExclusionRequest request) {
+        freeMail.exclude(id, request == null ? null : request.reason());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/stores/{id}/mail-free-exclusion")
+    public ResponseEntity<Void> includeInFreeMail(@PathVariable Long id) {
+        freeMail.include(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/mail/plans")
@@ -73,6 +104,12 @@ public class PlatformMailController {
     /** {@code code} solo se usa al crear: después no cambia. */
     public record PlanRequest(String code, String name, Integer monthlyQuota, BigDecimal monthlyPrice,
                               Boolean active) {
+    }
+
+    public record FreeServiceRequest(Boolean enabled, Integer monthlyLimit) {
+    }
+
+    public record FreeExclusionRequest(String reason) {
     }
 
     public record SenderDomainRequest(@NotNull String domain, Boolean verified) {

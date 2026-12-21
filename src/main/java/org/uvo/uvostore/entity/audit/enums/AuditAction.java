@@ -37,6 +37,10 @@ public enum AuditAction {
     MAIL_SUBSCRIPTION_UPDATE,
     MAIL_SENDER_DOMAIN_UPDATE,
     MAIL_PLAN_UPDATE,
+    /** V65. ROOT enciende, apaga o cambia el límite del correo gratuito de la plataforma. */
+    MAIL_FREE_SERVICE_UPDATE,
+    /** V65. ROOT saca a una tienda del correo gratuito, o la vuelve a incluir. */
+    MAIL_FREE_EXCLUSION_UPDATE,
 
     // Administradores y su acceso.
     USER_CREATE,

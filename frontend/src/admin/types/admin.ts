@@ -1023,6 +1023,20 @@ export interface StoreMail {
   platformAvailable: boolean
   /** Solo en desarrollo y E2E: deja elegir un SMTP sin cifrar. */
   localRelayAllowed: boolean
+  /** V65: el correo gratuito de la plataforma, que la tienda usa sin servicio propio (modo NONE). */
+  freeService: FreeMailStatus
+}
+
+export interface FreeMailStatus {
+  /** La plataforma lo tiene encendido. */
+  enabled: boolean
+  /** Esta tienda puede usarlo: encendido y sin exclusión. */
+  available: boolean
+  /** La plataforma sacó a esta tienda del servicio gratuito. */
+  excluded: boolean
+  monthlyLimit: number
+  usedThisMonth: number
+  limitReached: boolean
 }
 
 export interface StoreMailUpdate {

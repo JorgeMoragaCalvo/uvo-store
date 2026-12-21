@@ -17,6 +17,7 @@ import org.uvo.uvostore.entity.mail.enums.StoreMailMode;
 import org.uvo.uvostore.repository.StoreMailSettingsRepository;
 import org.uvo.uvostore.repository.StoreMailSubscriptionRepository;
 import org.uvo.uvostore.repository.StoreRepository;
+import org.uvo.uvostore.repository.StoreSettingsRepository;
 import org.uvo.uvostore.service.outbox.EmailDraft;
 
 import java.io.UnsupportedEncodingException;
@@ -27,7 +28,8 @@ import java.util.Optional;
 
 /**
  * V56. Envía un correo de una tienda a un comprador por el servicio que la tienda eligió: su SMTP, el de la plataforma
- * (con cuota mensual) o ninguno. Los correos de acceso al panel no pasan por aquí: salen por {@code EmailService}.
+ * (con cuota mensual) o ninguno. V65: sin servicio propio, sale por el correo gratuito de la plataforma si ROOT lo
+ * tiene encendido y la tienda no está excluida, hasta el límite del mes ({@link FreeMailService}). Los correos de acceso al panel no pasan por aquí: salen por {@code EmailService}.
  *
  * <p>Lanza {@link MailException} si el envío falla, como {@code EmailService.deliver}, para que el outbox decida si
  * reintenta. Lo que no depende del envío sino de la configuración vuelve como {@link Result}.
@@ -50,13 +52,16 @@ public class StoreMailer {
     private final StoreMailUsage usage;
     private final MailPeriods periods;
     private final RecoveryModePolicy recoveryMode;
+    private final FreeMailService freeMail;
+    private final StoreSettingsRepository storeSettingsRepository;
     private final Clock clock;
 
     public StoreMailer(StoreMailSettingsRepository settingsRepository,
                        StoreMailSubscriptionRepository subscriptionRepository, StoreRepository storeRepository,
                        SmtpSenderFactory senderFactory, SmtpEndpointGuard guard, JavaMailSender platformSender,
                        StoreMailPolicy policy, StoreMailUsage usage, MailPeriods periods,
-                       RecoveryModePolicy recoveryMode) {
+                       RecoveryModePolicy recoveryMode, FreeMailService freeMail,
+                       StoreSettingsRepository storeSettingsRepository) {
         this.settingsRepository = settingsRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.storeRepository = storeRepository;
@@ -67,6 +72,8 @@ public class StoreMailer {
         this.usage = usage;
         this.periods = periods;
         this.recoveryMode = recoveryMode;
+        this.freeMail = freeMail;
+        this.storeSettingsRepository = storeSettingsRepository;
         this.clock = Clock.systemUTC();
     }
 
@@ -76,7 +83,7 @@ public class StoreMailer {
         StoreMailSettings settings = settingsRepository.findById(storeId).orElse(null);
         StoreMailMode mode = settings == null ? StoreMailMode.NONE : settings.getMode();
         return switch (mode) {
-            case NONE -> Result.skipped(NOT_CONFIGURED);
+            case NONE -> viaFree(storeId, settings, draft);
             case OWN_SMTP -> viaOwnSmtp(storeId, settings, draft);
             case PLATFORM -> viaPlatform(storeId, settings, draft);
         };
@@ -134,6 +141,60 @@ public class StoreMailer {
         log.info("Correo de tienda enviado store_id={} via=platform period={} subject={}", storeId, period,
                 draft.subject());
         return Result.sent();
+    }
+
+    /**
+     * V65. El correo gratuito de la plataforma, para una tienda sin servicio propio. Apagado o con la tienda excluida
+     * es lo de siempre: omitido, como si no hubiera servicio. Pasado el límite del mes, falla, para que la tienda lo vea
+     * en «Envíos fallidos» y lo reintente cuando tenga servicio o el mes siguiente.
+     */
+    private Result viaFree(Long storeId, StoreMailSettings settings, EmailDraft draft) {
+        FreeMailService.Config config = freeMail.config();
+        if (!config.enabled() || freeMail.excluded(storeId)) {
+            return Result.skipped(NOT_CONFIGURED);
+        }
+        if (!policy.platformConfigured()) {
+            return Result.skipped("smtp-not-configured");
+        }
+        String period = periods.keyOf(clock.instant());
+        if (!usage.claimFree(storeId, period, config.monthlyLimit())) {
+            return Result.unavailable("La tienda llegó al límite de " + config.monthlyLimit()
+                    + " correos gratuitos de este mes. Configura tu propio servidor o contrata un plan en «Correo», "
+                    + "o espera al mes siguiente.");
+        }
+        String name = settings == null ? null : senderNameOrNull(settings);
+        if (name == null) {
+            name = storeRepository.findById(storeId).map(store -> store.getName()).orElse(null);
+        }
+        String replyTo = freeReplyTo(storeId, settings);
+        try {
+            send(platformSender, draft, settings == null ? policy.platformFrom() : platformFromAddress(settings), name,
+                    replyTo);
+        } catch (MailException e) {
+            usage.releaseFree(storeId, period);
+            throw e;
+        }
+        log.info("Correo de tienda enviado store_id={} via=free period={} subject={}", storeId, period,
+                draft.subject());
+        return Result.sent();
+    }
+
+    /** A quién responde el comprador: lo que la tienda dejó en «Correo», o el correo de contacto de la tienda. */
+    private String freeReplyTo(Long storeId, StoreMailSettings settings) {
+        if (settings != null && settings.getReplyTo() != null && !settings.getReplyTo().isBlank()) {
+            return settings.getReplyTo();
+        }
+        if (settings != null && settings.getFromEmail() != null && !settings.getFromEmail().isBlank()) {
+            return settings.getFromEmail();
+        }
+        return storeSettingsRepository.findByStoreId(storeId)
+                .map(s -> s.getContactEmail())
+                .filter(email -> !email.isBlank())
+                .orElse(null);
+    }
+
+    private static String senderNameOrNull(StoreMailSettings settings) {
+        return settings.getFromName() != null && !settings.getFromName().isBlank() ? settings.getFromName() : null;
     }
 
     /**

@@ -38,6 +38,25 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "Config" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "monthlyLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "EntitlementRequest" : {
         "properties" : {
           "token" : {
@@ -62,6 +81,26 @@
           },
           "state" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FreeExclusionRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FreeServiceRequest" : {
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "monthlyLimit" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -452,7 +491,7 @@
       "PlatformAuditEventDto" : {
         "properties" : {
           "action" : {
-            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
+            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "MAIL_FREE_SERVICE_UPDATE", "MAIL_FREE_EXCLUSION_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
             "type" : "string"
           },
           "actorId" : {
@@ -496,7 +535,7 @@
             "type" : "integer"
           },
           "targetType" : {
-            "enum" : [ "STORE", "USER", "ROLE", "ORDER", "PAYMENT_GATEWAY_CONFIG", "POS_CONNECTION", "SHIPPING_METHOD", "SHIPPING_RATE", "COUPON", "PRODUCT", "PRODUCT_VARIATION", "MAIL_PLAN" ],
+            "enum" : [ "STORE", "USER", "ROLE", "ORDER", "PAYMENT_GATEWAY_CONFIG", "POS_CONNECTION", "SHIPPING_METHOD", "SHIPPING_RATE", "COUPON", "PRODUCT", "PRODUCT_VARIATION", "MAIL_PLAN", "MAIL_FREE_SERVICE" ],
             "type" : "string"
           }
         },
@@ -674,6 +713,23 @@
         },
         "type" : "object"
       },
+      "Report" : {
+        "properties" : {
+          "config" : {
+            "$ref" : "#/components/schemas/Config"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "stores" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StoreUsage"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "SenderDomainRequest" : {
         "properties" : {
           "domain" : {
@@ -784,6 +840,47 @@
           },
           "storefrontUrl" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "StoreUsage" : {
+        "properties" : {
+          "excluded" : {
+            "type" : "boolean"
+          },
+          "excludedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "excludedBy" : {
+            "type" : "string"
+          },
+          "freeSent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "limitReached" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -988,6 +1085,64 @@
           "platformApiKey" : [ ]
         } ],
         "tags" : [ "Diagnóstico (plataforma)" ]
+      }
+    },
+    "/api/platform/mail/free-service" : {
+      "get" : {
+        "operationId" : "freeService",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "period",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Report"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      },
+      "put" : {
+        "operationId" : "updateFreeService",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FreeServiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Config"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
       }
     },
     "/api/platform/mail/plans" : {
@@ -1321,7 +1476,7 @@
           "name" : "action",
           "required" : false,
           "schema" : {
-            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
+            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "MAIL_FREE_SERVICE_UPDATE", "MAIL_FREE_EXCLUSION_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
             "type" : "string"
           }
         }, {
@@ -1554,6 +1709,59 @@
           "platformApiKey" : [ ]
         } ],
         "tags" : [ "Conexión con UvoPOS (plataforma)" ]
+      }
+    },
+    "/api/platform/stores/{id}/mail-free-exclusion" : {
+      "delete" : {
+        "operationId" : "includeInFreeMail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      },
+      "put" : {
+        "operationId" : "excludeFromFreeMail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FreeExclusionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
       }
     },
     "/api/platform/stores/{id}/mail-sender-domain" : {

@@ -44,11 +44,12 @@ public class StoreMailService {
     private final StoreMailUsage usage;
     private final MailPeriods periods;
     private final AuditTrail auditTrail;
+    private final FreeMailService freeMail;
 
     public StoreMailService(StoreMailSettingsRepository settingsRepository,
                             StoreMailSubscriptionRepository subscriptionRepository, MailPlanRepository planRepository,
                             StoreMailer mailer, SmtpEndpointGuard guard, StoreMailPolicy policy, StoreMailUsage usage,
-                            MailPeriods periods, AuditTrail auditTrail) {
+                            MailPeriods periods, AuditTrail auditTrail, FreeMailService freeMail) {
         this.settingsRepository = settingsRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
@@ -58,6 +59,7 @@ public class StoreMailService {
         this.usage = usage;
         this.periods = periods;
         this.auditTrail = auditTrail;
+        this.freeMail = freeMail;
     }
 
     @Transactional(readOnly = true)
@@ -251,7 +253,7 @@ public class StoreMailService {
                 s.isSendSaleDocument(), verified ? s.getSenderDomain() : null,
                 subscription.map(MailSubscriptionDto::of).orElse(null), period, usage.used(storeId, period),
                 planRepository.findByActiveTrueOrderByMonthlyPriceAscIdAsc().stream().map(MailPlanDto::of).toList(),
-                policy.platformConfigured(), policy.allowLocalRelay());
+                policy.platformConfigured(), policy.allowLocalRelay(), freeMail.statusOf(storeId));
     }
 
     private static String currentAdminEmail() {

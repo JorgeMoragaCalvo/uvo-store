@@ -80,7 +80,8 @@ public class AuditTrail {
             return entry.storeId();
         }
         // V56. Un plan de correo es de la plataforma, no de una tienda: su fila no lleva tienda.
-        if (entry.targetType() == AuditTargetType.MAIL_PLAN) {
+        // V65. Lo mismo la configuración del correo gratuito, que vale para todas.
+        if (entry.targetType() == AuditTargetType.MAIL_PLAN || entry.targetType() == AuditTargetType.MAIL_FREE_SERVICE) {
             return null;
         }
         if (actor.type() == AuditActorType.PLATFORM) {
