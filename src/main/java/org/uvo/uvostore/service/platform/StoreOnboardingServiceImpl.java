@@ -7,6 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.entity.audit.enums.AuditAction;
 import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
 import org.uvo.uvostore.entity.pos.PosConnection;
+import org.uvo.uvostore.entity.pos.enums.PosLinkState;
+import org.uvo.uvostore.service.pos.PosScopes;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.settings.Setting;
 import org.uvo.uvostore.entity.settings.StoreSettings;
@@ -200,6 +202,14 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         if (pos.outboundSecret().trim().equals(pos.inboundSecret().trim())) {
             throw new BusinessException("Las llaves tienda→POS y POS→tienda deben tener secretos distintos.");
         }
+        // Contrato v2 §3.3. Una conexión no nace revocada, y la versión de contrato es 1 o 2.
+        if (pos.state() == PosLinkState.REVOCADA) {
+            throw new BusinessException("Una conexión no puede crearse revocada.");
+        }
+        if (pos.contract() != null && pos.contract() != 1 && pos.contract() != 2) {
+            throw new BusinessException("La versión de contrato debe ser 1 o 2.");
+        }
+        PosScopes.normalize(pos.scopes());
     }
 
     /**
@@ -256,6 +266,14 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         connection.setApiUrl(pos.apiUrl());
         connection.setActive(true);
         connection.setConnectedAt(Instant.now());
+        // Contrato v2 §3.3. El estado con que AlfozAPI la crea (VINCULANDO). El alta no lleva seq: el primer
+        // PUT …/pos-connection trae uno mayor que 0 y se aplica.
+        connection.setLinkState(pos.state());
+        connection.setContract(pos.contract() == null ? null : pos.contract().shortValue());
+        connection.setScopes(PosScopes.normalize(pos.scopes()));
+        if (pos.state() != null) {
+            connection.setStateChangedAt(connection.getConnectedAt());
+        }
         PosConnection saved = posConnectionRepository.save(connection);
         posKeys.install(saved, PosConnectionKey.Direction.OUTBOUND, pos.outboundKeyId(), pos.outboundSecret());
         posKeys.install(saved, PosConnectionKey.Direction.INBOUND, pos.inboundKeyId(), pos.inboundSecret());

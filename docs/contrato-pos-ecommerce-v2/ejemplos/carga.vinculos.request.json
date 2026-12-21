@@ -1,0 +1,13 @@
+{
+  "dry_run": true,
+  "links": [
+    {
+      "client_ref": "uvostore:5:product:12",
+      "product_id": 501
+    },
+    {
+      "client_ref": "uvostore:5:variation:88",
+      "product_id": 777
+    }
+  ]
+}

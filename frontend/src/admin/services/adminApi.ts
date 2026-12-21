@@ -11,6 +11,7 @@ import type {
   AdminLoginResponse,
   AdminOrderDetail,
   RefundResolution,
+  RefundGoods,
   AdminOrderStats,
   AdminOrderSummary,
   AdminProductStats,
@@ -32,7 +33,12 @@ import type {
   PaymentMethodsSummaryDto,
   PaymentStatusDistributionDto,
   PermissionDto,
+  PosCapabilities,
+  PosCategoryLink,
   PosOwnershipDto,
+  PosStockReason,
+  PosVariantCommandCapabilities,
+  ProductSyncStatus,
   PosResyncSummary,
   PosConnectionKeyView,
   PosKeyDirection,
@@ -54,6 +60,10 @@ import type {
   ShippingZoneRequest,
   StoreSettingsDto,
   TopProductDto,
+  StoreBilling,
+  StoreMail,
+  StoreMailTestResult,
+  StoreMailUpdate,
 } from '@/admin/types/admin'
 
 const client = axios.create({
@@ -159,6 +169,22 @@ export const adminApi = {
     getById: (id: number): Promise<ProductDto> => client.get(`/products/${id}`),
     // POS-2. Qué campos de este producto gestiona UvoPOS; el formulario los bloquea y no los envía.
     posOwnership: (id: number): Promise<PosOwnershipDto> => client.get(`/products/${id}/pos-ownership`),
+    // F4 (S3). Resolver un cambio en conflicto con UvoPOS: por campo, `mine` (tu cambio) o `theirs` (el del POS).
+    resolvePosCommand: (id: number, commandId: number, choices: Record<string, 'mine' | 'theirs'>): Promise<PosOwnershipDto> =>
+      client.post(`/products/${id}/pos-commands/${commandId}/resolve`, { choices }),
+    // F4 (S3). Descartar un cambio rechazado o en conflicto: se queda lo del POS.
+    discardPosCommand: (id: number, commandId: number): Promise<PosOwnershipDto> =>
+      client.post(`/products/${id}/pos-commands/${commandId}/discard`),
+    // F4. La insignia de la lista: vínculo con UvoPOS y el último cambio abierto o rechazado.
+    posSyncStatus: (ids: number[]): Promise<ProductSyncStatus[]> =>
+      client.get('/products/pos-sync-status', { params: { ids: ids.join(',') } }),
+    // F4. Qué puede mandar al POS esta persona en esta tienda.
+    posCapabilities: (): Promise<PosCapabilities> => client.get('/products/pos-capabilities'),
+    // F4 (S6). Un movimiento con motivo en el POS, nunca un saldo.
+    adjustPosStock: (id: number, delta: number, reason: PosStockReason, note: string): Promise<PosOwnershipDto> =>
+      client.post(`/products/${id}/pos-stock-adjustments`, { delta, reason, note: note || null }),
+    // F4 (S4). Crear en UvoPOS un producto que solo está en la tienda.
+    publishToPos: (id: number): Promise<PosOwnershipDto> => client.post(`/products/${id}/pos-publish`),
     // Los precios guardados, sin la oferta aplicada, para editar el precio normal y la oferta.
     pricing: (id: number): Promise<ProductPricingDto> => client.get(`/products/${id}/pricing`),
     create: (formData: FormData): Promise<ProductDto> =>
@@ -190,6 +216,9 @@ export const adminApi = {
     delete: (id: number): Promise<DeletionResultDto> => client.delete(`/categories/${id}`),
     restore: (id: number): Promise<CategoryDto> => client.post(`/categories/${id}/restore`),
     removeImage: (id: number): Promise<CategoryDto> => client.delete(`/categories/${id}/image`),
+    // F4 (S4). El vínculo con UvoPOS y crearla allí.
+    posLink: (id: number): Promise<PosCategoryLink> => client.get(`/categories/${id}/pos-link`),
+    publishToPos: (id: number): Promise<PosCategoryLink> => client.post(`/categories/${id}/pos-publish`),
   },
   reports: {
     sales: {
@@ -295,6 +324,14 @@ export const adminApi = {
     list: (params: OrderListParams): Promise<Page<AdminOrderSummary>> => client.get('/orders', { params }),
     stats: (): Promise<AdminOrderStats> => client.get('/orders/stats'),
     getById: (id: number): Promise<AdminOrderDetail> => client.get(`/orders/${id}`),
+    // S12: el PDF de la boleta que la tienda trajo del POS. Nunca una URL: lleva el RUT del comprador.
+    getPosDocumentPdf: (orderId: number, documentId: number): Promise<Blob> =>
+      client.get(`/orders/${orderId}/pos-documents/${documentId}/pdf`, { responseType: 'blob' }),
+    // Contrato v2 §9: el PDF de una nota de crédito de la venta, por el número de su devolución.
+    getCreditNotePdf: (orderId: number, documentId: number, reversalSeq: number): Promise<Blob> =>
+      client.get(`/orders/${orderId}/pos-documents/${documentId}/credit-notes/${reversalSeq}/pdf`, {
+        responseType: 'blob',
+      }),
     markProcessing: (id: number): Promise<AdminOrderDetail> => client.post(`/orders/${id}/mark-processing`),
     markShipped: (id: number): Promise<AdminOrderDetail> => client.post(`/orders/${id}/mark-shipped`),
     markDelivered: (id: number): Promise<AdminOrderDetail> => client.post(`/orders/${id}/mark-delivered`),
@@ -305,12 +342,17 @@ export const adminApi = {
       client.put(`/orders/${id}/payment-status`, { status }),
     saveTracking: (id: number, trackingNumber: string): Promise<AdminOrderDetail> =>
       client.post(`/orders/${id}/tracking`, { trackingNumber }),
-    // G4. amount undefined = todo el saldo pendiente, que es el reembolso total.
-    refund: (id: number, amount: number | undefined, reason: string): Promise<AdminOrderDetail> =>
-      client.post(`/orders/${id}/refund`, { amount, reason }),
+    // G4. amount undefined = todo el saldo pendiente, que es el reembolso total. S7: con goods, el monto es lo que
+    // suman esos productos y el envío, y la reversa va al POS.
+    refund: (id: number, amount: number | undefined, reason: string, goods?: RefundGoods): Promise<AdminOrderDetail> =>
+      client.post(`/orders/${id}/refund`, { amount, reason, ...goods }),
     // El dinero ya se devolvió desde el panel de la pasarela; esto solo lo registra.
-    recordExternalRefund: (id: number, amount: number | undefined, reason: string): Promise<AdminOrderDetail> =>
-      client.post(`/orders/${id}/refund/external`, { amount, reason }),
+    recordExternalRefund: (
+      id: number,
+      amount: number | undefined,
+      reason: string,
+      goods?: RefundGoods,
+    ): Promise<AdminOrderDetail> => client.post(`/orders/${id}/refund/external`, { amount, reason, ...goods }),
     // GAP-02. Cierra un reembolso PENDING con lo que se vio en la pasarela. No mueve dinero.
     resolveRefund: (
       id: number,
@@ -345,6 +387,18 @@ export const adminApi = {
     update: (body: BankTransferUpdate): Promise<BankTransfer> => client.put('/payment-methods/bank-transfer', body),
     institutions: (): Promise<TransferInstitutionGroup[]> => client.get('/payment-methods/bank-transfer/institutions'),
   },
+  // F3. El derecho de uso según la suscripción en UvoPOS. Responde en cualquier estado.
+  billing: {
+    get: (): Promise<StoreBilling> => client.get('/billing'),
+  },
+  // V49. El correo de la tienda: su SMTP o un plan del servicio de la plataforma.
+  mail: {
+    get: (): Promise<StoreMail> => client.get('/mail'),
+    update: (body: StoreMailUpdate): Promise<StoreMail> => client.put('/mail', body),
+    test: (): Promise<StoreMailTestResult> => client.post('/mail/test'),
+    contract: (planId: number): Promise<StoreMail> => client.post('/mail/subscription', { planId }),
+    cancel: (): Promise<StoreMail> => client.delete('/mail/subscription'),
+  },
   banners: {
     list: (search?: string): Promise<HomeBannerDto[]> => client.get('/home/banners', { params: { search } }),
     getById: (id: number): Promise<HomeBannerDto> => client.get(`/home/banners/${id}`),
@@ -373,6 +427,23 @@ export const adminApi = {
       client.put(`/products/${productId}/variations/${variationId}/pos-link`, { posProductId }),
     unlinkVariant: (productId: number, variationId: number): Promise<void> =>
       client.delete(`/products/${productId}/variations/${variationId}/pos-link`),
+    // F4. Editar SKU y precio y ajustar el stock de una variante vinculada, por comando.
+    variantCommands: (productId: number): Promise<PosVariantCommandCapabilities[]> =>
+      client.get(`/products/${productId}/variations/pos-commands`),
+    editVariant: (productId: number, variationId: number, sku: string, price: number): Promise<PosOwnershipDto> =>
+      client.post(`/products/${productId}/variations/${variationId}/pos-edit`, { sku, price }),
+    adjustVariantStock: (
+      productId: number,
+      variationId: number,
+      delta: number,
+      reason: PosStockReason,
+      note: string,
+    ): Promise<PosOwnershipDto> =>
+      client.post(`/products/${productId}/variations/${variationId}/pos-stock-adjustments`, {
+        delta,
+        reason,
+        note: note || null,
+      }),
   },
   storeSettings: {
     get: (): Promise<StoreSettingsDto> => client.get('/settings/store'),

@@ -1,0 +1,26 @@
+{
+  "success": false,
+  "error": {
+    "code": "VERSION_CONFLICT",
+    "message": "El producto cambio en el POS despues de abrir el formulario",
+    "details": {
+      "command_id": "6f1c2b9e-4d3a-4b7e-9a1f-2c8d5e7b0a13",
+      "base_version": 1874,
+      "current": {
+        "product_id": 501,
+        "version": 1879,
+        "sku": "CAF-001",
+        "barcode": "7801234567890",
+        "name": "Cafe de grano 250 g",
+        "price": 10990,
+        "tax_exempt": false,
+        "kind": "STOCK",
+        "stock_web": 7,
+        "category_id": 40,
+        "active": true,
+        "published": true,
+        "client_ref": null
+      }
+    }
+  }
+}

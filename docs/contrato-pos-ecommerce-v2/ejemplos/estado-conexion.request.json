@@ -1,0 +1,14 @@
+{
+  "seq": 7,
+  "state": "ACTIVA",
+  "contract": 2,
+  "scopes": [
+    "catalog:read",
+    "catalog:write",
+    "stock:adjust",
+    "orders:write",
+    "orders:read",
+    "entitlement:read"
+  ],
+  "changed_at": "2026-12-15T10:20:00-03:00"
+}

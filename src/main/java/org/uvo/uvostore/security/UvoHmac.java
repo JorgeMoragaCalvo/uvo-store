@@ -44,6 +44,8 @@ public final class UvoHmac {
 
     /** La versión mayor del contrato que habla esta tienda (§1). */
     public static final String CONTRACT_VERSION = "1";
+    /** Contrato v2: hoy solo lo usa el PDF del documento (§6.7), en las dos direcciones el aviso {@code sale.document}. */
+    public static final String CONTRACT_V2 = "2";
 
     /** Cuánto puede alejarse el timestamp del reloj local, hacia atrás o hacia adelante (§3, regla 1). */
     public static final long WINDOW_SECONDS = 300;

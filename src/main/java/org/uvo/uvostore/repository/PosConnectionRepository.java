@@ -1,6 +1,8 @@
 package org.uvo.uvostore.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -36,6 +38,14 @@ public interface PosConnectionRepository extends JpaRepository<PosConnection, Lo
             order by c.id
             """)
     List<PosConnection> findAllActive();
+
+    /**
+     * Contrato v2 §3.3. Las conexiones de una tienda, bloqueadas para escribir: la API de plataforma cambia su estado y
+     * sus llaves, y dos cambios de estado simultáneos deben aplicarse en orden de {@code seq}, no pisarse.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from PosConnection c where c.store.id = :storeId order by c.id")
+    List<PosConnection> findForUpdateByStoreId(@Param("storeId") Long storeId);
 
     /** POS-4. Las de una tienda, para la resincronización del panel. Una lista: store_id no es único. */
     @Query("select c from PosConnection c join fetch c.store where c.store.id = :storeId and c.isActive = true order by c.id")

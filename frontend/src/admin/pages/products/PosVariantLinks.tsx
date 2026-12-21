@@ -1,25 +1,75 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { toast } from 'sonner'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import PosStockAdjustDialog from '@/admin/pages/products/PosStockAdjustDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import adminApi from '@/admin/services/adminApi'
-import type { PosVariantLink, ProductVariationDto } from '@/admin/types/admin'
+import type {
+  PosOwnershipDto,
+  PosVariantCommandCapabilities,
+  PosVariantLink,
+  ProductVariationDto,
+} from '@/admin/types/admin'
 
 // IMP-08. El contrato con UvoPOS (§4): el POS no tiene variantes, cada una es un Producto suyo, y la agrupación es de
 // la tienda. Aquí se escribe a mano qué Producto del POS es cada variante (decisión del usuario). Una vez vinculada,
-// su SKU, su precio y su stock son del POS: el backend no deja cambiarlos y la venta manda ese id.
+// su SKU, su precio y su stock son del POS. F4: con una conexión v2 y el permiso, se piden al POS desde aquí (SKU y
+// precio por edición, stock por ajuste con motivo) y la variante cambia cuando el POS lo confirma.
 export default function PosVariantLinks({
   productId,
   variations,
+  onCommand,
 }: {
   productId: number
   variations: ProductVariationDto[]
+  onCommand?: (ownership: PosOwnershipDto) => void
 }) {
   const [links, setLinks] = useState<Record<number, number>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
+  const [capabilities, setCapabilities] = useState<Record<number, PosVariantCommandCapabilities>>({})
+  const [editing, setEditing] = useState<ProductVariationDto | null>(null)
+  const [adjusting, setAdjusting] = useState<ProductVariationDto | null>(null)
+  const [editSku, setEditSku] = useState('')
+  const [editPrice, setEditPrice] = useState('')
+
+  useEffect(() => {
+    adminApi.pos
+      .variantCommands(productId)
+      .then((list) => setCapabilities(Object.fromEntries(list.map((c) => [c.variationId, c]))))
+      .catch(() => setCapabilities({}))
+  }, [productId])
+
+  function openEdit(variation: ProductVariationDto) {
+    setEditSku(variation.sku)
+    setEditPrice(String(variation.price))
+    setEditing(variation)
+  }
+
+  async function submitEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    const price = Number(editPrice)
+    if (!editSku.trim() || !Number.isInteger(price) || price < 0) {
+      toast.error('Escribe un SKU y un precio entero en pesos')
+      return
+    }
+    setBusy(editing.id)
+    try {
+      const ownership = await adminApi.pos.editVariant(productId, editing.id, editSku.trim(), price)
+      onCommand?.(ownership)
+      toast.success('Cambio enviado a UvoPOS')
+      setEditing(null)
+    } catch (err) {
+      toast.error((err as { message?: string })?.message ?? 'No se pudo enviar el cambio')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     adminApi.pos
@@ -106,10 +156,24 @@ export default function PosVariantLinks({
                   )}
                 </div>
                 {linked ? (
-                  <Button type="button" variant="outline" disabled={busy === variation.id}
-                    onClick={() => unlink(variation.id)}>
-                    Desvincular
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {capabilities[variation.id]?.canEdit && (
+                      <Button type="button" variant="outline" disabled={busy === variation.id}
+                        onClick={() => openEdit(variation)}>
+                        Editar en UvoPOS
+                      </Button>
+                    )}
+                    {capabilities[variation.id]?.canAdjustStock && (
+                      <Button type="button" variant="outline" disabled={busy === variation.id}
+                        onClick={() => setAdjusting(variation)}>
+                        Ajustar stock
+                      </Button>
+                    )}
+                    <Button type="button" variant="outline" disabled={busy === variation.id}
+                      onClick={() => unlink(variation.id)}>
+                      Desvincular
+                    </Button>
+                  </div>
                 ) : (
                   <Button type="button" disabled={busy === variation.id} onClick={() => link(variation.id)}>
                     Vincular
@@ -120,6 +184,52 @@ export default function PosVariantLinks({
           })}
         </ul>
       </CardContent>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <form onSubmit={submitEdit} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>Editar variante en UvoPOS</DialogTitle>
+              <DialogDescription>
+                El SKU y el precio de esta variante los lleva UvoPOS: el cambio se ve aquí cuando el POS lo confirma.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="pos-variant-sku">SKU</Label>
+              <Input id="pos-variant-sku" value={editSku} onChange={(e) => setEditSku(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="pos-variant-price">Precio</Label>
+              <Input
+                id="pos-variant-price"
+                type="number"
+                min="0"
+                step="1"
+                value={editPrice}
+                onChange={(e) => setEditPrice(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={editing !== null && busy === editing.id}>
+                Enviar a UvoPOS
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {adjusting && (
+        <PosStockAdjustDialog
+          productId={productId}
+          variationId={adjusting.id}
+          title={`Ajustar stock: ${Object.values(adjusting.attributes ?? {}).join(' / ') || adjusting.sku}`}
+          stock={adjusting.stock}
+          open
+          onOpenChange={(open) => !open && setAdjusting(null)}
+          onDone={(ownership) => onCommand?.(ownership)}
+        />
+      )}
     </Card>
   )
 }

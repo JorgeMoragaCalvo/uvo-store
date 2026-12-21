@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isValidRut } from '../utils/rut'
 
 // GAP-13. Sin esto, zod prueba `Function('')` para decidir si compila sus validadores, y la CSP (script-src sin
 // 'unsafe-eval', ver csp.ts) lo bloquea y reporta una violación en cada checkout. Funcionaba igual, porque zod
@@ -21,6 +22,12 @@ export const contactSchema = z.object({
     .trim()
     .min(8, 'Ingresa un teléfono de contacto')
     .regex(/^[+\d][\d\s()-]*$/, 'El teléfono solo puede contener números, espacios, + ( ) y -'),
+  // S12. Opcional: solo para que la boleta salga a nombre del comprador. El backend lo vuelve a validar.
+  taxId: z
+    .string()
+    .trim()
+    .optional()
+    .refine((value) => !value || isValidRut(value), 'Ingresa un RUT válido, por ejemplo 12.345.678-5'),
 })
 
 export const addressSchema = z.object({

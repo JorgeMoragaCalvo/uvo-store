@@ -12,5 +12,7 @@ public enum AuditTargetType {
     SHIPPING_RATE,
     COUPON,
     PRODUCT,
-    PRODUCT_VARIATION
+    PRODUCT_VARIATION,
+    /** Un plan del servicio de correo de la plataforma (V49); no es de ninguna tienda. */
+    MAIL_PLAN
 }

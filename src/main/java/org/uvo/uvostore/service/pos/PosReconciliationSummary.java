@@ -15,13 +15,15 @@ import java.util.List;
  * @param missingInPos     el POS no los devolvió
  * @param failedConnections conexiones cuya lectura falló
  * @param errors           los motivos de esos fallos, y los de productos que no se pudieron corregir
+ * @param changesApplied   S9: estados de productos y categorías que el POS había cambiado y no habían llegado
+ * @param commandsResolved S9: cambios de la tienda sin respuesta que se cerraron preguntándole al POS
  */
 public record PosReconciliationSummary(int checked, int stockCorrected, int catalogCorrected, int pendingInFlight,
                                        int changedMeanwhile, int missingInPos, int failedConnections,
-                                       List<String> errors) {
+                                       List<String> errors, int changesApplied, int commandsResolved) {
 
     public static PosReconciliationSummary empty() {
-        return new PosReconciliationSummary(0, 0, 0, 0, 0, 0, 0, List.of());
+        return new PosReconciliationSummary(0, 0, 0, 0, 0, 0, 0, List.of(), 0, 0);
     }
 
     public PosReconciliationSummary plus(PosReconciliationSummary other) {
@@ -30,6 +32,7 @@ public record PosReconciliationSummary(int checked, int stockCorrected, int cata
         return new PosReconciliationSummary(checked + other.checked, stockCorrected + other.stockCorrected,
                 catalogCorrected + other.catalogCorrected, pendingInFlight + other.pendingInFlight,
                 changedMeanwhile + other.changedMeanwhile, missingInPos + other.missingInPos,
-                failedConnections + other.failedConnections, List.copyOf(allErrors));
+                failedConnections + other.failedConnections, List.copyOf(allErrors),
+                changesApplied + other.changesApplied, commandsResolved + other.commandsResolved);
     }
 }

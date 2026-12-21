@@ -20,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.uvo.uvostore.service.mail.StoreMailer;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
@@ -125,6 +126,9 @@ public abstract class InterruptionTestSupport {
     protected PosClient posClient;
     @MockitoBean
     protected EmailService emailService;
+    /** V49. Los correos de la tienda a sus compradores (pedido, confirmación) salen por aquí, no por {@code emailService}. */
+    @MockitoBean
+    protected StoreMailer storeMailer;
 
     // Los puntos donde se corta. Sin stub se comportan como el bean real.
     @MockitoSpyBean
@@ -216,6 +220,8 @@ public abstract class InterruptionTestSupport {
         fixtures = new CommittedFixtures(transactionManager, jdbc, storeRepository, userRepository, roleRepository,
                 permissionRepository, orderRepository, passwordEncoder);
         tx = new TransactionTemplate(transactionManager);
+        // Una tienda de prueba no tiene servicio de correo configurado: aquí cuenta como entregado.
+        Mockito.when(storeMailer.deliver(Mockito.any(), Mockito.any())).thenReturn(StoreMailer.Result.sent());
     }
 
     @AfterEach

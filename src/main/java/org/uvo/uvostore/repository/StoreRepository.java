@@ -14,6 +14,17 @@ import java.util.Optional;
 // PROD-23: JpaSpecificationExecutor para la lista y la búsqueda de la plataforma.
 @Repository
 public interface StoreRepository extends JpaRepository<Store, Long>, JpaSpecificationExecutor<Store> {
+
+    /**
+     * F6: tiendas abiertas cuyo derecho de uso venció sin renovarse (AlfozAPI no respondió). Pasadas 72 h más quedan
+     * restringidas (F3); la alerta avisa antes. Métrica de todo el sistema.
+     */
+    @Query("""
+            select count(s) from Store s
+            where s.status <> org.uvo.uvostore.entity.tenant.enums.StoreStatus.CLOSED
+              and s.billingTokenExpiresAt is not null and s.billingTokenExpiresAt < :now
+            """)
+    long countEntitlementExpired(@Param("now") java.time.Instant now);
     Optional<Store> findBySlug(String slug);
     Optional<Store> findByDomain(String domain);
     boolean existsBySlug(String slug);

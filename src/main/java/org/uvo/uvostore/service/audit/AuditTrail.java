@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.uvo.uvostore.config.RequestIdFilter;
 import org.uvo.uvostore.entity.audit.AuditEvent;
 import org.uvo.uvostore.entity.audit.enums.AuditActorType;
+import org.uvo.uvostore.entity.audit.enums.AuditTargetType;
 import org.uvo.uvostore.repository.AuditEventRepository;
 import org.uvo.uvostore.security.AuthPrincipal;
 import org.uvo.uvostore.security.PlatformApiKeyAuthFilter;
@@ -77,6 +78,10 @@ public class AuditTrail {
     private static Long storeOf(AuditEntry entry, AuditActor actor) {
         if (entry.storeId() != null) {
             return entry.storeId();
+        }
+        // V49. Un plan de correo es de la plataforma, no de una tienda: su fila no lleva tienda.
+        if (entry.targetType() == AuditTargetType.MAIL_PLAN) {
+            return null;
         }
         if (actor.type() == AuditActorType.PLATFORM) {
             throw new IllegalStateException(

@@ -46,6 +46,10 @@ public class PosClient {
 
     private static final Logger log = LoggerFactory.getLogger(PosClient.class);
 
+    /** S12. La base de las rutas v2 de AlfozAPI, después de {@code /api/v1/}. */
+    static final String V2_SALES_PATH = "integraciones/ecommerce/orders/external";
+    /** S12. Tope del PDF de un documento: una boleta de una página pesa decenas de KB. */
+    static final int MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
     private static final Pattern TRAILING_API_VERSION = Pattern.compile("/api/v\\d+$");
 
     /** El formato de {@code X-Request-Id} que pide el contrato (§11). */
@@ -54,6 +58,18 @@ public class PosClient {
     private static final String SALES_PATH = "orders/external";
 
     private final RestClient restClient;
+    /**
+     * F6. Solo para los comandos de catálogo: {@code HttpURLConnection} (el de {@link #restClient}) no admite
+     * {@code PATCH} y fallaba con {@code ProtocolException: Invalid HTTP method: PATCH} antes de salir, así que ningún
+     * cambio del panel llegaba al POS. Lo encontró la prueba end-to-end; las pruebas simulaban {@code PosClient}. Las
+     * ventas siguen por el cliente de siempre, porque su clasificación de tiempos (§10) depende de sus excepciones.
+     *
+     * <p>Se crea con el primer comando y no al arrancar: {@code java.net.http.HttpClient} abre su selector (un hilo y,
+     * en Windows, un socket local) al construirse, y una tienda con el POS apagado, que es lo de fábrica, nunca lo usa.
+     */
+    private volatile RestClient commandClient;
+    private final int connectTimeoutMs;
+    private final int readTimeoutMs;
     private final RecoveryModePolicy recoveryMode;
     private final PosSigningKeys signingKeys;
 
@@ -68,6 +84,8 @@ public class PosClient {
                      RecoveryModePolicy recoveryMode, PosSigningKeys signingKeys) {
         this.recoveryMode = recoveryMode;
         this.signingKeys = signingKeys;
+        this.connectTimeoutMs = connectTimeoutMs;
+        this.readTimeoutMs = readTimeoutMs;
         this.restClient = RestClient.builder()
                 .requestFactory(clientRequestFactory(connectTimeoutMs, readTimeoutMs))
                 .requestInterceptor((request, body, execution) -> {
@@ -78,6 +96,22 @@ public class PosClient {
                     return execution.execute(request, body);
                 })
                 .build();
+    }
+
+    private RestClient commandClient() {
+        RestClient client = commandClient;
+        if (client == null) {
+            synchronized (this) {
+                client = commandClient;
+                if (client == null) {
+                    client = restClient.mutate()
+                            .requestFactory(commandRequestFactory(connectTimeoutMs, readTimeoutMs))
+                            .build();
+                    commandClient = client;
+                }
+            }
+        }
+        return client;
     }
 
     /**
@@ -97,11 +131,14 @@ public class PosClient {
         if (key.isEmpty()) {
             return PosDelivery.notSent("La conexión no tiene una llave tienda→POS vigente");
         }
-        URI uri = endpoint(connection, SALES_PATH);
+        // Contrato v2 (§7): la venta va por la base de la integración y firmada con contrato 2. AlfozAPI no escucha la
+        // ruta v1 (/api/v1/orders/external): sin esto ninguna venta web de una conexión v2 llegaba al POS.
+        URI uri = endpoint(connection, salesPath(connection));
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
 
         try {
-            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get())
+            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get(), contractOf(connection),
+                    MediaType.APPLICATION_JSON)
                     .header("Idempotency-Key", idempotencyKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
@@ -131,10 +168,11 @@ public class PosClient {
             return PosLookup.unknown("La conexión no tiene una llave tienda→POS vigente");
         }
         // La clave va codificada en la ruta (':' viaja como %3A) y se firma así, codificada.
-        URI uri = endpoint(connection, SALES_PATH + "/" + URLEncoder.encode(idempotencyKey, StandardCharsets.UTF_8));
+        URI uri = endpoint(connection, salesPath(connection) + "/"
+                + URLEncoder.encode(idempotencyKey, StandardCharsets.UTF_8));
         try {
             return signed(restClient.method(org.springframework.http.HttpMethod.GET).uri(uri), "GET", uri, new byte[0],
-                    connection, key.get())
+                    connection, key.get(), contractOf(connection), MediaType.APPLICATION_JSON)
                     .exchangeForRequiredValue((request, response) -> classifyLookup(response));
         } catch (RuntimeException e) {
             return PosLookup.unknown("No se pudo consultar la venta: " + describe(rootCause(e)));
@@ -155,10 +193,13 @@ public class PosClient {
             return PosCatalogSnapshot.failed("La conexión no tiene una llave tienda→POS vigente");
         }
         try {
-            URI uri = endpoint(connection, "products/snapshot");
+            // S9. Una conexión v2 lee por la base v2 con su contrato; la v1, por la ruta de siempre.
+            boolean v2 = isV2(connection);
+            URI uri = endpoint(connection, v2 ? V2_CATALOG_PATH + "products/snapshot" : "products/snapshot");
             byte[] body = ("{\"product_ids\":[" + externalIds.stream().map(String::valueOf)
                     .collect(Collectors.joining(",")) + "]}").getBytes(StandardCharsets.UTF_8);
-            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get())
+            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get(),
+                    v2 ? UvoHmac.CONTRACT_V2 : UvoHmac.CONTRACT_VERSION, MediaType.APPLICATION_JSON)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .exchangeForRequiredValue((request, response) -> {
@@ -178,10 +219,315 @@ public class PosClient {
         }
     }
 
+    /**
+     * S12, contrato v2 §6.7. El PDF del documento de una venta: {@code GET {base}/orders/external/{clave}/document},
+     * con {@code X-Uvo-Contract: 2} y el permiso {@code orders:read} de la llave tienda→POS. La base v2 es
+     * {@code /api/v1/integraciones/ecommerce/}, distinta de la v1 de la venta.
+     *
+     * <p>Es una lectura: se permite en modo recuperación y no lanza. Un PDF de más de {@link #MAX_DOCUMENT_BYTES}, o
+     * algo que no empieza como un PDF, es {@link PosDocumentFetch.Status#REJECTED}.
+     */
+    public PosDocumentFetch fetchSaleDocument(PosConnection connection, String idempotencyKey) {
+        return fetchDocument(connection, V2_SALES_PATH + "/"
+                + URLEncoder.encode(idempotencyKey, StandardCharsets.UTF_8) + "/document");
+    }
+
+    /**
+     * Contrato v2 §9. El PDF de la nota de crédito de una reversa:
+     * {@code GET {base}/orders/external/{venta}/reversal/{reversa}/document}, con las mismas reglas que
+     * {@link #fetchSaleDocument}. AlfozAPI busca la reversa junto con su venta, en la empresa de la llave.
+     */
+    public PosDocumentFetch fetchCreditNoteDocument(PosConnection connection, String saleKey, String reversalKey) {
+        return fetchDocument(connection, V2_SALES_PATH + "/" + URLEncoder.encode(saleKey, StandardCharsets.UTF_8)
+                + "/reversal/" + URLEncoder.encode(reversalKey, StandardCharsets.UTF_8) + "/document");
+    }
+
+    /** F3, contrato v2 §11: lo que contestó AlfozAPI a la consulta del derecho de uso. */
+    public record EntitlementFetch(int status, String body, String error) {
+        public boolean ok() {
+            return status == 200 && body != null;
+        }
+    }
+
+    /** Tope del cuerpo de {@code /entitlement}: un JWS de un par de cientos de bytes. */
+    static final int MAX_ENTITLEMENT_BYTES = 16 * 1024;
+
+    /**
+     * F3, contrato v2 §11. {@code GET {base}/integraciones/ecommerce/entitlement}, firmado con la llave tienda→POS
+     * y {@code X-Uvo-Contract: 2}. Devuelve el cuerpo tal cual ({@code {"token": "…"}}); verificarlo es de
+     * {@code StoreEntitlementService}. Nunca lanza: un fallo es un {@code error} y la tienda sigue con lo que tenía.
+     */
+    public EntitlementFetch fetchEntitlement(PosConnection connection) {
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return new EntitlementFetch(0, null, "La conexión no tiene una llave tienda→POS vigente");
+        }
+        URI uri = endpoint(connection, "integraciones/ecommerce/entitlement");
+        try {
+            return signed(restClient.method(org.springframework.http.HttpMethod.GET).uri(uri), "GET", uri, new byte[0],
+                    connection, key.get(), UvoHmac.CONTRACT_V2, MediaType.APPLICATION_JSON)
+                    .exchangeForRequiredValue((request, response) -> {
+                        int status = response.getStatusCode().value();
+                        byte[] bytes = response.getBody().readNBytes(MAX_ENTITLEMENT_BYTES + 1);
+                        if (bytes.length > MAX_ENTITLEMENT_BYTES) {
+                            return new EntitlementFetch(status, null, "Respuesta demasiado grande");
+                        }
+                        String body = new String(bytes, StandardCharsets.UTF_8);
+                        return status == 200 ? new EntitlementFetch(status, body, null)
+                                : new EntitlementFetch(status, null, "HTTP " + status);
+                    });
+        } catch (RuntimeException e) {
+            return new EntitlementFetch(0, null, "No se pudo consultar el derecho de uso: " + describe(rootCause(e)));
+        }
+    }
+
+    private PosDocumentFetch fetchDocument(PosConnection connection, String path) {
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return PosDocumentFetch.retryable("La conexión no tiene una llave tienda→POS vigente", null);
+        }
+        URI uri = endpoint(connection, path);
+        try {
+            return signed(restClient.method(org.springframework.http.HttpMethod.GET).uri(uri), "GET", uri, new byte[0],
+                    connection, key.get(), UvoHmac.CONTRACT_V2, MediaType.APPLICATION_PDF)
+                    .exchangeForRequiredValue((request, response) -> classifyDocument(response));
+        } catch (RuntimeException e) {
+            return PosDocumentFetch.retryable("No se pudo pedir el PDF: " + describe(rootCause(e)), null);
+        }
+    }
+
+    /**
+     * S7, contrato v2 §9. La reversa de una venta: {@code POST {base}/orders/external/{venta}/reversal}, con
+     * {@code X-Uvo-Contract: 2}, el permiso {@code orders:write} e {@code Idempotency-Key} = {@code reversal_key}.
+     *
+     * <p>La v2 tiene idempotencia por clave (misma clave y mismo cuerpo dan 200 {@code duplicate}), así que una
+     * respuesta perdida se puede reenviar con los mismos bytes: lo que la venta llama incierto, aquí se reintenta. La
+     * clasificación es la de la venta (§10); un 404 {@code NOT_PROCESSED} (la venta no está en el POS) es
+     * {@link PosDelivery.Outcome#NOT_SENT}, porque puede llegar.
+     */
+    public PosDelivery reverseSale(PosConnection connection, String saleKey, String reversalKey, String json) {
+        recoveryMode.requireInactive("la reversa al POS");
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return PosDelivery.notSent("La conexión no tiene una llave tienda→POS vigente");
+        }
+        URI uri = endpoint(connection, V2_SALES_PATH + "/" + URLEncoder.encode(saleKey, StandardCharsets.UTF_8)
+                + "/reversal");
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        try {
+            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get(), UvoHmac.CONTRACT_V2,
+                    MediaType.APPLICATION_JSON)
+                    .header("Idempotency-Key", reversalKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .exchangeForRequiredValue((request, response) -> classifyReversal(response));
+        } catch (ResponseLostException e) {
+            return PosDelivery.uncertain("La reversa salió y no llegó respuesta: " + describe(e.getCause()));
+        } catch (ResourceAccessException e) {
+            return neverReachedThePos(e) && !hasCause(e, ResponseLostException.class)
+                    ? PosDelivery.notSent("No se pudo conectar con el POS: " + describe(rootCause(e)))
+                    : PosDelivery.uncertain("Fallo de red durante la reversa: " + describe(rootCause(e)));
+        } catch (RuntimeException e) {
+            return PosDelivery.uncertain("Error inesperado durante la reversa: " + describe(e));
+        }
+    }
+
+    /** F4. La base de los comandos de catálogo v2, después de {@code /api/v1/}. */
+    static final String V2_CATALOG_PATH = "integraciones/ecommerce/";
+
+    /** S9. Una conexión que habla el contrato 2 (V41 {@code contract}). */
+    public static boolean isV2(PosConnection connection) {
+        return connection.getContract() != null && connection.getContract() >= 2;
+    }
+
+    /** La ruta de la venta según el contrato de la conexión. */
+    static String salesPath(PosConnection connection) {
+        return isV2(connection) ? V2_SALES_PATH : SALES_PATH;
+    }
+
+    private static String contractOf(PosConnection connection) {
+        return isV2(connection) ? UvoHmac.CONTRACT_V2 : UvoHmac.CONTRACT_VERSION;
+    }
+
+    /**
+     * S9, contrato v2 §5.3. Una página de {@code products/changes} o {@code categories/changes} desde
+     * {@code afterVersion}: {@code {data, next_after_version, has_more}}, o null si la lectura falló. No lanza.
+     */
+    public Map<String, Object> readChanges(PosConnection connection, String what, long afterVersion, int limit) {
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return null;
+        }
+        try {
+            URI uri = endpoint(connection, V2_CATALOG_PATH + what + "/changes");
+            byte[] body = ("{\"after_version\":" + afterVersion + ",\"limit\":" + limit + "}")
+                    .getBytes(StandardCharsets.UTF_8);
+            return signed(restClient.post().uri(uri), "POST", uri, body, connection, key.get(), UvoHmac.CONTRACT_V2,
+                    MediaType.APPLICATION_JSON)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .exchangeForRequiredValue((request, response) -> response.getStatusCode().is2xxSuccessful()
+                            ? readLeniently(response) : null);
+        } catch (RuntimeException e) {
+            log.warn("No se pudieron leer los cambios de {} del POS: {}", what, describe(rootCause(e)));
+            return null;
+        }
+    }
+
+    /**
+     * S9, contrato v2 §6.6.1. Qué pasó con un comando cuya respuesta no llegó: {@code GET commands/{id}}. Devuelve
+     * {@code data} ({@code status} APPLIED o REJECTED, con {@code response} o {@code error}); un mapa con
+     * {@code status = NOT_PROCESSED} si el POS no lo recibió; o null si no se pudo saber. No lanza.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> queryCommand(PosConnection connection, String commandId) {
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return null;
+        }
+        try {
+            URI uri = endpoint(connection, V2_CATALOG_PATH + "commands/" + commandId);
+            return signed(restClient.method(org.springframework.http.HttpMethod.GET).uri(uri), "GET", uri, new byte[0],
+                    connection, key.get(),
+                    UvoHmac.CONTRACT_V2, MediaType.APPLICATION_JSON)
+                    .exchangeForRequiredValue((request, response) -> {
+                        Map<String, Object> body = readLeniently(response);
+                        int status = response.getStatusCode().value();
+                        if (status == 404) {
+                            ErrorBody error = ErrorBody.of(body);
+                            return "NOT_PROCESSED".equals(error.code()) ? Map.of("status", "NOT_PROCESSED") : null;
+                        }
+                        if (!response.getStatusCode().is2xxSuccessful() || body == null) {
+                            return null;
+                        }
+                        return body.get("data") instanceof Map<?, ?> data ? (Map<String, Object>) data : body;
+                    });
+        } catch (RuntimeException e) {
+            log.warn("No se pudo consultar el comando {} en el POS: {}", commandId, describe(rootCause(e)));
+            return null;
+        }
+    }
+
+    /**
+     * F4 (S2), contrato v2 §6. Un comando de catálogo: {@code method} sobre {@code path} (relativo a la base v2, p. ej.
+     * {@code products/17}), con {@code X-Uvo-Contract: 2}, la llave tienda→POS e {@code Idempotency-Key} =
+     * {@code command_id}. {@code json} son los bytes exactos: cada reintento manda los mismos.
+     *
+     * <p>No lanza. Lo que no se sabe si llegó es {@link PosCommandResponse.Outcome#RETRY}: AlfozAPI guarda cada
+     * {@code command_id}, así que un reenvío responde lo mismo sin aplicarlo dos veces.
+     */
+    public PosCommandResponse sendCatalogCommand(PosConnection connection, String method, String path, String commandId,
+                                                 String json) {
+        recoveryMode.requireInactive("los comandos de catálogo al POS");
+        Optional<PosSigningKeys.SigningKey> key = signingKeys.outboundFor(connection);
+        if (key.isEmpty()) {
+            return PosCommandResponse.retry("La conexión no tiene una llave tienda→POS vigente");
+        }
+        URI uri = endpoint(connection, V2_CATALOG_PATH + path);
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        try {
+            return signed(commandClient().method(org.springframework.http.HttpMethod.valueOf(method)).uri(uri), method, uri,
+                    body, connection, key.get(), UvoHmac.CONTRACT_V2, MediaType.APPLICATION_JSON)
+                    .header("Idempotency-Key", commandId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .exchangeForRequiredValue((request, response) -> classifyCommand(response));
+        } catch (RuntimeException e) {
+            return PosCommandResponse.retry("Sin respuesta del POS: " + describe(rootCause(e)));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static PosCommandResponse classifyCommand(ConvertibleClientHttpResponse response) throws IOException {
+        int code = response.getStatusCode().value();
+        Map<String, Object> body = readLeniently(response);
+        Duration retryAfter = retryAfter(response);
+        if (response.getStatusCode().is2xxSuccessful()) {
+            Map<String, Object> data = body != null && body.get("data") instanceof Map<?, ?> d
+                    ? (Map<String, Object>) d : body;
+            return new PosCommandResponse(PosCommandResponse.Outcome.APPLIED, code, null, null, data, null, null);
+        }
+        Map<String, Object> error = body != null && body.get("error") instanceof Map<?, ?> e ? (Map<String, Object>) e : Map.of();
+        String errorCode = error.get("code") instanceof String c ? c : null;
+        String message = error.get("message") instanceof String m ? m : null;
+        Map<String, Object> details = error.get("details") instanceof Map<?, ?> d ? (Map<String, Object>) d : Map.of();
+        PosCommandResponse.Outcome outcome;
+        if (code == 409 && "VERSION_CONFLICT".equals(errorCode)) {
+            outcome = PosCommandResponse.Outcome.CONFLICT;
+        } else if (code == 408 || code == 429 || code >= 500
+                || (code == 409 && ("IN_PROGRESS".equals(errorCode) || "CONNECTION_PAUSED".equals(errorCode)))
+                // Un 404 sin código no es del contrato: AlfozAPI se esconde así, o la ruta aún no está desplegada.
+                || (code == 404 && errorCode == null)) {
+            outcome = PosCommandResponse.Outcome.RETRY;
+        } else {
+            outcome = PosCommandResponse.Outcome.REJECTED;
+        }
+        return new PosCommandResponse(outcome, code, errorCode, message, null, details, retryAfter);
+    }
+
+    private static PosDelivery classifyReversal(ConvertibleClientHttpResponse response) {
+        HttpStatusCode status;
+        try {
+            status = response.getStatusCode();
+        } catch (IOException e) {
+            throw new ResponseLostException(e);
+        }
+        if (status.value() == 404) {
+            ErrorBody error = ErrorBody.of(readLeniently(response));
+            return "NOT_PROCESSED".equals(error.code())
+                    ? PosDelivery.notSent("HTTP 404 NOT_PROCESSED: la venta todavía no está en el POS", error.code(),
+                    retryAfter(response))
+                    // Sin código no es del contrato: AlfozAPI se esconde así, o la ruta aún no está desplegada.
+                    : PosDelivery.notSent("HTTP 404" + error.suffix() + " a la reversa", error.code(), retryAfter(response));
+        }
+        return classify(response);
+    }
+
+    private static PosDocumentFetch classifyDocument(ConvertibleClientHttpResponse response) throws IOException {
+        int code = response.getStatusCode().value();
+        if (code == 200) {
+            byte[] bytes = response.getBody().readNBytes(MAX_DOCUMENT_BYTES + 1);
+            if (bytes.length > MAX_DOCUMENT_BYTES) {
+                return PosDocumentFetch.of(PosDocumentFetch.Status.REJECTED,
+                        "El PDF supera " + (MAX_DOCUMENT_BYTES / (1024 * 1024)) + " MB");
+            }
+            if (!isPdf(bytes)) {
+                return PosDocumentFetch.of(PosDocumentFetch.Status.REJECTED, "El POS respondió algo que no es un PDF");
+            }
+            return PosDocumentFetch.ok(bytes);
+        }
+        ErrorBody error = ErrorBody.of(readLeniently(response));
+        String detail = "El POS respondió HTTP " + code + error.suffix() + " al pedir el PDF";
+        if (code == 409 && "DOCUMENT_NOT_ISSUED".equals(error.code())) {
+            return new PosDocumentFetch(PosDocumentFetch.Status.NOT_ISSUED, null, detail, retryAfter(response));
+        }
+        if (code == 404 && "NOT_PROCESSED".equals(error.code())) {
+            return PosDocumentFetch.of(PosDocumentFetch.Status.NOT_FOUND, detail);
+        }
+        // Un 404 sin código no es del contrato: AlfozAPI se esconde así ante una IP que no admite, o la ruta aún no
+        // está desplegada. Se reintenta hasta rendirse; reintentar una lectura no duplica nada.
+        if (code == 404 || code == 408 || code == 429 || code >= 500) {
+            return PosDocumentFetch.retryable(detail, retryAfter(response));
+        }
+        return PosDocumentFetch.of(PosDocumentFetch.Status.REJECTED, detail);
+    }
+
+    static boolean isPdf(byte[] bytes) {
+        return bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F'
+                && bytes[4] == '-';
+    }
+
     /** Las cabeceras de la firma (§3), con un nonce y un timestamp nuevos en cada petición. */
     private static <S extends RestClient.RequestHeadersSpec<S>> S signed(S spec, String method, URI uri, byte[] body,
                                                                          PosConnection connection,
                                                                          PosSigningKeys.SigningKey key) {
+        return signed(spec, method, uri, body, connection, key, UvoHmac.CONTRACT_VERSION, MediaType.APPLICATION_JSON);
+    }
+
+    private static <S extends RestClient.RequestHeadersSpec<S>> S signed(S spec, String method, URI uri, byte[] body,
+                                                                         PosConnection connection,
+                                                                         PosSigningKeys.SigningKey key,
+                                                                         String contract, MediaType accept) {
         long timestamp = System.currentTimeMillis() / 1000;
         String nonce = UvoHmac.newNonce();
         String canonical = UvoHmac.canonical(method, uri.getRawPath(), timestamp, nonce, key.keyId(), body);
@@ -191,9 +537,9 @@ public class PosClient {
                 .header(UvoHmac.HEADER_NONCE, nonce)
                 .header(UvoHmac.HEADER_SIGNATURE, UvoHmac.sign(key.secret(), canonical))
                 .header(UvoHmac.HEADER_COMPANY, String.valueOf(connection.getCompanyId()))
-                .header(UvoHmac.HEADER_CONTRACT, UvoHmac.CONTRACT_VERSION)
+                .header(UvoHmac.HEADER_CONTRACT, contract)
                 .header("User-Agent", "UvoStore/1.0")
-                .accept(MediaType.APPLICATION_JSON);
+                .accept(accept);
     }
 
     /** §10, la tabla de la venta. */
@@ -385,6 +731,19 @@ public class PosClient {
         var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(connectTimeoutMs);
         factory.setReadTimeout(readTimeoutMs);
+        return factory;
+    }
+
+    /** F6. {@code java.net.http} admite {@code PATCH}. HTTP/1.1 fijo: sin intento de pasar a h2c contra el POS. */
+    private static org.springframework.http.client.ClientHttpRequestFactory commandRequestFactory(
+            int connectTimeoutMs, int readTimeoutMs) {
+        java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+                .version(java.net.http.HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
+                .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+                .build();
+        var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
         return factory;
     }
 

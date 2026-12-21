@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import adminApi from '@/admin/services/adminApi'
 import FieldHelp from '@/admin/components/FieldHelp'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
-import type { CategoryDto } from '@/admin/types/admin'
+import type { CategoryDto, PosCategoryLink } from '@/admin/types/admin'
 
 /** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
 const NO_PARENT = 'none'
@@ -65,6 +65,38 @@ export default function CategoryForm() {
   const [currentImage, setCurrentImage] = useState<string | null>(null)
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
+  // F4 (S4). El vínculo con UvoPOS al editar; al crear, si se puede crear también allí.
+  const [posLink, setPosLink] = useState<PosCategoryLink | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [canCreateInPos, setCanCreateInPos] = useState(false)
+  const [createInPos, setCreateInPos] = useState(true)
+
+  useEffect(() => {
+    if (id) {
+      adminApi.categories
+        .posLink(Number(id))
+        .then(setPosLink)
+        .catch(() => setPosLink(null))
+    } else {
+      adminApi.products
+        .posCapabilities()
+        .then((capabilities) => setCanCreateInPos(capabilities.createCategories))
+        .catch(() => setCanCreateInPos(false))
+    }
+  }, [id])
+
+  async function handlePublish() {
+    if (!id) return
+    setPublishing(true)
+    try {
+      setPosLink(await adminApi.categories.publishToPos(Number(id)))
+      toast.success('Enviada a UvoPOS')
+    } catch (err) {
+      toast.error((err as { message?: string })?.message ?? 'No se pudo crear en UvoPOS')
+    } finally {
+      setPublishing(false)
+    }
+  }
 
   useEffect(() => {
     adminApi.categories.list().then(setCategories).catch(() => toast.error('No se pudieron cargar las categorías'))
@@ -106,8 +138,17 @@ export default function CategoryForm() {
         await adminApi.categories.update(Number(id), data)
         toast.success('Categoría actualizada')
       } else {
-        await adminApi.categories.create(data)
+        const created = await adminApi.categories.create(data)
         toast.success('Categoría creada')
+        if (canCreateInPos && createInPos) {
+          try {
+            await adminApi.categories.publishToPos(created.id)
+            toast.success('Enviada a UvoPOS')
+          } catch (err) {
+            const reason = (err as { message?: string })?.message
+            toast.error(`La categoría se creó en la tienda, pero no en UvoPOS${reason ? `: ${reason}` : ''}`)
+          }
+        }
       }
       navigate('/admin/categories')
     } catch (err) {
@@ -140,6 +181,32 @@ export default function CategoryForm() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">{isEdit ? 'Editar categoría' : 'Nueva categoría'}</h1>
+      {posLink?.linked && <p className="text-sm text-muted-foreground">Vinculada a UvoPOS.</p>}
+      {posLink?.linked && (
+        <p className="text-sm text-muted-foreground">
+          El nombre y la visibilidad se cambian en UvoPOS: al guardar se envían allá y se ven aquí cuando el POS los
+          confirma.
+        </p>
+      )}
+      {posLink?.status === 'PENDING' && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {posLink.kind === 'CATEGORY_EDIT' ? 'Cambio enviado a UvoPOS, esperando su respuesta…' : 'Creándose en UvoPOS…'}
+        </p>
+      )}
+      {posLink?.status === 'REJECTED' && posLink.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {posLink.kind === 'CATEGORY_EDIT' ? 'UvoPOS no aplicó el último cambio' : 'UvoPOS rechazó crearla'}:{' '}
+          {posLink.error}
+        </p>
+      )}
+      {posLink?.canPublish && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <p className="text-muted-foreground">Esta categoría está solo en la tienda.</p>
+          <Button type="button" variant="outline" size="sm" disabled={publishing} onClick={handlePublish}>
+            Crear en UvoPOS
+          </Button>
+        </div>
+      )}
 
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <Card>
@@ -257,6 +324,13 @@ export default function CategoryForm() {
             </div>
           </CardContent>
         </Card>
+
+        {!isEdit && canCreateInPos && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={createInPos} onChange={(event) => setCreateInPos(event.target.checked)} />
+            Crear también en UvoPOS
+          </label>
+        )}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => navigate('/admin/categories')}>

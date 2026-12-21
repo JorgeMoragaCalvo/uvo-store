@@ -1,5 +1,7 @@
 package org.uvo.uvostore.service.catalog;
 
+import org.uvo.uvostore.service.pos.PosCatalogCommandService;
+
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -45,6 +48,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductSyncMappingRepository mappingRepository;
     private final FileStorageService fileStorageService;
     private final ProductSlugs productSlugs;
+    private final PosCatalogCommandService posCatalogCommands;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -55,7 +59,8 @@ public class ProductServiceImpl implements ProductService {
             OrderItemRepository orderItemRepository,
             ProductSyncMappingRepository mappingRepository,
             FileStorageService fileStorageService,
-            ProductSlugs productSlugs) {
+            ProductSlugs productSlugs,
+            PosCatalogCommandService posCatalogCommands) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.productImageService = productImageService;
@@ -65,6 +70,7 @@ public class ProductServiceImpl implements ProductService {
         this.mappingRepository = mappingRepository;
         this.fileStorageService = fileStorageService;
         this.productSlugs = productSlugs;
+        this.posCatalogCommands = posCatalogCommands;
     }
 
     @Override
@@ -129,12 +135,28 @@ public class ProductServiceImpl implements ProductService {
         }
         // POS-2: antes de tocar nada. Si rechazara después, el producto ya estaría cambiado en la sesión (y la
         // consulta de mapeos lo volcaría) y las imágenes de abajo ya estarían en disco.
-        Set<PosOwnedField> posOwned = posOwnership.checkUpdate(product, command);
+        // F4 (S3): con una conexión v2 que lo permite y el permiso pos_catalog.manage, el nombre, el SKU y el precio
+        // del POS no se rechazan: viajan a UvoPOS como comando y la tienda los escribe cuando el POS confirma.
+        Optional<PosCatalogCommandService.Target> commandTarget = posCatalogCommands.target(product);
+        Set<PosOwnedField> commandable = commandTarget.isPresent()
+                ? posOwnership.commandableFields(product, posOwnership.lockedFields(product))
+                : EnumSet.noneOf(PosOwnedField.class);
+        Set<PosOwnedField> posOwned = posOwnership.checkUpdate(product, command, commandable);
         // Con el precio en manos del POS, la oferta se compara con el precio guardado: el formulario no lo envía.
+        // Si el precio va por comando, con el que se pide.
         checkSale(command, product.getProductType(),
-                posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
+                commandable.contains(PosOwnedField.PRICE) && command.price() != null ? command.price()
+                        : posOwned.contains(PosOwnedField.PRICE) ? product.getPrice() : command.price());
         if (product.getProductType() == ProductType.SIMPLE && !posOwned.contains(PosOwnedField.SKU)) {
             requireFreeSku(command.sku(), product.getId());
+        } else if (commandable.contains(PosOwnedField.SKU) && command.sku() != null && !command.sku().isBlank()
+                && !command.sku().trim().equals(product.getSku())) {
+            requireFreeSku(command.sku().trim(), product.getId());
+        }
+        // Antes de tocar el producto: con el nombre, el SKU y el precio guardados, que son los que vio el panel.
+        if (commandTarget.isPresent() && !commandable.isEmpty()) {
+            posCatalogCommands.requestEdit(commandTarget.get(), product, commandable, command.name(), command.sku(),
+                    command.price(), command.active());
         }
         Map<String, Object> pricesBefore = priceFields(product);
         applyCommonFields(product, command, posOwned);
@@ -192,6 +214,8 @@ public class ProductServiceImpl implements ProductService {
             return DeletionOutcome.DISCONTINUED;
         }
         if (orderItemRepository.existsByProductId(productId) || mappingRepository.existsByProductId(productId)) {
+            // F4. Vinculado a UvoPOS por v2 y con el permiso: la baja se pide también allá.
+            posCatalogCommands.requestStatusChange(product, true);
             product.discontinue(Instant.now());
             productRepository.save(product);
             return DeletionOutcome.DISCONTINUED;
@@ -224,6 +248,7 @@ public class ProductServiceImpl implements ProductService {
                     + "restáurala antes de restaurar este producto.");
         }
         product.restore();
+        posCatalogCommands.requestStatusChange(product, false);
         return productRepository.save(product);
     }
 
@@ -235,6 +260,17 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
         if (product.isDiscontinued()) {
             throw new BusinessException("Este producto está descontinuado: restáuralo para activarlo.");
+        }
+        // F6. En la v2 la publicación de un producto vinculado es del POS: el interruptor pide el cambio a UvoPOS y la
+        // tienda lo aplica cuando el POS confirma. Sin poder enviar comandos, se rechaza con el mismo mensaje que el
+        // formulario. Antes escribía solo aquí, y la conciliación lo revertía sin avisar.
+        if (posOwnership.lockedFields(product).contains(PosOwnedField.ACTIVE)) {
+            PosCatalogCommandService.Target target = posCatalogCommands.target(product).orElseThrow(() ->
+                    new BusinessException("Este producto se sincroniza con UvoPOS: la publicación en la tienda web se "
+                            + "cambia en el POS, no en el panel."));
+            posCatalogCommands.requestEdit(target, product, EnumSet.of(PosOwnedField.ACTIVE), null, null, null,
+                    !product.isActive());
+            return product;
         }
         product.setActive(!product.isActive());
         return productRepository.save(product);
@@ -328,7 +364,10 @@ public class ProductServiceImpl implements ProductService {
         if (command.posProductId() != null) {
             product.setPosProductId(command.posProductId());
         }
-        product.setActive(command.active());
+        // F6. Con la publicación en manos del POS, la tienda la cambia cuando el POS confirma el comando.
+        if (!posOwned.contains(PosOwnedField.ACTIVE)) {
+            product.setActive(command.active());
+        }
         product.setFeatured(command.isFeatured());
         product.setMetaTitle(command.metaTitle());
         product.setMetaDescription(command.metaDescription());

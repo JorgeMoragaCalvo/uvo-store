@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { contentSecurityPolicyPlugin } from './csp.ts'
+import { appVersion } from './app-version.ts'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -26,6 +27,10 @@ export default defineConfig(({ mode }) => {
   return {
     // GAP-13: la CSP va en el index.html del build (ver csp.ts).
     plugins: [react(), tailwindcss(), contentSecurityPolicyPlugin({ sentryDsn: env.VITE_SENTRY_DSN })],
+    // VERSION-01: la versión del panel, desde package.json (ver app-version.ts).
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion(env)),
+    },
     build: {
       // A6: the routes themselves are split in router.tsx; this only pulls React and the router out
       // of the entry chunk. They change on a dependency bump, not on every deploy, so keeping them

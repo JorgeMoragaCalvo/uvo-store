@@ -129,6 +129,24 @@ class PosOrderPayloadMapperTest {
         return mapper.toPayload(order, company, items);
     }
 
+    @Test
+    @DisplayName("S12: con RUT la venta lleva el bloque buyer (contrato v2 §8.1); sin RUT, no lo lleva")
+    void theBuyerTravelsOnlyWithATaxId() {
+        Order withRut = order("ORD-RUT-1", "1000", "0", "0", "190", "1190");
+        withRut.setCustomerFirstName("Maria");
+        withRut.setCustomerLastName("Gonzalez");
+        withRut.setBuyerTaxId("12345678-5");
+        Order withoutRut = order("ORD-RUT-2", "1000", "0", "0", "190", "1190");
+        withoutRut.setCustomerFirstName("Maria");
+        withoutRut.setCustomerLastName("Gonzalez");
+
+        Map<String, Object> body = mapper.toPayload(withRut, 1L, List.of(item())).body();
+
+        assertThat(body.get("buyer")).isEqualTo(Map.of("name", "Maria Gonzalez", "rut", "12345678-5"));
+        assertThat(PosOrderPayloadMapper.invariantViolation(body)).isEmpty();
+        assertThat(mapper.toPayload(withoutRut, 1L, List.of(item())).body()).doesNotContainKey("buyer");
+    }
+
     private static PosOrderItem item() {
         return new PosOrderItem(1L, 1, new BigDecimal("1000"), new BigDecimal("1000"), BigDecimal.ZERO,
                 new BigDecimal("190"));

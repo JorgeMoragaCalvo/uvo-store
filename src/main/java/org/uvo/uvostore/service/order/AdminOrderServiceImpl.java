@@ -27,15 +27,17 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     private final OrderInventoryService orderInventoryService;
     private final OrderStatusService orderStatusService;
     private final AuditTrail auditTrail;
+    private final OrderReversalService reversals;
 
     public AdminOrderServiceImpl(OrderRepository orderRepository, AdminOrderQueryService adminOrderQueryService,
                                  OrderInventoryService orderInventoryService, OrderStatusService orderStatusService,
-                                 AuditTrail auditTrail) {
+                                 AuditTrail auditTrail, OrderReversalService reversals) {
         this.orderRepository = orderRepository;
         this.adminOrderQueryService = adminOrderQueryService;
         this.orderInventoryService = orderInventoryService;
         this.orderStatusService = orderStatusService;
         this.auditTrail = auditTrail;
+        this.reversals = reversals;
     }
 
     @Override
@@ -83,6 +85,10 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         order.setStatus(OrderStatus.CANCELLED);
         closePendingPayment(order);
         appendHistory(order, "Orden cancelada");
+        if (previous != OrderStatus.CANCELLED) {
+            // S7: una orden cobrada deshace su venta (y la reversa va al POS) antes de devolver el resto del stock.
+            reversals.cancelPaidOrder(order);
+        }
         releaseInventory(order);
         orderRepository.save(order);
         auditCancel(order, previous, "cancel");
@@ -124,6 +130,9 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         appendHistory(order, "Estado actualizado manualmente");
         if (newStatus == OrderStatus.CANCELLED) {
             closePendingPayment(order);
+            if (previous != OrderStatus.CANCELLED) {
+                reversals.cancelPaidOrder(order);
+            }
             releaseInventory(order);
         }
         orderRepository.save(order);

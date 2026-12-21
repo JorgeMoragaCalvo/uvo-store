@@ -98,6 +98,7 @@ public class PosReconciliationService {
     private final TransactionTemplate readOnlyTransactions;
     private final int batchSize;
     private final BusinessMetrics metrics;
+    private final PosV2CatchUp v2CatchUp;
 
     public PosReconciliationService(PosConnectionRepository connectionRepository,
                                     ProductSyncMappingRepository mappingRepository,
@@ -108,8 +109,9 @@ public class PosReconciliationService {
                                     PosCatalogWriter catalogWriter, PosInboundLog inboundLog,
                                     PosIntegrationPolicy posPolicy, PlatformTransactionManager transactionManager,
                                     @Value("${app.pos.reconciliation.batch-size:200}") int batchSize,
-                                    BusinessMetrics metrics) {
+                                    BusinessMetrics metrics, PosV2CatchUp v2CatchUp) {
         this.metrics = metrics;
+        this.v2CatchUp = v2CatchUp;
         this.connectionRepository = connectionRepository;
         this.mappingRepository = mappingRepository;
         this.variantMappingRepository = variantMappingRepository;
@@ -159,6 +161,18 @@ public class PosReconciliationService {
     private PosReconciliationSummary reconcileConnection(PosConnection connection, Trigger trigger) {
         Tally tally = new Tally();
         String failure = null;
+        // S9. En una conexión v2, antes de comparar: los cambios del POS que no llegaron y los comandos sin respuesta.
+        if (PosV2CatchUp.applies(connection)) {
+            try {
+                PosV2CatchUp.Result caught = v2CatchUp.run(connection);
+                tally.changesApplied = caught.productsApplied() + caught.categoriesApplied();
+                tally.commandsResolved = caught.commandsResolved();
+                tally.errors.addAll(caught.errors());
+            } catch (RuntimeException e) {
+                LOG.error("Conciliación v2 de la empresa {}: la puesta al día falló", connection.getCompanyId(), e);
+                tally.errors.add("No se pudieron leer los cambios del POS: " + e.getMessage());
+            }
+        }
         long afterId = 0;
         batches:
         while (true) {
@@ -260,6 +274,11 @@ public class PosReconciliationService {
         } catch (RuntimeException e) {
             tally.fail(item, "catálogo", e);
         }
+        try {
+            reconcileVisibility(item, row, tally);
+        } catch (RuntimeException e) {
+            tally.fail(item, "visibilidad", e);
+        }
     }
 
     /**
@@ -341,6 +360,37 @@ public class PosReconciliationService {
         }
     }
 
+    /**
+     * S9. En una lectura v2, el POS dice si el producto se publica ({@code active} y {@code published}): en la v2 eso
+     * es del POS. Un producto descontinuado en la tienda no se vuelve a mostrar.
+     */
+    private void reconcileVisibility(Item item, PosCatalogSnapshot.Row row, Tally tally) {
+        Boolean visible = row.visible();
+        if (visible == null) {
+            return;
+        }
+        Boolean changed = transactions.execute(status -> {
+            if (item.variationId() != null) {
+                return variationRepository.findById(item.variationId()).filter(v -> v.isActive() != visible)
+                        .map(v -> {
+                            v.setActive(visible);
+                            return true;
+                        }).orElse(false);
+            }
+            return productRepository.findById(item.productId())
+                    .filter(p -> p.getDiscontinuedAt() == null && p.isActive() != visible)
+                    .map(p -> {
+                        p.setActive(visible);
+                        return true;
+                    }).orElse(false);
+        });
+        if (Boolean.TRUE.equals(changed)) {
+            LOG.warn("Conciliación con el POS: visibilidad de {} corregida a {}", item.describe(),
+                    visible ? "visible" : "oculto");
+            tally.catalogCorrected.add(item.productId());
+        }
+    }
+
     /** El destino del item, cargado dentro de la transacción de la corrección. */
     private java.util.Optional<PosTarget> target(Item item) {
         if (item.variantMappingId() != null) {
@@ -359,6 +409,8 @@ public class PosReconciliationService {
         putIds(payload, "changed_meanwhile", tally.changedMeanwhile);
         putIds(payload, "missing_in_pos", tally.missingInPos);
         payload.put("stale_snapshots", tally.staleSnapshots);
+        payload.put("changes_applied", tally.changesApplied);
+        payload.put("commands_resolved", tally.commandsResolved);
         payload.put("errors", tally.errors);
         SyncWebhookLog log = inboundLog.open(connection.getCompanyId(), "pos.reconciliation", payload);
         if (failure != null) {
@@ -435,6 +487,8 @@ public class PosReconciliationService {
     private static final class Tally {
         int checked;
         int staleSnapshots;
+        int changesApplied;
+        int commandsResolved;
         // Conjuntos y no listas (POS-5): un producto con dos tallas corregidas cuenta una vez. Ordenados por llegada,
         // para que los ids del registro salgan en el orden en que se revisaron.
         final Set<Long> stockCorrected = new LinkedHashSet<>();
@@ -465,7 +519,7 @@ public class PosReconciliationService {
             }
             return new PosReconciliationSummary(checked, stockCorrected.size(), catalogCorrected.size(),
                     pendingInFlight.size(), changedMeanwhile.size(), missingInPos.size(), failure == null ? 0 : 1,
-                    List.copyOf(allErrors));
+                    List.copyOf(allErrors), changesApplied, commandsResolved);
         }
     }
 }

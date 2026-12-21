@@ -139,6 +139,9 @@ export const routes: RouteObject[] = [
           { path: 'banners/:id/edit', lazy: lazyRoute(() => import('./admin/pages/banners/BannerForm')), handle: { permission: 'banners.manage' } },
           { path: 'settings/general', lazy: lazyRoute(() => import('./admin/pages/settings/GeneralSettings')), handle: { permission: 'settings.view' } },
           { path: 'settings/store', lazy: lazyRoute(() => import('./admin/pages/settings/StoreSettingsPage')), handle: { permission: 'settings.view' } },
+          { path: 'settings/mail', lazy: lazyRoute(() => import('./admin/pages/settings/MailSettings')), handle: { permission: 'settings.view' } },
+          // F3. Sin permiso propio: es lo que tiene que poder leer cualquier administrador de una tienda suspendida.
+          { path: 'suscripcion', lazy: lazyRoute(() => import('./admin/pages/billing/Subscription')) },
           { path: '*', lazy: lazyRoute(() => import('./admin/pages/AdminNotFound')) },
         ],
       },

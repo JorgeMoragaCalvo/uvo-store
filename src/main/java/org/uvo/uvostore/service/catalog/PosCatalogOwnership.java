@@ -16,6 +16,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -43,12 +44,15 @@ public class PosCatalogOwnership {
     private final ProductSyncMappingRepository mappingRepository;
     private final ProductRepository productRepository;
     private final org.uvo.uvostore.repository.ProductVariationSyncMappingRepository variantMappingRepository;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandService commandService;
 
     public PosCatalogOwnership(ProductSyncMappingRepository mappingRepository, ProductRepository productRepository,
-                               org.uvo.uvostore.repository.ProductVariationSyncMappingRepository variantMappingRepository) {
+                               org.uvo.uvostore.repository.ProductVariationSyncMappingRepository variantMappingRepository,
+                               org.uvo.uvostore.service.pos.PosCatalogCommandService commandService) {
         this.mappingRepository = mappingRepository;
         this.productRepository = productRepository;
         this.variantMappingRepository = variantMappingRepository;
+        this.commandService = commandService;
     }
 
     /** Lo que lee el formulario del panel para bloquear los campos. */
@@ -59,7 +63,37 @@ public class PosCatalogOwnership {
         Product product = productRepository.findById(productId)
                 .filter(p -> p.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Product " + productId + " not found"));
-        return new PosOwnershipDto(lockedFields(product).stream().map(PosOwnedField::formField).toList());
+        Set<PosOwnedField> locked = lockedFields(product);
+        Optional<org.uvo.uvostore.entity.pos.PosCatalogCommand> open = commandService.openCommand(productId);
+        boolean waiting = open.isPresent() && open.get().getStatus() != org.uvo.uvostore.entity.pos.PosCatalogCommand.Status.REJECTED;
+        Set<PosOwnedField> commandable = waiting ? EnumSet.noneOf(PosOwnedField.class) : commandableFields(product, locked);
+        List<String> lockedNames = locked.stream().filter(f -> !commandable.contains(f)).map(PosOwnedField::formField).toList();
+        List<String> commandNames = commandable.stream().map(PosOwnedField::formField).toList();
+        PosOwnershipDto.PendingCommand pending = open.map(c -> new PosOwnershipDto.PendingCommand(c.getId(),
+                c.getKind().name(), c.getStatus().name(), c.getChanges(), c.getConflict(), c.getError(),
+                c.getStatus() == org.uvo.uvostore.entity.pos.PosCatalogCommand.Status.PENDING
+                        && commandService.outboxFailure(c).isPresent(),
+                c.getCreatedAt())).orElse(null);
+        return new PosOwnershipDto(lockedNames, commandNames, pending,
+                !waiting && commandService.canPublish(product), !waiting && commandService.canAdjustStock(product));
+    }
+
+    /**
+     * F4 (S3). Los campos del POS que la persona actual edita mediante comando en este producto: los bloqueados que
+     * {@link org.uvo.uvostore.service.pos.PosCatalogCommandService#COMMANDABLE} admite, si la conexión y la persona
+     * lo permiten. Vacío si no.
+     */
+    public Set<PosOwnedField> commandableFields(Product product, Set<PosOwnedField> locked) {
+        if (commandService.target(product).isEmpty()) {
+            return EnumSet.noneOf(PosOwnedField.class);
+        }
+        Set<PosOwnedField> fields = EnumSet.noneOf(PosOwnedField.class);
+        for (PosOwnedField field : locked) {
+            if (org.uvo.uvostore.service.pos.PosCatalogCommandService.COMMANDABLE.contains(field)) {
+                fields.add(field);
+            }
+        }
+        return fields;
     }
 
     public Set<PosOwnedField> lockedFields(Product product) {
@@ -93,6 +127,11 @@ public class PosCatalogOwnership {
                 locked.add(PosOwnedField.MANAGE_STOCK);
             }
         }
+        // F6. En la v2 la publicación es del POS. Antes el interruptor «Activo» del panel solo escribía en la tienda: el
+        // producto se veía activo, FrontPOS seguía «No publicado» y la conciliación lo volvía a ocultar sin avisar.
+        if (product.getProductType() == ProductType.SIMPLE && commandService.publicationOwnedByPos(product)) {
+            locked.add(PosOwnedField.ACTIVE);
+        }
         return locked;
     }
 
@@ -106,8 +145,17 @@ public class PosCatalogOwnership {
      * rechazo falso. Un campo que llega igual al guardado también pasa, para quien reenvía el producto entero.
      */
     public Set<PosOwnedField> checkUpdate(Product stored, ProductCreateCommand command) {
+        return checkUpdate(stored, command, EnumSet.noneOf(PosOwnedField.class));
+    }
+
+    /**
+     * F4 (S3). Como {@link #checkUpdate(Product, ProductCreateCommand)}, sin rechazar los {@code commandable}: esos
+     * no se escriben aquí (siguen en el conjunto devuelto), van a UvoPOS como comando.
+     */
+    public Set<PosOwnedField> checkUpdate(Product stored, ProductCreateCommand command, Set<PosOwnedField> commandable) {
         Set<PosOwnedField> locked = lockedFields(stored);
         List<PosOwnedField> changed = locked.stream()
+                .filter(field -> !commandable.contains(field))
                 .filter(field -> !field.simpleOnly() || stored.getProductType() == ProductType.SIMPLE)
                 .filter(field -> changes(field, stored, command))
                 .toList();
@@ -176,6 +224,7 @@ public class PosCatalogOwnership {
             case PRICE -> differs(command.price(), stored.getPrice());
             case STOCK -> command.stock() != null && command.stock() != stored.getStock();
             case MANAGE_STOCK -> command.manageStock() != null && command.manageStock() != stored.isManageStock();
+            case ACTIVE -> command.active() != stored.isActive();
         };
     }
 

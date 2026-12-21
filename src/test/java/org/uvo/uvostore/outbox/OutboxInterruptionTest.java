@@ -11,7 +11,6 @@ import org.uvo.uvostore.entity.outbox.enums.OutboxStatus;
 import org.uvo.uvostore.entity.outbox.enums.OutboxType;
 import org.uvo.uvostore.security.TenantContext;
 import org.uvo.uvostore.service.BusinessException;
-import org.uvo.uvostore.service.notification.EmailService;
 import org.uvo.uvostore.service.outbox.OutboxAdminService;
 import org.uvo.uvostore.service.pos.PosDelivery;
 import org.uvo.uvostore.service.pos.PosOrderPayload;
@@ -65,7 +64,6 @@ class OutboxInterruptionTest extends InterruptionTestSupport {
         Order order = pay(shop, pendingWebpayOrder(shop, 1, null));
         OutboxMessage sale = row(order, OutboxType.POS_ORDER);
         OutboxMessage mail = row(order, OutboxType.ORDER_CONFIRMATION_EMAIL);
-        when(emailService.deliver(any(), any(), any())).thenReturn(EmailService.Delivery.SENT);
 
         // El reclamo se confirmó (IN_FLIGHT, intento contado) y el proceso murió antes de la llamada.
         assertThat(outboxStore.claim(sale.getId(), Instant.now())).isTrue();
@@ -82,7 +80,7 @@ class OutboxInterruptionTest extends InterruptionTestSupport {
         verify(posClient, never()).notifyOrder(any(), any(), any());
         assertThat(reload(sale).getStatus()).isEqualTo(OutboxStatus.FAILED);
         assertThat(reload(sale).getLastError()).contains("Huérfana en vuelo");
-        verify(emailService, times(1)).deliver(any(), any(), any());
+        verify(storeMailer, times(1)).deliver(any(), any());
         assertThat(reload(mail).getStatus()).isEqualTo(OutboxStatus.SENT);
     }
 
@@ -147,7 +145,6 @@ class OutboxInterruptionTest extends InterruptionTestSupport {
         Shop shop = shop(10);
         Order order = pay(shop, pendingWebpayOrder(shop, 1, null));
         OutboxMessage mail = row(order, OutboxType.ORDER_CONFIRMATION_EMAIL);
-        when(emailService.deliver(any(), any(), any())).thenReturn(EmailService.Delivery.SENT);
         doThrow(new IllegalStateException("Caída simulada antes de cerrar el intento"))
                 .doCallRealMethod()
                 .when(outboxStore).finish(eq(mail.getId()), anyInt(), any(), any(), any());
@@ -159,7 +156,7 @@ class OutboxInterruptionTest extends InterruptionTestSupport {
         dispatcher(shop).dispatch(OutboxChannel.MAIL);
         dispatcher(shop).dispatch(OutboxChannel.MAIL);
 
-        verify(emailService, times(2)).deliver(any(), any(), any());
+        verify(storeMailer, times(2)).deliver(any(), any());
         assertThat(reload(mail).getStatus()).isEqualTo(OutboxStatus.SENT);
     }
 

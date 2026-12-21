@@ -20,6 +20,7 @@ import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.audit.AuditDiff;
 import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
+import org.uvo.uvostore.repository.OrderReversalRepository;
 
 import java.time.Instant;
 import java.util.NoSuchElementException;
@@ -49,12 +50,14 @@ public class OutboxAdminService {
     private final OutboxMessageRepository repository;
     private final OrderStatusHistoryRepository historyRepository;
     private final AuditTrail auditTrail;
+    private final OrderReversalRepository reversalRepository;
 
     public OutboxAdminService(OutboxMessageRepository repository, OrderStatusHistoryRepository historyRepository,
-                              AuditTrail auditTrail) {
+                              AuditTrail auditTrail, OrderReversalRepository reversalRepository) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.auditTrail = auditTrail;
+        this.reversalRepository = reversalRepository;
     }
 
     @Transactional(readOnly = true)
@@ -116,6 +119,12 @@ public class OutboxAdminService {
         if (isLegacy(message)) {
             throw new BusinessException("Este envío es anterior al outbox y no indica a qué empresa del POS va: "
                     + "solo puede marcarse resuelto");
+        }
+        if (message.isRejectedByPos() && reversalRepository.maxSeq(message.getOrder().getId()) > 0) {
+            // F6. Sus devoluciones no se informaron al POS (no había venta que revertir): si la venta entrara ahora, el
+            // POS la registraría entera y nadie le restaría lo devuelto.
+            throw new BusinessException("Esta orden ya tiene devoluciones que no se informaron al POS porque la venta "
+                    + "fue rechazada. No se puede reenviar: regístrala a mano en el POS y marca el envío como resuelto");
         }
         if (isUncertain(message) && !posChecked) {
             throw new BusinessException("Esta venta pudo haber llegado al POS. Confirma que revisaste en el POS que no "
@@ -185,7 +194,10 @@ public class OutboxAdminService {
     private static AuditEntry audit(AuditAction action, OutboxMessage message) {
         AuditEntry entry = message.getOrder() != null
                 ? AuditEntry.of(action, AuditTargetType.ORDER, message.getOrder().getId())
-                : AuditEntry.of(action, AuditTargetType.USER, message.getUser().getId());
+                : message.getUser() != null
+                ? AuditEntry.of(action, AuditTargetType.USER, message.getUser().getId())
+                // F4. Un comando de catálogo no es de una orden ni de un usuario: va contra la tienda.
+                : AuditEntry.of(action, AuditTargetType.STORE, message.getStore().getId());
         return entry.forStore(message.getStore().getId());
     }
 
@@ -197,6 +209,9 @@ public class OutboxAdminService {
         if (message.getOrder() != null) {
             return diff.with("orderNumber", message.getOrder().getOrderNumber())
                     .with("companyId", message.getCompanyId());
+        }
+        if (message.getUser() == null) {
+            return diff.with("companyId", message.getCompanyId());
         }
         // Ni el token ni su huella.
         return diff.with("email", message.getUser().getEmail());
@@ -216,7 +231,8 @@ public class OutboxAdminService {
 
     private static String subject(OutboxMessage message) {
         return message.getOrder() != null ? "order_id=" + message.getOrder().getId()
-                : "user_id=" + message.getUser().getId();
+                : message.getUser() != null ? "user_id=" + message.getUser().getId()
+                : "store_id=" + message.getStore().getId();
     }
 
     private static String label(OutboxType type) {
@@ -227,6 +243,11 @@ public class OutboxAdminService {
             case CUSTOMER_INVITATION_EMAIL -> "Correo de invitación a crear cuenta";
             case ADMIN_INVITATION_EMAIL -> "Correo de invitación al panel";
             case PASSWORD_RESET_EMAIL -> "Correo de restablecimiento de contraseña";
+            case POS_DOCUMENT_PDF -> "PDF de la boleta desde el POS";
+            case POS_CREDIT_NOTE_PDF -> "PDF de la nota de crédito desde el POS";
+            case POS_REVERSAL -> "Reversa de la venta en el POS";
+            case SALE_DOCUMENT_EMAIL -> "Correo de la boleta al comprador";
+            case POS_CATALOG_COMMAND -> "Cambio de catálogo al POS";
         };
     }
 

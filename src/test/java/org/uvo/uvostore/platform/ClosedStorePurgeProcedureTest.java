@@ -93,6 +93,9 @@ class ClosedStorePurgeProcedureTest {
             }
             runAuditPurge(storeId);
         }
+        // V49. Los planes son de la plataforma y la purga no los toca: los de prueba se borran aquí.
+        jdbc.update("DELETE FROM mail_plans WHERE code LIKE 'purga-%' AND NOT EXISTS "
+                + "(SELECT 1 FROM store_mail_subscriptions s WHERE s.plan_id = mail_plans.id)");
     }
 
     @Test
@@ -332,6 +335,13 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("INSERT INTO outbox_messages (user_id, store_id, type, dedup_key, status, token_hash) "
                 + "VALUES (?, ?, 'ADMIN_INVITATION_EMAIL', ?, 'SENT', ?)", owner.getId(), id, "purga-acceso:" + seq,
                 "0".repeat(64));
+        // V49. El correo de la tienda: su configuración, un plan contratado y lo enviado en el mes.
+        jdbc.update("INSERT INTO store_mail_settings (store_id, mode) VALUES (?, 'PLATFORM')", id);
+        long planId = insert("INSERT INTO mail_plans (code, name, monthly_quota, monthly_price) VALUES (?, 'Purga', 10, 0) "
+                + "RETURNING id", "purga-" + seq);
+        jdbc.update("INSERT INTO store_mail_subscriptions (store_id, plan_id, plan_name, monthly_quota, monthly_price, "
+                + "status, started_at) VALUES (?, ?, 'Purga', 10, 0, 'ACTIVE', now())", id, planId);
+        jdbc.update("INSERT INTO store_mail_usage (store_id, period, sent_count) VALUES (?, '2026-12', 3)", id);
 
         // La auditoría la escriben la suspensión y el cierre, después.
         assertThat(storeTables()).filteredOn(table -> !table.equals("audit_events")).allSatisfy(table -> assertThat(

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { STORE_UNAVAILABLE_CODE, STORE_UNAVAILABLE_EVENT } from './storeAvailability'
 import type {
   Attribute,
   CartCalculationResult,
@@ -40,6 +41,11 @@ client.interceptors.response.use(
   (response) => response.data,
   (error) => {
     const data = error.response?.data
+    // F3. La tienda está suspendida o de baja por su suscripción: el backend responde 503 `STORE_UNAVAILABLE` a toda la
+    // vitrina. Se avisa a RootLayout con un evento (no un import: este módulo lo importan los stores que el layout usa).
+    if (error.response?.status === 503 && data && typeof data === 'object' && data.code === STORE_UNAVAILABLE_CODE) {
+      window.dispatchEvent(new Event(STORE_UNAVAILABLE_EVENT))
+    }
     // `status` aparte del cuerpo: una respuesta que no es del backend (un 502 del proxy, en HTML) no lo
     // trae, y sin él friendlyError la confundiría con una falla de red.
     return Promise.reject({

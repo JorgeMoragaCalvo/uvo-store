@@ -17,6 +17,7 @@ import {
   ADMIN_AUTH_KEY,
   acceptInvitation,
   createProduct,
+  configureOwnMail,
   createShippingZone,
   disableShipping,
   enableBankTransfer,
@@ -162,6 +163,8 @@ for (const store of [posStore, panelStore]) {
     await disableShipping(page, store.slug)
     // IMP-07. El pago manual es una transferencia que la tienda tiene que activar con sus datos.
     await enableBankTransfer(page, store.slug)
+    // V49. Sin servicio de correo la tienda no le escribe al comprador.
+    await configureOwnMail(page, store.slug)
   })
 }
 

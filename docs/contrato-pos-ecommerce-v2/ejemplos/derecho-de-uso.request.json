@@ -1,0 +1,3 @@
+{
+  "token": "<JWS compacto: cabecera {\"alg\":\"EdDSA\",\"kid\":\"uvo-ent-2026-1\"}, carga derecho-de-uso.payload.json>"
+}

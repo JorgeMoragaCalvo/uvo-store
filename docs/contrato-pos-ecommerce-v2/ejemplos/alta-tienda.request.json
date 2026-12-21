@@ -1,0 +1,26 @@
+{
+  "slug": "tiendadejuan",
+  "domain": "",
+  "storeName": "Tienda de Juan",
+  "adminName": "Juan Perez",
+  "adminEmail": "juan@tiendadejuan.cl",
+  "pos": {
+    "companyId": 12,
+    "companyName": "Juan SpA",
+    "apiUrl": "https://api.uvo.cl",
+    "outboundKeyId": "pos-12-tienda",
+    "outboundSecret": "<base64 de 32 bytes, generado por AlfozAPI>",
+    "inboundKeyId": "pos-12-pos",
+    "inboundSecret": "<base64 de 32 bytes, generado por AlfozAPI>",
+    "scopes": [
+      "catalog:read",
+      "catalog:write",
+      "stock:adjust",
+      "orders:write",
+      "orders:read",
+      "entitlement:read"
+    ],
+    "contract": 2,
+    "state": "VINCULANDO"
+  }
+}

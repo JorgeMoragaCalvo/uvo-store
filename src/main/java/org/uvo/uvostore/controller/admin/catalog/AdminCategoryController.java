@@ -26,8 +26,21 @@ public class AdminCategoryController {
 
     private final CategoryService categoryService;
     private final CategoryQueryService categoryQueryService;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender;
 
-    public AdminCategoryController(CategoryService categoryService, CategoryQueryService categoryQueryService) {
+    /**
+     * F4 (S4). El vínculo de una categoría con UvoPOS: si ya tiene par, si esta persona puede crearla allí, y el alta
+     * pendiente o rechazada.
+     */
+    public record PosCategoryLinkDto(boolean linked, boolean canPublish, String kind, String status, String error) {
+    }
+
+    public AdminCategoryController(CategoryService categoryService, CategoryQueryService categoryQueryService,
+                                   org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands,
+                                   org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender) {
+        this.posCatalogCommands = posCatalogCommands;
+        this.posCatalogCommandSender = posCatalogCommandSender;
         this.categoryService = categoryService;
         this.categoryQueryService = categoryQueryService;
     }
@@ -56,6 +69,8 @@ public class AdminCategoryController {
     @PreAuthorize("hasAuthority('categories.manage')")
     public CategoryDto update(@PathVariable Long id, @ModelAttribute CategoryRequest request) {
         var category = categoryService.updateCategory(id, toCommand(request));
+        // F4. Un cambio de nombre o visibilidad de una categoría vinculada se intenta mandar a UvoPOS ya.
+        posCatalogCommandSender.attemptCategory(id);
         return categoryQueryService.getById(category.getId());
     }
 
@@ -70,7 +85,9 @@ public class AdminCategoryController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('categories.manage')")
     public DeletionResultDto delete(@PathVariable Long id) {
-        return new DeletionResultDto(categoryService.deleteCategory(id));
+        DeletionResultDto result = new DeletionResultDto(categoryService.deleteCategory(id));
+        posCatalogCommandSender.attemptCategory(id);
+        return result;
     }
 
     @PostMapping("/{id}/restore")
@@ -82,5 +99,28 @@ public class AdminCategoryController {
 
     private CategoryCommand toCommand(CategoryRequest r) {
         return new CategoryCommand(r.name(), r.description(), r.parentId(), r.active(), r.sortOrder(), r.isFeatured(), r.icon(), r.image());
+    }
+
+    @GetMapping("/{id}/pos-link")
+    @PreAuthorize("hasAuthority('categories.view')")
+    public PosCategoryLinkDto posLink(@PathVariable Long id) {
+        categoryQueryService.getById(id);
+        boolean linked = posCatalogCommands.categoryLinked(id);
+        var open = posCatalogCommands.openCategoryCommand(id);
+        boolean canPublish = !linked && open.filter(c -> c.getStatus()
+                == org.uvo.uvostore.entity.pos.PosCatalogCommand.Status.PENDING).isEmpty()
+                && posCatalogCommands.capabilities().createCategories();
+        return new PosCategoryLinkDto(linked, canPublish, open.map(c -> c.getKind().name()).orElse(null),
+                open.map(c -> c.getStatus().name()).orElse(null),
+                open.map(org.uvo.uvostore.entity.pos.PosCatalogCommand::getError).orElse(null));
+    }
+
+    /** F4 (S4). Crear en UvoPOS una categoría que solo está en la tienda. */
+    @PostMapping("/{id}/pos-publish")
+    @PreAuthorize("hasAuthority('categories.manage') and hasAuthority('pos_catalog.manage')")
+    public PosCategoryLinkDto publishToPos(@PathVariable Long id) {
+        posCatalogCommands.publishCategory(id);
+        posCatalogCommandSender.attemptCategory(id);
+        return posLink(id);
     }
 }

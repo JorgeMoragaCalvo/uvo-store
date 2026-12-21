@@ -33,7 +33,7 @@ import org.uvo.uvostore.repository.ProductRepository;
 import org.uvo.uvostore.repository.ProductSyncMappingRepository;
 import org.uvo.uvostore.repository.SettingRepository;
 import org.uvo.uvostore.repository.StoreRepository;
-import org.uvo.uvostore.service.notification.EmailService;
+import org.uvo.uvostore.service.mail.StoreMailer;
 import org.uvo.uvostore.service.order.OrderStatusService;
 import org.uvo.uvostore.service.outbox.OutboxDispatcher;
 import org.uvo.uvostore.service.pos.PosClient;
@@ -78,7 +78,7 @@ class OutboxCrashRecoveryTest {
     @MockitoBean
     private PosClient posClient;
     @MockitoBean
-    private EmailService emailService;
+    private StoreMailer storeMailer;
 
     @Autowired
     private OutboxDispatcher dispatcher;
@@ -205,12 +205,12 @@ class OutboxCrashRecoveryTest {
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build());
-        when(emailService.deliver(any(), any(), any())).thenReturn(EmailService.Delivery.SENT);
+        when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.sent());
 
         dispatcher.dispatch(OutboxChannel.MAIL);
         dispatcher.dispatch(OutboxChannel.MAIL);
 
-        verify(emailService, times(1)).deliver(any(), any(), any());
+        verify(storeMailer, times(1)).deliver(any(), any());
         assertThat(reload(row).getStatus()).isEqualTo(OutboxStatus.SENT);
         // El POS va por su propio canal: despachar el correo no lo toca.
         verify(posClient, never()).notifyOrder(any(), any(), any());

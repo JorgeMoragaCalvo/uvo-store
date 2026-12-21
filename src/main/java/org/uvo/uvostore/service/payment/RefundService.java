@@ -14,6 +14,7 @@ import org.uvo.uvostore.entity.order.enums.PaymentMethodType;
 import org.uvo.uvostore.entity.order.enums.PaymentStatus;
 import org.uvo.uvostore.entity.order.enums.RefundStatus;
 import org.uvo.uvostore.entity.order.enums.RefundType;
+import org.uvo.uvostore.entity.order.enums.ReversalReason;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.repository.OrderRefundRepository;
 import org.uvo.uvostore.repository.OrderRepository;
@@ -24,6 +25,7 @@ import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.Money;
 import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
+import org.uvo.uvostore.service.order.OrderReversalService;
 import org.uvo.uvostore.service.order.OrderStatusService;
 import org.uvo.uvostore.service.order.PaymentService;
 
@@ -60,12 +62,13 @@ public class RefundService {
     private final MercadoPagoService mercadoPagoService;
     private final RefundIntentStore intentStore;
     private final AuditTrail auditTrail;
+    private final OrderReversalService reversals;
 
     public RefundService(OrderRepository orderRepository, OrderRefundRepository refundRepository,
                          OrderStatusHistoryRepository historyRepository, UserRepository userRepository,
                          OrderStatusService orderStatusService, PaymentService paymentService,
                          WebpayService webpayService, MercadoPagoService mercadoPagoService,
-                         RefundIntentStore intentStore, AuditTrail auditTrail) {
+                         RefundIntentStore intentStore, AuditTrail auditTrail, OrderReversalService reversals) {
         this.orderRepository = orderRepository;
         this.refundRepository = refundRepository;
         this.historyRepository = historyRepository;
@@ -76,6 +79,7 @@ public class RefundService {
         this.mercadoPagoService = mercadoPagoService;
         this.intentStore = intentStore;
         this.auditTrail = auditTrail;
+        this.reversals = reversals;
     }
 
     /**
@@ -91,7 +95,7 @@ public class RefundService {
             throw new BusinessException("Hay un reembolso pendiente de confirmar en esta orden: revísalo en la pasarela "
                     + "y resuélvelo antes de pedir otro");
         }
-        BigDecimal amount = resolveAmount(order, command.amount());
+        BigDecimal amount = resolveAmount(order, requestedAmount(order, command));
         // Se calcula ANTES de escribir nada: en cuanto se guarde la fila, el saldo cambia.
         boolean closesOrder = closesOrder(order, amount);
 
@@ -151,7 +155,7 @@ public class RefundService {
             throw new BusinessException("Un reembolso externo necesita un motivo");
         }
         Order order = lockedOrder(command.orderId());
-        BigDecimal amount = resolveAmount(order, command.amount());
+        BigDecimal amount = resolveAmount(order, requestedAmount(order, command));
         // El tipo es EXTERNAL lo cubra todo o no —lo que distingue a estos es que el dinero no se
         // movió desde aquí—, así que si cierra la orden se decide aparte, por el saldo.
         return registerExternal(order, amount, closesOrder(order, amount), command);
@@ -206,7 +210,11 @@ public class RefundService {
 
         // El importe ya contaba en el saldo mientras estaba PENDING, así que confirmarlo no lo cambia: si con él no
         // queda nada por devolver, la compra se deshace como en finish.
-        if (completed && order.getPaymentStatus() == PaymentStatus.PAID && remaining(order).signum() == 0) {
+        boolean closes = completed && order.getPaymentStatus() == PaymentStatus.PAID && remaining(order).signum() == 0;
+        if (completed) {
+            detail = reverse(order, refund, closes, detail);
+        }
+        if (closes) {
             orderStatusService.markRefunded(order.getId(), detail);
         } else {
             appendHistory(order, detail);
@@ -235,6 +243,11 @@ public class RefundService {
                 .reason(command.reason())
                 .user(user)
                 .status(RefundStatus.COMPLETED)
+                // S7: lo que se devuelve, como en la intención de un reembolso por pasarela.
+                .returnLines(command.lines() == null || command.lines().isEmpty() ? null
+                        : java.util.List.copyOf(command.lines()))
+                .returnShipping(command.returnShipping())
+                .restock(command.restock())
                 .build());
         return finish(refund, order, amount, null, closesOrder, command);
     }
@@ -251,6 +264,7 @@ public class RefundService {
                         : AuditAction.REFUND_ISSUE, AuditTargetType.ORDER, order.getId())
                 .details(RefundIntentStore.refundDetails(refund, order).with("closesOrder", closesOrder)));
 
+        detail = reverse(order, refund, closesOrder, detail);
         if (closesOrder) {
             // Se devolvió todo el saldo: la compra queda deshecha. markRefunded es idempotente y
             // devuelve stock y cupón, igual que una cancelación.
@@ -261,6 +275,56 @@ public class RefundService {
             appendHistory(order, detail);
         }
         return refund;
+    }
+
+    /**
+     * S7. Con productos o envío, el monto es lo que suman (lo calcula el servidor); si el panel mandó un monto, tiene que
+     * coincidir. Devolverlos a bodega antes de que el stock de la orden se haya descontado los inventaría, así que se
+     * rechaza hasta que se descuente. Sin productos, el monto pedido (nulo = todo el saldo).
+     */
+    private BigDecimal requestedAmount(Order order, RefundCommand command) {
+        if (!command.returnsGoods()) {
+            return command.amount();
+        }
+        OrderReversalService.ReturnPlan plan = reversals.plan(order, command.lines(), command.returnShipping());
+        if (command.restock() && !order.isStockApplied() && !order.isStockRestored() && !plan.lines().isEmpty()) {
+            throw new BusinessException("El stock de esta orden todavía no se descontó: espera unos minutos para "
+                    + "devolver productos a bodega, o reembólsalos sin devolverlos");
+        }
+        BigDecimal total = Money.round(plan.total());
+        if (command.amount() != null && Money.round(command.amount()).compareTo(total) != 0) {
+            throw new BusinessException("El monto (" + Money.round(command.amount()) + ") no coincide con lo que "
+                    + "suman los productos y el envío elegidos (" + total + ")");
+        }
+        return total;
+    }
+
+    /**
+     * S7. La reversa de un reembolso confirmado: las líneas que pidió el panel o, si el reembolso cierra la orden, todo
+     * lo que quede (con la mercadería de vuelta salvo que el panel dijera que no). Un reembolso solo por monto que no
+     * cierra la orden no devuelve productos: si la orden se vendió al POS, queda anotado que no se le informa.
+     * Devuelve el detalle para el historial, con esa nota si corresponde.
+     */
+    private String reverse(Order order, OrderRefund refund, boolean closesOrder, String detail) {
+        boolean goods = (refund.getReturnLines() != null && !refund.getReturnLines().isEmpty()) || refund.isReturnShipping();
+        if (!goods && !closesOrder) {
+            return reversals.hasPosSale(order)
+                    ? detail + ". No indica productos: no se informa al POS (el documento no cambia)"
+                    : detail;
+        }
+        try {
+            OrderReversalService.ReturnPlan plan = closesOrder
+                    ? reversals.remaining(order)
+                    : reversals.plan(order, refund.getReturnLines(), refund.isReturnShipping());
+            reversals.record(order, plan, ReversalReason.REEMBOLSO, goods ? refund.isRestock() : true, refund);
+        } catch (BusinessException e) {
+            // Entre la intención y su confirmación la orden pudo cambiar (una cancelación ya devolvió todo): el dinero
+            // ya salió, así que el reembolso se confirma igual y solo se anota.
+            log.warn("Reembolso confirmado sin reversa order_id={} refund_id={} motivo={}",
+                    order.getId(), refund.getId(), e.getMessage());
+            return detail + ". No se registró la devolución de productos: " + e.getMessage();
+        }
+        return detail;
     }
 
     /**

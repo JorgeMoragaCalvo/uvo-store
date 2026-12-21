@@ -92,4 +92,16 @@ describe('admin Login page', () => {
     await screen.findByLabelText(/correo electrónico/i)
     expect(toastInfo).not.toHaveBeenCalled()
   })
+
+  it('shows the panel version from package.json below the form', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/login']}>
+        <Login />
+      </MemoryRouter>,
+    )
+
+    // VERSION-01: vitest.config.ts inyecta la misma versión que el build, desde package.json. El test no fija el
+    // número, para que subir la versión no lo rompa.
+    expect(screen.getByText(/^v\d+\.\d+\.\d+$/)).toBeInTheDocument()
+  })
 })

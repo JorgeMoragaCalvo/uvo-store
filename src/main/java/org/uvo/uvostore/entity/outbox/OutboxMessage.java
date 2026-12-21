@@ -138,6 +138,29 @@ public class OutboxMessage {
     @Column(name = "pos_sale_id")
     private Long posSaleId;
 
+    /**
+     * F6 (V57). El código con que el POS rechazó esta venta ({@code OUT_OF_STOCK}, {@code VALIDATION}…), o
+     * {@link #NO_REJECTION_CODE}. Null si no fue rechazada. Se borra al reintentarla desde el panel.
+     */
+    @Column(name = "pos_rejection_code", length = 64)
+    private String posRejectionCode;
+
+    /** F6. Una venta rechazada sin código del POS, o antes de salir. */
+    public static final String NO_REJECTION_CODE = "SIN_CODIGO";
+
+    /** F6. El POS tiene algo con esa clave: no se puede tratar como una venta que no registró. */
+    public static final String IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT";
+
+    /**
+     * F6. Una venta que el POS rechazó y que no tiene ni va a tener solo: fallida con un código de rechazo que no es
+     * {@code IDEMPOTENCY_CONFLICT}. No congela el stock del producto y no tiene nada que revertir. Si una persona la
+     * reintenta vuelve a {@code PENDING} y deja de serlo.
+     */
+    public boolean isRejectedByPos() {
+        return status == OutboxStatus.FAILED && posRejectionCode != null
+                && !IDEMPOTENCY_CONFLICT.equals(posRejectionCode);
+    }
+
     /** IMP-06. Un correo de acceso: cuelga de un usuario, no de una orden. */
     public boolean isAccess() {
         return type.channel() == OutboxChannel.ACCESS;

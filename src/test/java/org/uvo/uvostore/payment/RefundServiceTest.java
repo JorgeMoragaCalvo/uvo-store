@@ -76,7 +76,7 @@ class RefundServiceTest {
 
     private final RefundService service = new RefundService(orderRepository, refundRepository, historyRepository,
             userRepository, orderStatusService, paymentService, webpayService, mercadoPagoService, intentStore,
-            auditTrail);
+            auditTrail, org.mockito.Mockito.mock(org.uvo.uvostore.service.order.OrderReversalService.class));
 
     private Store store;
 

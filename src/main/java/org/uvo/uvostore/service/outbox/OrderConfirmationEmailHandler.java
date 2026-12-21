@@ -3,7 +3,7 @@ package org.uvo.uvostore.service.outbox;
 import org.springframework.stereotype.Component;
 import org.uvo.uvostore.entity.outbox.OutboxMessage;
 import org.uvo.uvostore.entity.outbox.enums.OutboxType;
-import org.uvo.uvostore.service.notification.EmailService;
+import org.uvo.uvostore.service.mail.StoreMailer;
 
 /** PROD-13b. El correo de compra confirmada; ocupa el lugar de {@code OrderConfirmationEmailListener}. */
 @Component
@@ -11,8 +11,8 @@ public class OrderConfirmationEmailHandler extends EmailOutboxHandler {
 
     private final OrderEmailComposer composer;
 
-    public OrderConfirmationEmailHandler(OrderEmailComposer composer, EmailService emailService) {
-        super(emailService);
+    public OrderConfirmationEmailHandler(OrderEmailComposer composer, StoreMailer storeMailer) {
+        super(storeMailer);
         this.composer = composer;
     }
 

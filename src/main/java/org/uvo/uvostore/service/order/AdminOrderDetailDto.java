@@ -12,6 +12,8 @@ public record AdminOrderDetailDto(
         String customerFirstName,
         String customerLastName,
         String customerPhone,
+        // S12: el RUT que dio el comprador para su boleta (12345678-5), o null = consumidor final.
+        String buyerTaxId,
         String status,
         String paymentStatus,
         String fulfillmentStatus,
@@ -43,6 +45,11 @@ public record AdminOrderDetailDto(
         boolean stockShortage,
         // GAP-05. Con precios con IVA incluido el subtotal y el descuento van con IVA y taxAmount está contenido:
         // el panel lo muestra como «IVA incluido» y no como un sumando.
-        boolean taxIncluded
+        boolean taxIncluded,
+        // S12. El documento tributario que emitió el POS por la venta web, uno por empresa. Vacío si la orden no se
+        // vendió a ningún POS o si el POS todavía no lo avisa.
+        List<OrderPosDocumentDto> posDocuments,
+        // S7. Lo que queda por devolver del envío.
+        BigDecimal refundableShipping
 ) {
 }

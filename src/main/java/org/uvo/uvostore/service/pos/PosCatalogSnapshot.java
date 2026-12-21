@@ -21,8 +21,22 @@ import java.util.Set;
  */
 public record PosCatalogSnapshot(Map<Long, Row> rows, Set<Long> missing, String failure) {
 
+    /**
+     * S9. {@code active} y {@code published} solo vienen en la lectura v2 (contrato v2 §5.1): con ellos la
+     * conciliación también corrige la visibilidad. En la v1 son null y la visibilidad no se toca.
+     */
     public record Row(Long productId, String sku, Long version, Integer stockWeb, BigDecimal price, String name,
-                      Boolean taxExempt) {
+                      Boolean taxExempt, Boolean active, Boolean published) {
+
+        public Row(Long productId, String sku, Long version, Integer stockWeb, BigDecimal price, String name,
+                   Boolean taxExempt) {
+            this(productId, sku, version, stockWeb, price, name, taxExempt, null, null);
+        }
+
+        /** Visible en la tienda según el POS, o null si la lectura no lo dice. */
+        public Boolean visible() {
+            return active == null || published == null ? null : active && published;
+        }
     }
 
     public static PosCatalogSnapshot failed(String reason) {
@@ -50,7 +64,9 @@ public record PosCatalogSnapshot(Map<Long, Row> rows, Set<Long> missing, String 
             Object exempt = row.get("tax_exempt");
             rows.put(productId, new Row(productId, asText(row.get("sku")), asLong(row.get("version")),
                     asInt(row.get("stock_web")), asDecimal(row.get("price")), asText(row.get("name")),
-                    exempt instanceof Boolean flag ? flag : null));
+                    exempt instanceof Boolean flag ? flag : null,
+                    row.get("active") instanceof Boolean active ? active : null,
+                    row.get("published") instanceof Boolean published ? published : null));
         }
         Set<Long> missing = new HashSet<>();
         if (body.get("missing") instanceof List<?> ids) {

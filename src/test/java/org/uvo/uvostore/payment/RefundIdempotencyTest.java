@@ -72,7 +72,7 @@ class RefundIdempotencyTest {
 
     private final RefundService service = new RefundService(orderRepository, refundRepository, historyRepository,
             userRepository, orderStatusService, paymentService, webpayService, mercadoPagoService, intentStore,
-            auditTrail);
+            auditTrail, org.mockito.Mockito.mock(org.uvo.uvostore.service.order.OrderReversalService.class));
 
     /** Lo que hay guardado, para que el saldo se calcule como lo haría la consulta real. */
     private final List<OrderRefund> stored = new ArrayList<>();

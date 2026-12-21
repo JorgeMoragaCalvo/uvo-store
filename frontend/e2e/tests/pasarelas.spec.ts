@@ -18,6 +18,7 @@ import { linkIn, mailsTo, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
   cancelOrder,
+  configureOwnMail,
   createShippingZone,
   disableShipping,
   openOrder,
@@ -198,6 +199,7 @@ test('preparación: la tienda vende con las tres pasarelas', async ({ page }, te
 
   await createShippingZone(page, shop.slug, REGION)
   await disableShipping(page, shop.slug)
+  await configureOwnMail(page, shop.slug)
   await configureGateways(page, shop.slug, MERCADOPAGO)
 
   const synced = await syncProduct(shop.pos, { ...PRODUCT, version: shop.posVersion, categoryName: 'Cafetería' })

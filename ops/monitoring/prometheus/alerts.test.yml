@@ -71,7 +71,7 @@ tests:
               channel: pos
             exp_annotations:
               summary: "Entregas del outbox fallidas de forma definitiva (canal pos)"
-              description: "Con channel=pos son ventas que el POS no tiene; con channel=mail, correos de pedidos que no salieron; con channel=access, invitaciones o restablecimientos de contraseña del panel. Quedan en la página «Envíos fallidos» del panel de la tienda; los de acceso, también en /api/platform/access-emails/failed."
+              description: "Con channel=pos son ventas que el POS no tiene; con channel=mail, correos de pedidos que no salieron; con channel=access, invitaciones o restablecimientos de contraseña del panel; con channel=document, PDF de boletas que no se pudieron traer del POS (la boleta existe en el POS); con channel=catalog, cambios del panel que no llegaron a UvoPOS. Quedan en la página «Envíos fallidos» del panel de la tienda; los de acceso, también en /api/platform/access-emails/failed."
               runbook: docs/observabilidad.md#outbox-fallido
       - eval_time: 50m
         alertname: UvoStoreOutboxFallido
@@ -180,6 +180,72 @@ tests:
               summary: "Divergencias de stock entre la tienda y el POS (origen webhook)"
               description: "La conciliación, un webhook o la respuesta a una venta encontraron un stock distinto del esperado."
               runbook: docs/observabilidad.md#divergencias-pos
+
+  # --- F6: cambios al POS detenidos (10 min en cola del canal catalog) -----------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'uvostore_outbox_oldest_pending_seconds{application="uvo-store",job="uvostore",instance="app:8080",channel="catalog",environment="production"}'
+        values: '300 660'
+      - series: 'uvostore_outbox_oldest_pending_seconds{application="uvo-store",job="uvostore",instance="app:8080",channel="mail",environment="production"}'
+        values: '9000 9000'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: UvoStoreCambiosAlPosDetenidos
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: UvoStoreCambiosAlPosDetenidos
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: equipo-pos
+              environment: production
+            exp_annotations:
+              summary: "El cambio al POS más viejo en cola lleva 11m 0s esperando"
+              description: "Ediciones, altas o ajustes de stock hechos en el panel que UvoPOS todavía no confirma. La tienda no los aplica hasta que lleguen; salen solos cuando AlfozAPI vuelva a responder."
+              runbook: docs/runbooks-sincronizacion.md#cambios-al-pos-detenidos
+
+  # --- F6: cambios al POS en conflicto o rechazados más de una hora; uno resuelto antes no alerta ---------------
+  - interval: 1m
+    input_series:
+      - series: 'uvostore_pos_catalog_commands{application="uvo-store",job="uvostore",instance="app:8080",status="conflict"}'
+        values: '2x70'
+      - series: 'uvostore_pos_catalog_commands{application="uvo-store",job="uvostore",instance="app:8080",status="rejected"}'
+        values: '1x30 0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: UvoStoreCambiosAlPosEnConflicto
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: UvoStoreCambiosAlPosEnConflicto
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: operaciones-tiendas
+              status: conflict
+            exp_annotations:
+              summary: "2 cambios al POS en estado conflict hace más de una hora"
+              description: "Con status=conflict, el POS cambió el mismo campo y alguien tiene que elegir en la ficha del producto; con status=rejected, UvoPOS rechazó el cambio (por ejemplo un SKU repetido). Mientras tanto no se puede volver a editar ese producto."
+              runbook: docs/runbooks-sincronizacion.md#cambios-al-pos-en-conflicto
+
+  # --- F6: derecho de uso vencido sin renovar, 30 minutos -------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'uvostore_stores_entitlement_expired{application="uvo-store",job="uvostore",instance="app:8080"}'
+        values: '0x5 1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: UvoStoreDerechoDeUsoSinRenovar
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: UvoStoreDerechoDeUsoSinRenovar
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: equipo-pos
+            exp_annotations:
+              summary: "1 tiendas con el derecho de uso vencido sin renovar"
+              description: "AlfozAPI no entrega el estado de la suscripción (ni por aviso ni por consulta). La tienda sigue igual 72 h más allá del vencimiento; después queda restringida sola, aunque el cliente esté al día."
+              runbook: docs/runbooks-sincronizacion.md#derecho-de-uso-sin-renovar
 
   # --- Monitorización ciega: el destino cae -------------------------------------------------------------------
   - interval: 1m

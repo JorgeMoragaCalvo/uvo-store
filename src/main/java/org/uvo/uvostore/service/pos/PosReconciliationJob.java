@@ -17,8 +17,11 @@ import org.uvo.uvostore.service.AdvisoryLock;
 @ConditionalOnProperty(name = "app.pos.reconciliation.enabled", havingValue = "true", matchIfMissing = true)
 public class PosReconciliationJob {
 
-    /** La siguiente a las del outbox ({@code OutboxDispatcher}): solo tiene que no repetirse. */
-    private static final long ADVISORY_LOCK_KEY = 7_312_025_005L;
+    /**
+     * Solo tiene que no repetirse: compartía la 005 con el canal de acceso del outbox, y mientras uno corría el otro se
+     * saltaba su pasada. {@code AdvisoryLockKeysTest} revisa que ninguna se repita.
+     */
+    private static final long ADVISORY_LOCK_KEY = 7_312_025_007L;
 
     private final PosReconciliationService reconciliationService;
     private final PosIntegrationPolicy posPolicy;

@@ -1,0 +1,23 @@
+{
+  "success": true,
+  "data": {
+    "company_id": 12,
+    "rut": "76123456-0",
+    "razon_social": "Juan SpA",
+    "giro": "Venta al por menor de alimentos",
+    "direccion": "Av. Siempre Viva 742",
+    "comuna": "Providencia",
+    "state": "ACTIVA",
+    "contract": 2,
+    "scopes": [
+      "catalog:read",
+      "catalog:write",
+      "stock:adjust",
+      "orders:write",
+      "orders:read",
+      "entitlement:read"
+    ],
+    "price_mode": "PRECIO_WEB",
+    "document_type": "BOLETA_999"
+  }
+}

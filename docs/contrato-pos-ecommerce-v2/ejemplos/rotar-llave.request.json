@@ -1,0 +1,7 @@
+{
+  "direction": "OUTBOUND",
+  "key_id": "pos-12-tienda-2",
+  "secret": "<base64 de 32 bytes, generado por AlfozAPI>",
+  "previous_key_id": "pos-12-tienda",
+  "previous_expires_at": "2026-12-22T10:20:00-03:00"
+}

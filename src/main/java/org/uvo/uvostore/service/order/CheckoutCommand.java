@@ -16,6 +16,8 @@ public record CheckoutCommand(
         String paymentMethod,
         String customerNotes,
         // GAP-07: el total que el comprador vio, o null si el cliente no lo manda.
-        BigDecimal expectedTotal
+        BigDecimal expectedTotal,
+        // S12: el RUT para la boleta, tal como lo escribió el comprador; null o en blanco = consumidor final.
+        String buyerTaxId
 ) {
 }

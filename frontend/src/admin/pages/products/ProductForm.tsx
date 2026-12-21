@@ -10,8 +10,17 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
-import type { CategoryDto, PosOwnedField, ProductImageDto, ProductVariationDto } from '@/admin/types/admin'
+import type {
+  CategoryDto,
+  PosOwnedField,
+  PosOwnershipDto,
+  PosPendingCommand,
+  ProductImageDto,
+  ProductVariationDto,
+} from '@/admin/types/admin'
 import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
+import PosCommandStatus from '@/admin/pages/products/PosCommandStatus'
+import PosStockAdjustDialog from '@/admin/pages/products/PosStockAdjustDialog'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 
 interface FormState {
@@ -81,13 +90,15 @@ function discountLabel(price: string, salePrice: string): string | null {
 
 // POS-2. Bajo cada campo que gestiona UvoPOS, enlazado con aria-describedby: fuera del Label, para que el
 // nombre accesible del campo siga siendo solo su etiqueta.
-function PosHint({ field }: { field: PosOwnedField }) {
+function PosHint({ field, viaCommand = false }: { field: PosOwnedField; viaCommand?: boolean }) {
   return (
     <p id={`${field}-pos-hint`} className="text-xs text-muted-foreground">
-      Lo gestiona UvoPOS
+      {viaCommand ? 'Se envía a UvoPOS al guardar; la tienda lo cambia cuando el POS lo confirma' : 'Lo gestiona UvoPOS'}
     </p>
   )
 }
+
+const NO_OWNERSHIP: PosOwnershipDto = { lockedFields: [] }
 
 export default function ProductForm() {
   const { id } = useParams()
@@ -107,6 +118,18 @@ export default function ProductForm() {
   // POS-2. Los campos que gestiona UvoPOS en este producto: se muestran bloqueados y no se envían. Un producto
   // nuevo no tiene mapeo, así que al crear no hay ninguno.
   const [posLocked, setPosLocked] = useState<ReadonlySet<PosOwnedField>>(NO_LOCKS)
+  // F4 (S3). Los del POS que esta persona edita mediante comando, y el cambio que espera a UvoPOS.
+  const [posCommandFields, setPosCommandFields] = useState<ReadonlySet<PosOwnedField>>(NO_LOCKS)
+  const [posCommand, setPosCommand] = useState<PosPendingCommand | null>(null)
+  const posMarked = (field: PosOwnedField) => posLocked.has(field) || posCommandFields.has(field)
+  // S4: el producto no está en UvoPOS y se puede crear ahí. S6: su stock se ajusta en el POS desde aquí.
+  const [canPublish, setCanPublish] = useState(false)
+  const [canAdjustStock, setCanAdjustStock] = useState(false)
+  const [adjustOpen, setAdjustOpen] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  // S4, al crear: si la tienda puede crear productos en UvoPOS, se ofrece y viene marcado.
+  const [canCreateInPos, setCanCreateInPos] = useState(false)
+  const [createInPos, setCreateInPos] = useState(true)
   // IMP-08. Las variantes de un producto con variantes, para vincularlas a sus Productos del POS.
   const [variations, setVariations] = useState<ProductVariationDto[]>([])
   // Un producto con variantes no usa la oferta del producto: la rebaja va en cada variante.
@@ -117,19 +140,26 @@ export default function ProductForm() {
   }, [])
 
   useEffect(() => {
+    if (id) return
+    adminApi.products
+      .posCapabilities()
+      .then((capabilities) => setCanCreateInPos(capabilities.createProducts))
+      .catch(() => setCanCreateInPos(false))
+  }, [id])
+
+  useEffect(() => {
     if (!id) return
     // Si esto falla, el formulario queda sin bloqueos: el backend rechaza igual cualquier cambio a lo que es
     // del POS, y el aviso dice por qué los campos no salen bloqueados.
     const ownership = adminApi.products
       .posOwnership(Number(id))
-      .then((dto): ReadonlySet<PosOwnedField> => new Set(dto.lockedFields))
       .catch(() => {
         toast.error('No se pudo saber qué campos gestiona UvoPOS')
-        return NO_LOCKS
+        return NO_OWNERSHIP
       })
     Promise.all([adminApi.products.getById(Number(id)), ownership, adminApi.products.pricing(Number(id))])
-      .then(([product, lockedFields, pricing]) => {
-        setPosLocked(lockedFields)
+      .then(([product, ownershipDto, pricing]) => {
+        applyOwnership(ownershipDto)
         setForm({
           name: product.name,
           shortDescription: product.shortDescription ?? '',
@@ -155,6 +185,48 @@ export default function ProductForm() {
       .catch(() => toast.error('No se pudo cargar el producto'))
       .finally(() => setLoading(false))
   }, [id])
+
+  function applyOwnership(dto: PosOwnershipDto) {
+    setPosLocked(new Set(dto.lockedFields))
+    setPosCommandFields(new Set(dto.commandFields ?? []))
+    setPosCommand(dto.command ?? null)
+    setCanPublish(Boolean(dto.canPublish))
+    setCanAdjustStock(Boolean(dto.canAdjustStock))
+  }
+
+  async function handlePublish() {
+    if (!id) return
+    setPublishing(true)
+    try {
+      await handleCommandChange(await adminApi.products.publishToPos(Number(id)))
+      toast.success('Enviado a UvoPOS')
+    } catch (err) {
+      toast.error((err as { message?: string })?.message ?? 'No se pudo crear en UvoPOS')
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  // Tras resolver o descartar un cambio, el producto puede haber tomado los valores del POS: se recargan.
+  async function handleCommandChange(dto: PosOwnershipDto) {
+    applyOwnership(dto)
+    if (!id) return
+    try {
+      const [product, pricing] = await Promise.all([
+        adminApi.products.getById(Number(id)),
+        adminApi.products.pricing(Number(id)),
+      ])
+      setForm((current) => ({
+        ...current,
+        name: product.name,
+        sku: product.sku ?? '',
+        price: pricing.regularPrice != null ? String(pricing.regularPrice) : current.price,
+        stock: String(product.stock),
+      }))
+    } catch {
+      toast.error('No se pudo recargar el producto')
+    }
+  }
 
   function buildFormData(): FormData {
     const data = new FormData()
@@ -203,10 +275,23 @@ export default function ProductForm() {
       const data = buildFormData()
       if (isEdit) {
         await adminApi.products.update(Number(id), data)
-        toast.success('Producto actualizado')
+        toast.success(
+          posCommandFields.size > 0
+            ? 'Producto actualizado. Lo del POS se ve en la tienda cuando UvoPOS lo confirma'
+            : 'Producto actualizado',
+        )
       } else {
-        await adminApi.products.create(data)
+        const created = await adminApi.products.create(data)
         toast.success('Producto creado')
+        if (canCreateInPos && createInPos) {
+          try {
+            await adminApi.products.publishToPos(created.id)
+            toast.success('Enviado a UvoPOS')
+          } catch (err) {
+            const reason = (err as { message?: string })?.message
+            toast.error(`El producto se creó en la tienda, pero no en UvoPOS${reason ? `: ${reason}` : ''}`)
+          }
+        }
       }
       navigate('/admin/products')
     } catch (err) {
@@ -240,11 +325,34 @@ export default function ProductForm() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">{isEdit ? 'Editar producto' : 'Nuevo producto'}</h1>
-      {posLocked.size > 0 && (
+      {posLocked.size + posCommandFields.size > 0 && (
         <p className="text-sm text-muted-foreground">
-          Este producto se sincroniza con UvoPOS. Los campos marcados se cambian en el POS y llegan solos a la
-          tienda; el resto se edita aquí.
+          {posCommandFields.size > 0
+            ? 'Este producto se sincroniza con UvoPOS. El nombre, el SKU y el precio se envían al POS al guardar; los demás campos marcados se cambian en el POS.'
+            : 'Este producto se sincroniza con UvoPOS. Los campos marcados se cambian en el POS y llegan solos a la tienda; el resto se edita aquí.'}
         </p>
+      )}
+      {posCommand && id && (
+        <PosCommandStatus productId={Number(id)} command={posCommand} onChange={handleCommandChange} />
+      )}
+      {canPublish && id && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <p className="text-muted-foreground">
+            Este producto está solo en la tienda. Créalo en UvoPOS para vender su stock también en el mostrador.
+          </p>
+          <Button type="button" variant="outline" size="sm" disabled={publishing} onClick={handlePublish}>
+            Crear en UvoPOS
+          </Button>
+        </div>
+      )}
+      {id && (
+        <PosStockAdjustDialog
+          productId={Number(id)}
+          stock={Number(form.stock) || 0}
+          open={adjustOpen}
+          onOpenChange={setAdjustOpen}
+          onDone={handleCommandChange}
+        />
       )}
 
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -260,10 +368,10 @@ export default function ProductForm() {
                 required
                 value={form.name}
                 disabled={posLocked.has('name')}
-                aria-describedby={posLocked.has('name') ? 'name-pos-hint' : undefined}
+                aria-describedby={posMarked('name') ? 'name-pos-hint' : undefined}
                 onChange={(event) => setForm({ ...form, name: event.target.value })}
               />
-              {posLocked.has('name') && <PosHint field="name" />}
+              {posMarked('name') && <PosHint field="name" viaCommand={posCommandFields.has('name')} />}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="shortDescription">Descripción corta</Label>
@@ -317,10 +425,10 @@ export default function ProductForm() {
                 id="sku"
                 value={form.sku}
                 disabled={posLocked.has('sku')}
-                aria-describedby={posLocked.has('sku') ? 'sku-pos-hint' : undefined}
+                aria-describedby={posMarked('sku') ? 'sku-pos-hint' : undefined}
                 onChange={(event) => setForm({ ...form, sku: event.target.value })}
               />
-              {posLocked.has('sku') && <PosHint field="sku" />}
+              {posMarked('sku') && <PosHint field="sku" viaCommand={posCommandFields.has('sku')} />}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="price">Precio</Label>
@@ -331,10 +439,10 @@ export default function ProductForm() {
                 step="1"
                 value={form.price}
                 disabled={posLocked.has('price')}
-                aria-describedby={posLocked.has('price') ? 'price-pos-hint' : undefined}
+                aria-describedby={posMarked('price') ? 'price-pos-hint' : undefined}
                 onChange={(event) => setForm({ ...form, price: event.target.value })}
               />
-              {posLocked.has('price') && <PosHint field="price" />}
+              {posMarked('price') && <PosHint field="price" viaCommand={posCommandFields.has('price')} />}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="stock">Stock</Label>
@@ -349,6 +457,11 @@ export default function ProductForm() {
                 onChange={(event) => setForm({ ...form, stock: event.target.value })}
               />
               {posLocked.has('stock') && <PosHint field="stock" />}
+              {canAdjustStock && id && (
+                <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAdjustOpen(true)}>
+                  Ajustar stock
+                </Button>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between rounded-md border px-3 py-2">
@@ -434,9 +547,19 @@ export default function ProductForm() {
             <CardTitle>Visibilidad</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex items-center justify-between rounded-md border px-3 py-2">
-              <Label htmlFor="active">Activo</Label>
-              <Switch id="active" checked={form.active} onCheckedChange={(checked) => setForm({ ...form, active: checked })} />
+            <div className="rounded-md border px-3 py-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="active">Activo</Label>
+                <Switch
+                  id="active"
+                  checked={form.active}
+                  disabled={posLocked.has('active')}
+                  aria-describedby={posMarked('active') ? 'active-pos-hint' : undefined}
+                  onCheckedChange={(checked) => setForm({ ...form, active: checked })}
+                />
+              </div>
+              {/* F6. En la v2 la publicación la decide UvoPOS: se pide con el guardado o se cambia en el POS. */}
+              {posMarked('active') && <PosHint field="active" viaCommand={posCommandFields.has('active')} />}
             </div>
             <div className="flex items-center justify-between rounded-md border px-3 py-2">
               <Label htmlFor="isFeatured">Destacado</Label>
@@ -509,6 +632,13 @@ export default function ProductForm() {
           </CardContent>
         </Card>
 
+        {!isEdit && canCreateInPos && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={createInPos} onChange={(event) => setCreateInPos(event.target.checked)} />
+            Crear también en UvoPOS (solo productos simples, con SKU)
+          </label>
+        )}
+
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => navigate('/admin/products')}>
             Cancelar
@@ -518,7 +648,7 @@ export default function ProductForm() {
           </Button>
         </div>
       </form>
-      {isEdit && variations.length > 0 && <PosVariantLinks productId={Number(id)} variations={variations} />}
+      {isEdit && variations.length > 0 && <PosVariantLinks productId={Number(id)} variations={variations} onCommand={handleCommandChange} />}
     </div>
   )
 }

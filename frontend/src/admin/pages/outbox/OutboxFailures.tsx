@@ -18,6 +18,10 @@ const TYPE_LABEL: Record<OutboxType, string> = {
   CUSTOMER_INVITATION_EMAIL: 'Correo de invitación a crear cuenta',
   ADMIN_INVITATION_EMAIL: 'Correo de invitación al panel',
   PASSWORD_RESET_EMAIL: 'Correo de restablecimiento de contraseña',
+  POS_DOCUMENT_PDF: 'PDF de la boleta desde el POS',
+  POS_CREDIT_NOTE_PDF: 'PDF de la nota de crédito desde el POS',
+  SALE_DOCUMENT_EMAIL: 'Correo de la boleta al comprador',
+  POS_CATALOG_COMMAND: 'Cambio de catálogo al POS',
 }
 
 /**

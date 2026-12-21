@@ -95,6 +95,8 @@ function resyncMessage(summary: PosResyncSummary): string {
   const pending = summary.pendingInFlight + summary.changedMeanwhile
   if (pending > 0) parts.push(`${pending} pendientes por ventas web en curso`)
   if (summary.missingInPos > 0) parts.push(`${summary.missingInPos} que el POS no devolvió`)
+  if (summary.changesApplied) parts.push(`${summary.changesApplied} cambios del POS que no habían llegado`)
+  if (summary.commandsResolved) parts.push(`${summary.commandsResolved} cambios de la tienda confirmados con el POS`)
   if (summary.errors.length > 0) parts.push(`${summary.errors.length} con error`)
   return `Resincronización terminada: ${parts.join(', ')}.`
 }

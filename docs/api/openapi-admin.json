@@ -173,6 +173,9 @@
           "billingAddress" : {
             "$ref" : "#/components/schemas/AddressDto"
           },
+          "buyerTaxId" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -227,6 +230,15 @@
           },
           "paymentStatus" : {
             "type" : "string"
+          },
+          "posDocuments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderPosDocumentDto"
+            },
+            "type" : "array"
+          },
+          "refundableShipping" : {
+            "type" : "number"
           },
           "refundedAmount" : {
             "type" : "number"
@@ -303,6 +315,13 @@
             "type" : "string"
           },
           "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "refundableAmount" : {
+            "type" : "number"
+          },
+          "refundableQuantity" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -615,6 +634,58 @@
         },
         "type" : "object"
       },
+      "BillingDto" : {
+        "properties" : {
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "graceUntil" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "managed" : {
+            "type" : "boolean"
+          },
+          "restrictAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "retentionUntil" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "stale" : {
+            "type" : "boolean"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "suspendAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Capabilities" : {
+        "properties" : {
+          "adjustStock" : {
+            "type" : "boolean"
+          },
+          "createCategories" : {
+            "type" : "boolean"
+          },
+          "createProducts" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "CategoryDto" : {
         "properties" : {
           "active" : {
@@ -728,6 +799,16 @@
             "type" : "number"
           }
         },
+        "type" : "object"
+      },
+      "ContractRequest" : {
+        "properties" : {
+          "planId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "planId" ],
         "type" : "object"
       },
       "CouponDto" : {
@@ -1215,6 +1296,20 @@
         },
         "type" : "object"
       },
+      "Line" : {
+        "properties" : {
+          "orderItemId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "orderItemId" ],
+        "type" : "object"
+      },
       "Link" : {
         "properties" : {
           "posProductId" : {
@@ -1224,6 +1319,165 @@
           "variationId" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "MailPlanDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "monthlyQuota" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MailSubscriptionDto" : {
+        "properties" : {
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "monthlyQuota" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "planId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "CANCELLED" ],
+            "type" : "string"
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderPosCreditNoteDto" : {
+        "properties" : {
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "issuedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "pdfAvailable" : {
+            "type" : "boolean"
+          },
+          "reversalSeq" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "siiStatus" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderPosDocumentDto" : {
+        "properties" : {
+          "companyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "creditNotes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderPosCreditNoteDto"
+            },
+            "type" : "array"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "expectedType" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "issuedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "pdfAvailable" : {
+            "type" : "boolean"
+          },
+          "saleId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "siiStatus" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -1266,7 +1520,7 @@
             "type" : "integer"
           },
           "channel" : {
-            "enum" : [ "POS", "MAIL", "ACCESS" ],
+            "enum" : [ "POS", "MAIL", "ACCESS", "DOCUMENT", "CATALOG" ],
             "type" : "string"
           },
           "companyId" : {
@@ -1302,7 +1556,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "POS_ORDER", "ORDER_PLACED_EMAIL", "ORDER_CONFIRMATION_EMAIL", "CUSTOMER_INVITATION_EMAIL", "ADMIN_INVITATION_EMAIL", "PASSWORD_RESET_EMAIL" ],
+            "enum" : [ "POS_ORDER", "ORDER_PLACED_EMAIL", "ORDER_CONFIRMATION_EMAIL", "CUSTOMER_INVITATION_EMAIL", "ADMIN_INVITATION_EMAIL", "PASSWORD_RESET_EMAIL", "POS_DOCUMENT_PDF", "POS_REVERSAL", "POS_CREDIT_NOTE_PDF", "SALE_DOCUMENT_EMAIL", "POS_CATALOG_COMMAND" ],
             "type" : "string"
           },
           "uncertain" : {
@@ -1823,6 +2077,43 @@
         },
         "type" : "object"
       },
+      "PendingCommand" : {
+        "properties" : {
+          "changes" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "conflict" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "sendFailed" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PermissionDto" : {
         "properties" : {
           "id" : {
@@ -1830,6 +2121,26 @@
             "type" : "integer"
           },
           "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PosCategoryLinkDto" : {
+        "properties" : {
+          "canPublish" : {
+            "type" : "boolean"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "linked" : {
+            "type" : "boolean"
+          },
+          "status" : {
             "type" : "string"
           }
         },
@@ -1846,6 +2157,21 @@
       },
       "PosOwnershipDto" : {
         "properties" : {
+          "canAdjustStock" : {
+            "type" : "boolean"
+          },
+          "canPublish" : {
+            "type" : "boolean"
+          },
+          "command" : {
+            "$ref" : "#/components/schemas/PendingCommand"
+          },
+          "commandFields" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "lockedFields" : {
             "items" : {
               "type" : "string"
@@ -1865,7 +2191,15 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "changesApplied" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "checked" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "commandsResolved" : {
             "format" : "int32",
             "type" : "integer"
           },
@@ -1890,6 +2224,32 @@
           "stockCorrected" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PosStockAdjustmentRequest" : {
+        "properties" : {
+          "delta" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PosVariantEditRequest" : {
+        "properties" : {
+          "price" : {
+            "type" : "number"
+          },
+          "sku" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -2157,6 +2517,24 @@
         },
         "type" : "object"
       },
+      "ProductSyncStatus" : {
+        "properties" : {
+          "commandKind" : {
+            "type" : "string"
+          },
+          "commandStatus" : {
+            "type" : "string"
+          },
+          "linked" : {
+            "type" : "boolean"
+          },
+          "productId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ProductVariationDto" : {
         "properties" : {
           "active" : {
@@ -2239,8 +2617,20 @@
           "amount" : {
             "type" : "number"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Line"
+            },
+            "type" : "array"
+          },
           "reason" : {
             "type" : "string"
+          },
+          "restock" : {
+            "type" : "boolean"
+          },
+          "returnShipping" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -2267,6 +2657,17 @@
           "token" : {
             "minLength" : 1,
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ResolvePosCommandRequest" : {
+        "properties" : {
+          "choices" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
           }
         },
         "type" : "object"
@@ -2756,6 +3157,120 @@
         },
         "type" : "object"
       },
+      "StoreMailCommand" : {
+        "properties" : {
+          "fromEmail" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fromName" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "mode" : {
+            "enum" : [ "NONE", "OWN_SMTP", "PLATFORM" ],
+            "type" : "string"
+          },
+          "replyTo" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sendSaleDocument" : {
+            "type" : "boolean"
+          },
+          "smtpHost" : {
+            "maxLength" : 253,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "smtpPassword" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "smtpPort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "smtpSecurity" : {
+            "enum" : [ "STARTTLS", "SSL", "NONE" ],
+            "type" : "string"
+          },
+          "smtpUsername" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "mode" ],
+        "type" : "object"
+      },
+      "StoreMailDto" : {
+        "properties" : {
+          "fromEmail" : {
+            "type" : "string"
+          },
+          "fromName" : {
+            "type" : "string"
+          },
+          "localRelayAllowed" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "enum" : [ "NONE", "OWN_SMTP", "PLATFORM" ],
+            "type" : "string"
+          },
+          "period" : {
+            "type" : "string"
+          },
+          "plans" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MailPlanDto"
+            },
+            "type" : "array"
+          },
+          "platformAvailable" : {
+            "type" : "boolean"
+          },
+          "replyTo" : {
+            "type" : "string"
+          },
+          "sendSaleDocument" : {
+            "type" : "boolean"
+          },
+          "senderDomain" : {
+            "type" : "string"
+          },
+          "smtpHost" : {
+            "type" : "string"
+          },
+          "smtpPasswordSet" : {
+            "type" : "boolean"
+          },
+          "smtpPort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "smtpSecurity" : {
+            "enum" : [ "STARTTLS", "SSL", "NONE" ],
+            "type" : "string"
+          },
+          "smtpUsername" : {
+            "type" : "string"
+          },
+          "subscription" : {
+            "$ref" : "#/components/schemas/MailSubscriptionDto"
+          },
+          "usedThisMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "StoreSettingsDto" : {
         "properties" : {
           "accentColor" : {
@@ -3084,6 +3599,17 @@
         },
         "type" : "object"
       },
+      "TestResult" : {
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "sent" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "TopProductDto" : {
         "properties" : {
           "id" : {
@@ -3196,6 +3722,21 @@
           },
           "sendInvitation" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "VariantCommandCapabilities" : {
+        "properties" : {
+          "canAdjustStock" : {
+            "type" : "boolean"
+          },
+          "canEdit" : {
+            "type" : "boolean"
+          },
+          "variationId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -3429,7 +3970,7 @@
         "tags" : [ "Atributos (admin)" ]
       },
       "put" : {
-        "operationId" : "update_14",
+        "operationId" : "update_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3576,6 +4117,27 @@
         "tags" : [ "Autenticación" ]
       }
     },
+    "/api/admin/billing" : {
+      "get" : {
+        "operationId" : "billing",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillingDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Suscripción de la tienda (admin)" ]
+      }
+    },
     "/api/admin/categories" : {
       "get" : {
         "operationId" : "index_8",
@@ -3667,7 +4229,7 @@
         "tags" : [ "Categorías (admin)" ]
       },
       "get" : {
-        "operationId" : "show_11",
+        "operationId" : "show_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3695,7 +4257,7 @@
         "tags" : [ "Categorías (admin)" ]
       },
       "put" : {
-        "operationId" : "update_13",
+        "operationId" : "update_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3750,6 +4312,66 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Categorías (admin)" ]
+      }
+    },
+    "/api/admin/categories/{id}/pos-link" : {
+      "get" : {
+        "operationId" : "posLink",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosCategoryLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Categorías (admin)" ]
+      }
+    },
+    "/api/admin/categories/{id}/pos-publish" : {
+      "post" : {
+        "operationId" : "publishToPos_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosCategoryLinkDto"
                 }
               }
             },
@@ -3890,7 +4512,7 @@
         "tags" : [ "Cupones (admin)" ]
       },
       "get" : {
-        "operationId" : "show_10",
+        "operationId" : "show_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3918,7 +4540,7 @@
         "tags" : [ "Cupones (admin)" ]
       },
       "put" : {
-        "operationId" : "update_12",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4153,7 +4775,7 @@
         "tags" : [ "Clientes (admin)" ]
       },
       "get" : {
-        "operationId" : "show_13",
+        "operationId" : "show_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4327,7 +4949,7 @@
         "tags" : [ "Banners (admin)" ]
       },
       "get" : {
-        "operationId" : "show_9",
+        "operationId" : "show_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4355,7 +4977,7 @@
         "tags" : [ "Banners (admin)" ]
       },
       "put" : {
-        "operationId" : "update_11",
+        "operationId" : "update_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4420,6 +5042,127 @@
           "bearerAuth" : [ ]
         } ],
         "tags" : [ "Banners (admin)" ]
+      }
+    },
+    "/api/admin/mail" : {
+      "get" : {
+        "operationId" : "show_9",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreMailDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Correo de la tienda (admin)" ]
+      },
+      "put" : {
+        "operationId" : "update_11",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreMailCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreMailDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Correo de la tienda (admin)" ]
+      }
+    },
+    "/api/admin/mail/subscription" : {
+      "delete" : {
+        "operationId" : "cancel_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreMailDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Correo de la tienda (admin)" ]
+      },
+      "post" : {
+        "operationId" : "contract",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContractRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreMailDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Correo de la tienda (admin)" ]
+      }
+    },
+    "/api/admin/mail/test" : {
+      "post" : {
+        "operationId" : "test",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Correo de la tienda (admin)" ]
       }
     },
     "/api/admin/orders" : {
@@ -4514,7 +5257,7 @@
     },
     "/api/admin/orders/{id}" : {
       "get" : {
-        "operationId" : "show_12",
+        "operationId" : "show_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4690,6 +5433,92 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/AdminOrderDetailDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Órdenes (admin)" ]
+      }
+    },
+    "/api/admin/orders/{id}/pos-documents/{documentId}/credit-notes/{reversalSeq}/pdf" : {
+      "get" : {
+        "operationId" : "creditNotePdf",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "documentId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "reversalSeq",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Órdenes (admin)" ]
+      }
+    },
+    "/api/admin/orders/{id}/pos-documents/{documentId}/pdf" : {
+      "get" : {
+        "operationId" : "posDocumentPdf",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "documentId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
                 }
               }
             },
@@ -5460,6 +6289,63 @@
         "tags" : [ "Productos (admin)" ]
       }
     },
+    "/api/admin/products/pos-capabilities" : {
+      "get" : {
+        "operationId" : "posCapabilities",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Capabilities"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/pos-sync-status" : {
+      "get" : {
+        "operationId" : "posSyncStatus",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "ids",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ProductSyncStatus"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
     "/api/admin/products/stats" : {
       "get" : {
         "operationId" : "stats",
@@ -5614,6 +6500,92 @@
         "tags" : [ "Productos (admin)" ]
       }
     },
+    "/api/admin/products/{id}/pos-commands/{commandId}/discard" : {
+      "post" : {
+        "operationId" : "discardPosCommand",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/{id}/pos-commands/{commandId}/resolve" : {
+      "post" : {
+        "operationId" : "resolvePosCommand",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "commandId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResolvePosCommandRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
     "/api/admin/products/{id}/pos-ownership" : {
       "get" : {
         "operationId" : "posOwnership",
@@ -5626,6 +6598,76 @@
             "type" : "integer"
           }
         } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/{id}/pos-publish" : {
+      "post" : {
+        "operationId" : "publishToPos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Productos (admin)" ]
+      }
+    },
+    "/api/admin/products/{id}/pos-stock-adjustments" : {
+      "post" : {
+        "operationId" : "adjustPosStock",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PosStockAdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
         "responses" : {
           "200" : {
             "content" : {
@@ -5804,6 +6846,39 @@
         "tags" : [ "Variaciones de producto (admin)" ]
       }
     },
+    "/api/admin/products/{productId}/variations/pos-commands" : {
+      "get" : {
+        "operationId" : "posCommandCapabilities",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/VariantCommandCapabilities"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Variaciones de producto (admin)" ]
+      }
+    },
     "/api/admin/products/{productId}/variations/pos-links" : {
       "get" : {
         "operationId" : "posLinks",
@@ -5914,6 +6989,54 @@
         "tags" : [ "Variaciones de producto (admin)" ]
       }
     },
+    "/api/admin/products/{productId}/variations/{variationId}/pos-edit" : {
+      "post" : {
+        "operationId" : "editInPos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "variationId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PosVariantEditRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Variaciones de producto (admin)" ]
+      }
+    },
     "/api/admin/products/{productId}/variations/{variationId}/pos-link" : {
       "delete" : {
         "operationId" : "unlink",
@@ -5979,6 +7102,54 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Link"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "tags" : [ "Variaciones de producto (admin)" ]
+      }
+    },
+    "/api/admin/products/{productId}/variations/{variationId}/pos-stock-adjustments" : {
+      "post" : {
+        "operationId" : "adjustInPos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "productId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "variationId",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PosStockAdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosOwnershipDto"
                 }
               }
             },
@@ -7833,20 +9004,11 @@
     "url" : "/"
   } ],
   "tags" : [ {
-    "description" : "CRUD de zonas de cobertura por región/comuna, JWT bearer con rol ADMIN",
-    "name" : "Zonas de envío (admin)"
-  }, {
     "description" : "Administradores de la tienda, JWT bearer con rol ADMIN",
     "name" : "Usuarios (admin)"
   }, {
-    "description" : "CRUD de categorías, JWT bearer con rol ADMIN",
-    "name" : "Categorías (admin)"
-  }, {
     "description" : "CRUD de productos, JWT bearer con rol ADMIN",
     "name" : "Productos (admin)"
-  }, {
-    "description" : "CRUD de variaciones de un producto, JWT bearer con rol ADMIN",
-    "name" : "Variaciones de producto (admin)"
   }, {
     "description" : "Gestión de órdenes de la tienda, JWT bearer con rol ADMIN",
     "name" : "Órdenes (admin)"
@@ -7856,9 +9018,6 @@
   }, {
     "description" : "Roles y permisos de administradores, JWT bearer con rol ADMIN",
     "name" : "Roles (admin)"
-  }, {
-    "description" : "Branding, banners home y ajustes visuales, JWT bearer con rol ADMIN",
-    "name" : "Configuración de tienda (admin)"
   }, {
     "description" : "Login/registro de admin y cliente, recuperación de contraseña — todo público, emite el JWT bearer usado por las superficies admin y cliente",
     "name" : "Autenticación"
@@ -7881,17 +9040,11 @@
     "description" : "CRUD de atributos y sus valores, JWT bearer con rol ADMIN",
     "name" : "Atributos (admin)"
   }, {
-    "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
-    "name" : "Envíos fallidos (admin)"
-  }, {
     "description" : "Resumen, serie diaria y desgloses de ventas, JWT bearer con rol ADMIN",
     "name" : "Reportes de ventas (admin)"
   }, {
     "description" : "Moneda, impuestos, envío y checkout, JWT bearer con rol ADMIN",
     "name" : "Configuración general (admin)"
-  }, {
-    "description" : "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN",
-    "name" : "Métodos de envío (admin)"
   }, {
     "description" : "Desglose de ingresos y éxito por método de pago, JWT bearer con rol ADMIN",
     "name" : "Reportes de métodos de pago (admin)"
@@ -7901,5 +9054,29 @@
   }, {
     "description" : "Configuración de Webpay/MercadoPago por tienda, JWT bearer con rol ADMIN",
     "name" : "Pasarelas de pago (admin)"
+  }, {
+    "description" : "CRUD de zonas de cobertura por región/comuna, JWT bearer con rol ADMIN",
+    "name" : "Zonas de envío (admin)"
+  }, {
+    "description" : "CRUD de categorías, JWT bearer con rol ADMIN",
+    "name" : "Categorías (admin)"
+  }, {
+    "description" : "CRUD de variaciones de un producto, JWT bearer con rol ADMIN",
+    "name" : "Variaciones de producto (admin)"
+  }, {
+    "description" : "Derecho de uso de la tienda según la suscripción en UvoPOS, JWT bearer con rol ADMIN",
+    "name" : "Suscripción de la tienda (admin)"
+  }, {
+    "description" : "Branding, banners home y ajustes visuales, JWT bearer con rol ADMIN",
+    "name" : "Configuración de tienda (admin)"
+  }, {
+    "description" : "Servicio de correo de la tienda: SMTP propio o plan de la plataforma, JWT bearer con rol ADMIN",
+    "name" : "Correo de la tienda (admin)"
+  }, {
+    "description" : "Entregas del outbox que esperan revisión, JWT bearer con rol ADMIN",
+    "name" : "Envíos fallidos (admin)"
+  }, {
+    "description" : "CRUD de métodos de envío y sus credenciales de transportista, JWT bearer con rol ADMIN",
+    "name" : "Métodos de envío (admin)"
   } ]
 }
