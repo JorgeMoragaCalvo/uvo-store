@@ -87,6 +87,7 @@ public class PosSaleOutboxHandler implements OutboxHandler {
         if (json == null) {
             Optional<String> violation = PosOrderPayloadMapper.invariantViolation(request.payload().body());
             if (violation.isPresent()) {
+                store.recordPosRejection(message.getId(), "VALIDATION");
                 return OutboxResult.permanent("VALIDATION (antes de enviar): " + violation.get());
             }
             json = store.fixPayload(message.getId(), payloadMapper.toJson(request.payload()));
@@ -110,7 +111,13 @@ public class PosSaleOutboxHandler implements OutboxHandler {
             }
             case NOT_SENT -> OutboxResult.retryable(delivery.detail(), delivery.retryAfter());
             case UNCERTAIN -> resolve(message, request.connection(), key, json, delivery.detail());
-            case REJECTED -> OutboxResult.permanent(delivery.detail());
+            case REJECTED -> {
+                // F6. Antes de que la fila quede FAILED: con el código, una venta que el POS no registró deja de
+                // congelar el stock del producto y no genera reversa.
+                store.recordPosRejection(message.getId(), delivery.errorCode() == null || delivery.errorCode().isBlank()
+                        ? OutboxMessage.NO_REJECTION_CODE : delivery.errorCode());
+                yield OutboxResult.permanent(delivery.detail());
+            }
         };
     }
 
@@ -171,6 +178,18 @@ public class PosSaleOutboxHandler implements OutboxHandler {
     private PosLookup lookup(PosConnection connection, String key) {
         PosLookup lookup = posClient.lookup(connection, key);
         return lookup != null ? lookup : PosLookup.unknown("sin respuesta a la consulta");
+    }
+
+    /**
+     * F6. Con el contrato 2 una venta incierta se reintenta sola: AlfozAPI guarda la clave en la misma transacción
+     * que la venta y el movimiento de stock, así que una clave repetida devuelve la venta ya registrada, también
+     * después de reiniciarse (contrato v2 §7). La prueba de carga lo comprobó matando AlfozAPI con ventas en vuelo y
+     * reenviando ventas ya entregadas: ninguna se duplicó. Cada reintento consulta antes de reenviar
+     * ({@link #send}) y manda el mismo cuerpo fijado. Una conexión v1 sigue la regla de siempre.
+     */
+    @Override
+    public boolean retriesUncertain(OutboxMessage message) {
+        return activeConnection(message.getCompanyId()).map(PosClient::isV2).orElse(false);
     }
 
     private Optional<PosConnection> activeConnection(Long companyId) {

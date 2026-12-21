@@ -26,7 +26,11 @@ public class CategoryServiceImpl implements CategoryService{
     private final CategoryRepository categoryRepository;
     private final FileStorageService fileStorageService;
 
-    public CategoryServiceImpl(CategoryRepository categoryRepository, FileStorageService fileStorageService) {
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands;
+
+    public CategoryServiceImpl(CategoryRepository categoryRepository, FileStorageService fileStorageService,
+                               org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands) {
+        this.posCatalogCommands = posCatalogCommands;
         this.categoryRepository = categoryRepository;
         this.fileStorageService = fileStorageService;
     }
@@ -55,7 +59,20 @@ public class CategoryServiceImpl implements CategoryService{
             throw new BusinessException("Esta categoría está descontinuada: restáurala para editarla.");
         }
         String sizeGuideText = checkedSizeGuideText(category, command);
+        // F4. En una categoría vinculada a UvoPOS, el nombre y la visibilidad son del POS: se piden por comando y se
+        // conservan los de ahora hasta que llegue su respuesta. Lo demás (descripción, imagen, padre, orden) es local.
+        var posTarget = posCatalogCommands.categoryCommandTarget(category);
+        String keptName = category.getName();
+        String keptSlug = category.getSlug();
+        boolean keptActive = category.isActive();
+        posTarget.ifPresent(mapping ->
+                posCatalogCommands.requestCategoryEdit(category, mapping, command.name(), command.active()));
         applyCommonFields(category, command);
+        if (posTarget.isPresent()) {
+            category.setName(keptName);
+            category.setSlug(keptSlug);
+            category.setActive(keptActive);
+        }
         if (command.image() != null && !command.image().isEmpty()) {
             if (category.getImage() != null) {
                 fileStorageService.delete(category.getImage());
@@ -148,6 +165,18 @@ public class CategoryServiceImpl implements CategoryService{
 
         List<Category> children = category.getChildren();
         List<Product> products = category.getProducts();
+        // F4. Una categoría vinculada a UvoPOS no se borra: si se borrara, el siguiente estado del POS la volvería a crear.
+        // Se descontinúa aquí y se pide su baja allí ({@code active = false}).
+        var posTarget = posCatalogCommands.categoryCommandTarget(category);
+        if (posTarget.isPresent() && children.stream().allMatch(Category::isDiscontinued)
+                && products.stream().allMatch(Product::isDiscontinued)) {
+            if (category.isActive()) {
+                posCatalogCommands.requestCategoryEdit(category, posTarget.get(), null, false);
+            }
+            category.discontinue(Instant.now());
+            categoryRepository.save(category);
+            return DeletionOutcome.DISCONTINUED;
+        }
         if (children.isEmpty() && products.isEmpty()) {
             if (category.getImage() != null) {
                 fileStorageService.delete(category.getImage());

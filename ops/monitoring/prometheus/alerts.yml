@@ -57,7 +57,9 @@ groups:
           summary: "Entregas del outbox fallidas de forma definitiva (canal {{ $labels.channel }})"
           description: >-
             Con channel=pos son ventas que el POS no tiene; con channel=mail, correos de pedidos que no salieron; con
-            channel=access, invitaciones o restablecimientos de contraseña del panel. Quedan en la página «Envíos
+            channel=access, invitaciones o restablecimientos de contraseña del panel; con channel=document, PDF de
+            boletas que no se pudieron traer del POS (la boleta existe en el POS); con channel=catalog, cambios del
+            panel que no llegaron a UvoPOS. Quedan en la página «Envíos
             fallidos» del panel de la tienda; los de acceso, también en /api/platform/access-emails/failed.
           runbook: docs/observabilidad.md#outbox-fallido
 
@@ -123,6 +125,47 @@ groups:
           description: >-
             La conciliación, un webhook o la respuesta a una venta encontraron un stock distinto del esperado.
           runbook: docs/observabilidad.md#divergencias-pos
+
+      # F6 (plan §8). Los cambios del panel al POS (contrato v2): se intentan al guardar y el despachador reintenta
+      # cada 10 s. Diez minutos en cola es que AlfozAPI no responde o rechaza la firma; el panel muestra «Pendiente».
+      - alert: UvoStoreCambiosAlPosDetenidos
+        expr: max by (environment) (uvostore_outbox_oldest_pending_seconds{channel="catalog"}) > 600
+        labels:
+          severity: warning
+          owner: equipo-pos
+        annotations:
+          summary: "El cambio al POS más viejo en cola lleva {{ $value | humanizeDuration }} esperando"
+          description: >-
+            Ediciones, altas o ajustes de stock hechos en el panel que UvoPOS todavía no confirma. La tienda no los
+            aplica hasta que lleguen; salen solos cuando AlfozAPI vuelva a responder.
+          runbook: docs/runbooks-sincronizacion.md#cambios-al-pos-detenidos
+
+      - alert: UvoStoreCambiosAlPosEnConflicto
+        expr: max by (environment, status) (uvostore_pos_catalog_commands{status=~"conflict|rejected"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+          owner: operaciones-tiendas
+        annotations:
+          summary: "{{ $value }} cambios al POS en estado {{ $labels.status }} hace más de una hora"
+          description: >-
+            Con status=conflict, el POS cambió el mismo campo y alguien tiene que elegir en la ficha del producto; con
+            status=rejected, UvoPOS rechazó el cambio (por ejemplo un SKU repetido). Mientras tanto no se puede volver
+            a editar ese producto.
+          runbook: docs/runbooks-sincronizacion.md#cambios-al-pos-en-conflicto
+
+      - alert: UvoStoreDerechoDeUsoSinRenovar
+        expr: max by (environment) (uvostore_stores_entitlement_expired) > 0
+        for: 30m
+        labels:
+          severity: warning
+          owner: equipo-pos
+        annotations:
+          summary: "{{ $value }} tiendas con el derecho de uso vencido sin renovar"
+          description: >-
+            AlfozAPI no entrega el estado de la suscripción (ni por aviso ni por consulta). La tienda sigue igual 72 h
+            más allá del vencimiento; después queda restringida sola, aunque el cliente esté al día.
+          runbook: docs/runbooks-sincronizacion.md#derecho-de-uso-sin-renovar
 
   - name: uvostore-monitorizacion
     rules:

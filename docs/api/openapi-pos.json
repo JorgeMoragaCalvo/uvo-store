@@ -1,6 +1,179 @@
 {
   "components" : {
     "schemas" : {
+      "CatalogRequest" : {
+        "properties" : {
+          "cursor" : {
+            "type" : "string"
+          },
+          "limit" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "CategoryData" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "category_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "category_id", "version" ],
+        "type" : "object"
+      },
+      "CategoryStateRequest" : {
+        "properties" : {
+          "company_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/CategoryData"
+          },
+          "event" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "event_id" : {
+            "type" : "string"
+          },
+          "occurred_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "data" ],
+        "type" : "object"
+      },
+      "CreditNote" : {
+        "properties" : {
+          "emitido_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "estado" : {
+            "type" : "string"
+          },
+          "estado_sii" : {
+            "type" : "string"
+          },
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reversal_key" : {
+            "type" : "string"
+          },
+          "tipo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Data" : {
+        "properties" : {
+          "credit_notes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CreditNote"
+            },
+            "type" : "array"
+          },
+          "document" : {
+            "$ref" : "#/components/schemas/Document"
+          },
+          "document_version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "idempotency_key" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "sale_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "document", "document_version" ],
+        "type" : "object"
+      },
+      "Document" : {
+        "properties" : {
+          "emitido_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "estado" : {
+            "type" : "string"
+          },
+          "estado_sii" : {
+            "type" : "string"
+          },
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tipo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tipo_previsto" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Link" : {
+        "properties" : {
+          "client_ref" : {
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "LinksRequest" : {
+        "properties" : {
+          "dry_run" : {
+            "type" : "boolean"
+          },
+          "links" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Link"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "links" ],
+        "type" : "object"
+      },
       "ProductCreatedRequest" : {
         "properties" : {
           "companyId" : {
@@ -32,6 +205,81 @@
           }
         },
         "required" : [ "companyId", "productId", "version" ],
+        "type" : "object"
+      },
+      "ProductData" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "category_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "client_ref" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "name" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "price" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "published" : {
+            "type" : "boolean"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "stock_web" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tax_exempt" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "price", "product_id", "version" ],
+        "type" : "object"
+      },
+      "ProductStateRequest" : {
+        "properties" : {
+          "company_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/ProductData"
+          },
+          "event" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "event_id" : {
+            "type" : "string"
+          },
+          "occurred_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "data" ],
         "type" : "object"
       },
       "ProductUpdatedRequest" : {
@@ -72,6 +320,30 @@
           }
         },
         "required" : [ "companyId", "productId", "version" ],
+        "type" : "object"
+      },
+      "SaleDocumentRequest" : {
+        "properties" : {
+          "company_id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Data"
+          },
+          "event" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "event_id" : {
+            "type" : "string"
+          },
+          "occurred_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "data" ],
         "type" : "object"
       },
       "StockAlertRequest" : {
@@ -254,6 +526,98 @@
         "tags" : [ "Sincronización POS" ]
       }
     },
+    "/api/sync/v2/catalog" : {
+      "post" : {
+        "operationId" : "catalog",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CatalogRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "object"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Sincronización POS" ]
+      }
+    },
+    "/api/sync/v2/links" : {
+      "post" : {
+        "operationId" : "links",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinksRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "object"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Sincronización POS" ]
+      }
+    },
+    "/api/webhooks/pos/category-state" : {
+      "post" : {
+        "operationId" : "categoryState",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryStateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "object"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Sincronización POS" ]
+      }
+    },
     "/api/webhooks/pos/product-created" : {
       "post" : {
         "operationId" : "productCreated",
@@ -285,6 +649,37 @@
         "tags" : [ "Webhooks POS" ]
       }
     },
+    "/api/webhooks/pos/product-state" : {
+      "post" : {
+        "operationId" : "productState",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductStateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "object"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Sincronización POS" ]
+      }
+    },
     "/api/webhooks/pos/product-updated" : {
       "post" : {
         "operationId" : "productUpdated",
@@ -293,6 +688,37 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/ProductUpdatedRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "object"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "Webhooks POS" ]
+      }
+    },
+    "/api/webhooks/pos/sale-document" : {
+      "post" : {
+        "operationId" : "saleDocument",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaleDocumentRequest"
               }
             }
           },
@@ -384,6 +810,9 @@
     "url" : "/"
   } ],
   "tags" : [ {
+    "description" : "Contrato v2: avisos de catálogo y carga inicial, firma UVO-HMAC-SHA256 con X-Uvo-Contract: 2",
+    "name" : "Sincronización POS"
+  }, {
     "description" : "Carga de productos desde UvoPOS — firma UVO-HMAC-SHA256 (X-Uvo-Key-Id, X-Uvo-Timestamp, X-Uvo-Nonce, X-Uvo-Signature, X-Company-ID, X-Uvo-Contract: 1)",
     "name" : "Sincronización POS"
   }, {

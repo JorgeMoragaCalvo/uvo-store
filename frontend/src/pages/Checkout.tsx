@@ -418,6 +418,15 @@ export default function Checkout() {
                 {...contactForm.register('phone')}
               />
             </Field>
+            <Field id="taxId" label="RUT para la boleta (opcional)" error={contactErrors.taxId?.message}>
+              <input
+                inputMode="text"
+                placeholder="12.345.678-5"
+                className={inputClass}
+                {...fieldA11y('taxId', contactErrors.taxId?.message)}
+                {...contactForm.register('taxId')}
+              />
+            </Field>
             <button type="submit" className="rounded bg-primary px-4 py-2 text-sm font-medium text-white">
               Continuar
             </button>

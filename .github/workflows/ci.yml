@@ -23,7 +23,7 @@ jobs:
       postgres:
         image: postgres:18
         env:
-          POSTGRES_DB: uvostore
+          POSTGRES_DB: uvostore_test
           POSTGRES_USER: uvostore
           POSTGRES_PASSWORD: uvostore
         ports:
@@ -49,7 +49,7 @@ jobs:
 
       - name: Build and test
         env:
-          DB_URL: jdbc:postgresql://localhost:5432/uvostore
+          DB_URL: jdbc:postgresql://localhost:5432/uvostore_test
           DB_USERNAME: uvostore
           DB_PASSWORD: uvostore
         run: ./mvnw --batch-mode --no-transfer-progress clean verify

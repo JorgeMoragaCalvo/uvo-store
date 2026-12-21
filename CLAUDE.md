@@ -147,6 +147,16 @@ PROD-14a the proxy keeps the browser's store: a page on `<slug>.localhost:5173` 
   `C:\pgdata`) — it starts on its own with Windows, no manual step needed. Database `uvostore`,
   role `uvostore` / password `uvostore` (superuser locally; not the same as the nonexistent
   `postgres` role).
+- **The backend suite has its own database, `uvostore_test`** (F0 of `docs/plan-sincronizacion-alfozapi.md`,
+  2026-12-11). `src/test/resources/config/application.properties` points the datasource there (`TEST_DB_URL` /
+  `TEST_DB_USERNAME` / `TEST_DB_PASSWORD`, defaulting to the CI's `uvostore`/`uvostore`); locally the credentials go in
+  `test-db.local.properties` at the repo root (`spring.datasource.username=…`, `spring.datasource.password=…`, not
+  versioned). Flyway builds it from V1 on the first run. `support/TestDatabaseGuard`, an `EnvironmentPostProcessor`
+  registered in `src/test/resources/META-INF/spring.factories`, **aborts any context started from the test classpath
+  whose database name doesn't end in `_test`**, so an exported `SPRING_DATASOURCE_URL` or `-Dspring.datasource.url`
+  can't send the committing tests (`CommittedFixtures`, `purgeStore`) to the working database. Before this, the suite
+  inherited `DB_URL`. CI's postgres service is named `uvostore_test` too (`ci.yml`, `release.yml`). The E2E keeps its
+  own `uvostore_e2e`.
 - **Backend config**: `.env` at the repo root (gitignored) — copy `.env.example` and fill it in. It
   holds `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` plus three **required** secrets that no longer have
   defaults (see below). Loaded at startup by `me.paulschwarz:spring-dotenv`, registered explicitly
@@ -719,7 +729,10 @@ once `paid_at` (V24, written by `markPaid`) is older than `after-minutes`, and e
 conditional UPDATE inside the same transaction as the decrements, so of two concurrent callers only one
 decrements. Keep `order.setStockApplied(true)` on the entity as well: `Order` has no `@DynamicUpdate`, so the
 final `save` writes every column and would put `false` back over the claim. The pg advisory lock that
-reconciliation used is now `service/AdvisoryLock`, shared by both jobs (keys `7_312_025_001` and `…002`).
+reconciliation used is now `service/AdvisoryLock`, shared by both jobs (keys `7_312_025_001` and `…002`). **Every key
+must be unique**: `runExclusively` uses `pg_try_advisory_lock`, so two jobs on one key don't wait for each other, one
+just skips its run. The POS reconciliation shared `…005` with the outbox's access channel until S12 (now `…007`);
+`service/AdvisoryLockKeysTest` scans `src/main` for the `7_312_025_0NN` literals and fails on a repeat.
 **Trap fixed along the way**: `decrementStock` carries `clearAutomatically`, so after the first line the order
 and its lines are detached. With an order loaded by `findById` (the listener's case), the next line's LAZY
 product could not be initialized and the stock-failure note could not be added to the uninitialized
@@ -748,7 +761,9 @@ arrived**: `PosClient.notifyOrder` now returns a typed `PosDelivery` — `NOT_SE
 timeout, 408/429) is retried with backoff (1→30 min) until `give-up-after-hours`; `UNCERTAIN` (read timeout,
 5xx, 409, a process that died mid-call = an `IN_FLIGHT` row older than `in-flight-timeout-seconds`) becomes
 `FAILED` + Sentry **unless `app.pos.retry.enabled`**, because without POS-1's idempotency a resend emits a
-second tax document; `REJECTED` (other 4xx) fails at once. Mail retries what's uncertain (a duplicate email
+second tax document — **except toward a contract-2 connection** (F6): AlfozAPI stores the key in the sale's own
+transaction, so `PosSaleOutboxHandler.retriesUncertain` lets those retry with backoff (each retry looks the sale up
+first and resends the fixed body); the dispatcher asks the handler through `OutboxHandler.retriesUncertain`; `REJECTED` (other 4xx) fails at once. Mail retries what's uncertain (a duplicate email
 is a nuisance, not a document). Both re-check state at send time: no sale or "thanks" for an order cancelled
 or refunded since payment, no "order received" once it's paid, no invitation with accounts off (PROD-07). One
 company's failure stops its remaining rows for that run, not the whole batch. Manual review is Sentry + the
@@ -846,7 +861,7 @@ three single-threaded with a `REQUIRES_NEW` in the middle, and one with a second
 **Divergences with the POS are reconciled** (POS-4). Before, a divergence was only seen when an order was notified
 or a webhook arrived; a lost event diverged forever. `service/pos/PosReconciliationService` compares each ACTIVE
 mapping's stock and catalog with what the POS says and corrects towards the POS. It runs every
-`app.pos.reconciliation.interval-ms` (15 min; `PosReconciliationJob`, `AdvisoryLock` `…005`, only with
+`app.pos.reconciliation.interval-ms` (15 min; `PosReconciliationJob`, `AdvisoryLock` `…007`, only with
 `app.pos.enabled`) and on demand from **Ajustes > POS > "Resincronizar ahora"** (`POST /api/admin/pos/resync`,
 `settings.manage`, synchronous, returns a `PosReconciliationSummary`; 400 if the store's sync is off or there's no
 active connection). The resync covers mapped products only — the user's call; new POS products still arrive via
@@ -861,6 +876,15 @@ active connection). The resync covers mapped products only — the user's call; 
   in flight if a `POS_ORDER` outbox row of that company is `PENDING`/`IN_FLIGHT`/`FAILED` for an order with it,
   **or** a `PAID` order with `stock_applied = false` contains it. The second case: the POS may already have the
   sale while our decrement is still pending, and correcting first would let `StockRecoveryJob` deduct it twice.
+  **Except a sale the POS rejected** (F6, V64 `outbox_messages.pos_rejection_code`, written by
+  `PosSaleOutboxHandler` before the row goes `FAILED`; `OutboxMessage.isRejectedByPos`): the POS doesn't have it and
+  won't on its own, so its units never left the POS shelf and the POS stock is the real one. Freezing it left the store
+  selling units that didn't exist (found in the F6 load test after the stock ran out: 68 sales rejected with
+  `OUT_OF_STOCK`, 3 products stuck at 1 in the store and 0 in the POS). `IDEMPOTENCY_CONFLICT` still freezes (the POS
+  has something under that key). The same rule skips the reversal of a rejected sale (`OrderReversalService`,
+  `PosReversalOutboxHandler`: a queued one used to wait for a sale that never arrives, freezing the product for good),
+  and the panel refuses to retry a rejected sale whose order already has reversals (the POS would register it whole).
+  Retrying one clears the code, so it counts as pending again.
   Per batch:
   1. A read-only snapshot, with stock as a **value** and the in-flight set.
   2. The POS read, outside any transaction.
@@ -1041,8 +1065,8 @@ store, an id for scheduled jobs, the id on the way to the POS, and Prometheus me
 - **MDC keys** live in `config/LogContext`: `requestId` and `storeId`.
   - `TenantContext.set`/`clear` write `storeId`, so requests, jobs and outbox deliveries carry it through
     `runWithin` without touching them.
-  - `PosApiKeyAuthFilter` and `PosWebhookAuthFilter` don't resolve the store by Host, so they put it themselves,
-    from the connection, and remove it in `finally`.
+  - `PosSignatureAuthFilter` (IMP-08; it replaced `PosApiKeyAuthFilter` and `PosWebhookAuthFilter`) doesn't
+    resolve the store by Host, so it puts it itself, from the connection, and removes it in `finally`.
   - The pattern is `logging.pattern.correlation=%([%X{requestId:-}%replace(%X{storeId:-}){'^(.+)$', ' store=$1'}] ){}`.
     It renders as `[<id> store=<n>] `, or `[<id>] ` without a store. The `%replace` turns a non-empty `storeId`
     into ` store=<n>` and leaves an empty one empty. The PROD-18 logback traps still apply: the group and the
@@ -1101,6 +1125,28 @@ store, an id for scheduled jobs, the id on the way to the POS, and Prometheus me
       orphan counts as `uncertain`. The final state is the `failed` gauge.
   - Boot adds, for free: JVM, Hikari, Tomcat, `http.server.requests` (templated `uri`) and `executor_*` for the
     scheduler.
+- **F6 load and chaos test** (16-dic-2026, `docs/plan-sincronizacion-alfozapi.md` §13): the three systems run locally with
+  the JVM's name resolution limited to `localhost`, so nothing could reach the SII. It found two bugs, both fixed:
+  a v2 connection's sale went to the v1 path and contract (`PosClient.salesPath` now picks both; AlfozAPI only listens on
+  `…/integraciones/ecommerce/orders/external` with contract 2), and an outbox handler that throws became `FAILED`
+  without asking the POS (`OutboxDispatcher` now sends it through `resolveUncertain`, like an orphan). A third,
+  older one too: as many simultaneous payments as the pool has connections deadlocked it, because
+  `StockDecrementListener` opened its `REQUIRES_NEW` inside the `AFTER_COMMIT` callback while the payment's connection
+  was still held (Spring sets Hibernate to `DELAYED_ACQUISITION_AND_HOLD`, so a connection goes back only when the
+  `EntityManager` closes, after every commit callback). `config/ReleasingJpaTransactionManager` replaces Boot's
+  `transactionManager` (`TransactionManagerConfig`, same customizers): it counts the physical transactions open on the
+  thread and runs what `runAfterConnectionRelease` queued once that count is back to zero, on the same thread and
+  before returning to the caller. The listener queues the decrement there, so it still runs before the response.
+  `PaymentStockConnectionPoolTest` (pool of 3, 3 payments holding a connection each) fails with the old listener;
+  `ReleasingJpaTransactionManagerTest` pins nesting, rollback and re-queueing. Anything else that opens a
+  `REQUIRES_NEW` from an `AFTER_COMMIT` callback has the same problem and should queue the same way.
+- **F6 integration metrics** (`service/metrics/PosIntegrationMetrics`, same snapshot pattern):
+  `uvostore_pos_catalog_commands{status="conflict"|"rejected"}` (panel changes to the POS waiting for a person) and
+  `uvostore_stores_entitlement_expired` (open stores whose right-of-use token expired without renewal). Alerts
+  `UvoStoreCambiosAlPosDetenidos` (catalog channel > 10 min), `UvoStoreCambiosAlPosEnConflicto` (1 h) and
+  `UvoStoreDerechoDeUsoSinRenovar` (30 min); their runbooks are in `docs/runbooks-sincronizacion.md`, which also covers
+  AlfozAPI's side (its alarms show in `GET /api/v1/soporte/salud`, area «tienda web»). **The older alerts point to
+  `docs/observabilidad.md`, which is not in the repository** — it was never committed.
 - **Alerts (IMP-03):** `ops/monitoring/` holds the versioned side: `prometheus/alerts.yml` (one rule per category,
   each with `severity`, `owner` role and a `runbook` anchor in `docs/observabilidad.md`; grouped by the scrape's
   `environment` label; thresholds provisional until C01), `prometheus/alerts.test.yml` (`promtool test rules`: each
@@ -1267,13 +1313,18 @@ proposed** (POS-1 is still open; `uvopos-app` has none of this), like POS-4/POS-
 { "slug": "tiendadejuan", "domain": "", "storeName": "Tienda de Juan",
   "adminName": "Juan", "adminEmail": "juan@tienda.cl",
   "pos": { "companyId": 123, "companyName": "Juan SpA", "apiUrl": "http://pos.internal/api",
-           "apiKey": "uvp_123_<≥32 alphanumerics>", "webhookSecret": "<≥32 chars>" } }
+           "outboundKeyId": "k-out-123", "outboundSecret": "<base64, ≥32 bytes>",
+           "inboundKeyId": "k-in-123", "inboundSecret": "<base64, ≥32 bytes>" } }
 ```
-- **The POS generates both secrets** and sends them; the response (`StoreOnboardingResponse`, now with
-  `created`) never carries them. The token must be `uvp_<companyId>_…` of the declared company
-  (`service/pos/PosApiKey`, shared with `SettingsServiceImpl`). They're stored encrypted like the ones typed in
-  Settings. The block is refused (400, before writing) while `POS_ENABLED=false`: `/api/sync/**` would 404 and
-  the catalog could never load — a half-done onboarding.
+- **The POS generates both keys** and sends them (contract §2, IMP-08): `outbound` is store→POS, the one the store
+  signs sales and lookups with; `inbound` is POS→store, the one `PosSignatureAuthFilter` verifies webhooks and
+  `/api/sync/product` with. `requireUsablePosLink` checks before writing that both `key_id`s match
+  `UvoHmac.isValidKeyId`, that they and the secrets are different from each other, and that each secret is base64 of
+  at least `UvoHmac.MIN_SECRET_BYTES`; `PosConnectionKeyService.install` writes them to `pos_connection_keys` (V38),
+  encrypted. The response (`StoreOnboardingResponse`, with `created`) never carries them. This replaced the
+  pre-V38 `apiKey` (`uvp_<companyId>_…`) + `webhookSecret` pair, and `docs/plan-sincronizacion-alfozapi.md` (S1)
+  listed it as pending when it was already done. The block is refused (400, before writing) while
+  `POS_ENABLED=false`: `/api/sync/**` would 404 and the catalog could never load — a half-done onboarding.
 - **Idempotent by the POS company** (`pos_connections.company_id` is UNIQUE), not by a header. The transaction
   starts with `pg_advisory_xact_lock(7312, Long.hashCode(companyId))` (two-int key space, distinct from the
   jobs' one-bigint `AdvisoryLock` keys), then looks the company up. Found ⇒ a retry, and **a retry writes
@@ -1320,6 +1371,334 @@ proposed** (POS-1 is still open; `uvopos-app` has none of this), like POS-4/POS-
   `pos/PosBulkCatalogPushTest`, new cases in `StoreOnboardingTest` / `ClientIpResolverTest` /
   `ProductionConfigurationRulesTest`, and `NewStore.test.tsx`. Tests that log into a freshly onboarded store
   accept the invitation first (`StoreOnboardingTest.activateOwner`).
+
+**Contract v2 §3.3 — AlfozAPI manages the POS link through the platform API** (A10 of
+`docs/plan-sincronizacion-alfozapi.md`; AlfozAPI's `EcommercePlataformaSincronizador` is the caller). Three routes next
+to the onboarding, same `PlatformApiKeyAuthFilter`, bodies in snake_case like the contract examples
+(`controller/platform/PlatformPosLinkController`, `service/platform/PosLinkPlatformServiceImpl`, V48):
+- **`PUT /api/platform/stores/{id}/pos-connection`** `{seq, state, contract, scopes, changed_at}`. `pos_connections` got
+  `link_state` (`PosLinkState`: `VINCULANDO`/`ACTIVA`/`PAUSADA`/`REVOCADA`; NULL = a v1 connection), `state_seq`,
+  `contract`, `scopes` (comma-separated) and `state_changed_at`. A `seq` equal to or below the stored one answers 200
+  with `applied: false` and writes nothing; the connection row is taken with `findForUpdateByStoreId`
+  (`PESSIMISTIC_WRITE`) so two concurrent PUTs apply in order. **`PAUSADA` is only recorded**: AlfozAPI answers
+  `409 CONNECTION_PAUSED`, and setting `is_active = false` here would make `PosOrderNotifier` stop queueing sales
+  instead of letting them wait in the outbox. **`REVOCADA`** revokes every key and deactivates the connection in the
+  same transaction, and is terminal (another state afterwards is a 400). Scopes are checked for shape only
+  (`PosScopes`), not against a closed list: AlfozAPI enforces them, and a new contract scope must not stop the store
+  from receiving the state.
+- **`POST …/pos-keys`** `{direction, key_id, secret, previous_key_id, previous_expires_at}` installs a rotated key
+  (`PosConnectionKeyService.install` with a retirement date: `previous_expires_at` if it falls between now and 7 days,
+  else 7 days; a past date is ignored, killing a key at once is what revocation is for). `direction` is the store's
+  view: `OUTBOUND` = the key the store signs with (AlfozAPI's ENTRANTE), `INBOUND` = the one the POS signs with. Same
+  key and secret again is a 200 with `changed: false`. `previous_key_id` must be a key of this connection in that
+  direction. A connection deactivated for lack of keys comes back active once it has a usable key in each direction.
+- **`POST …/pos-keys/{key_id}/revoke`**: immediate; already revoked is `changed: false`; a key that isn't this
+  connection's is a 404. Without a usable key left the connection goes inactive, like the panel's revoke.
+- The onboarding's `pos` block also takes `scopes`, `contract` and `state` (optional, v1 doesn't send them; a
+  connection can't be born `REVOCADA`). The onboarding carries no `seq`, so the stored one starts at 0.
+- No store or no connection is a 404, more than one connection a 400, a closed store a 400. Audit: `POS_CONNECTION_UPDATE`,
+  the new `POS_KEY_INSTALL` and `POS_KEY_REVOKE`, target `POS_CONNECTION`, store named explicitly; a retry that
+  changes nothing leaves no row, and no row ever carries a secret.
+- **Not done yet:** the panel doesn't show `link_state` or the scopes, `PlatformStoreDto` doesn't carry them, and the
+  store's outbound client still speaks v1 (it doesn't treat `409 CONNECTION_PAUSED` specially).
+- Tests: `platform/PlatformPosLinkTest` (11; removing the `seq` check fails `estadoConSeq`).
+
+**Contract v2 §5 and §10 — catalog notices and the initial load.** Four more routes speak contract 2 (signed with the
+POS→store key; `PosSignatureAuthFilter.V2_PATHS`, the rest of the v2 is still a 400 `UNSUPPORTED_CONTRACT`),
+all in `controller/pos/PosCatalogV2Controller`:
+- **`POST /api/webhooks/pos/product-state`** (`service/pos/PosCatalogStateService.applyProduct`): the full state of a POS
+  Product with a version. A linked one goes through `PosCatalogWriter` (same flags, lock and version rules as v1), and
+  is then shown or hidden: `active = false` or `published = false` hides it (never deletes; in the v2 publication is the
+  POS's call, so it overrides the panel's «activo» on linked products). An unlinked one is created like
+  `/api/sync/product` if published, ignored otherwise; with a `client_ref` of this store it is linked to that product
+  instead. `SERVICE` products don't manage stock. A conflict (a variable product, a taken SKU) is a 400, so AlfozAPI
+  puts it in review.
+- **`POST /api/webhooks/pos/category-state`**: V57 `pos_category_mapping` (S5; company + POS id ↔ store category,
+  cascades from the category, no `store_id`). The first active state finds the category by name or slug, or creates it
+  at the root; later ones rename it and show/hide it, by version. A discontinued category is never reactivated.
+- **`POST /api/sync/v2/catalog`** (`PosInitialLoadService.catalogPage`): one page of the store's catalog for FrontPOS's
+  linking wizard, `{cursor, limit ≤ 200}`, counting products (a variable product brings all its variations).
+  `client_ref` is `uvostore:<store>:product:<id>` or `…:variation:<id>`; `barcode` is always null (the store keeps no
+  barcodes, so the wizard matches by SKU); `linked_product_id` is the POS Product already linked.
+- **`POST /api/sync/v2/links`** (`PosInitialLoadService.links`): links `client_ref ↔ product_id` pairs, each decided
+  on its own (`LINKED`, `WOULD_LINK` with `dry_run`, `ALREADY_LINKED`, `CONFLICT` with the reason: unknown or foreign
+  `client_ref`, repeated in the request, product already linked elsewhere, POS Product already taken). A new link copies
+  nothing: its mapping is born without a version, so the next `product.state` brings the POS's values. Variations go
+  through `PosVariantLinkService`, simple products take the same `LINK_LOCK_CLASS` advisory lock.
+- Tests: `pos/PosCatalogV2Test` (5).
+
+**F4 (S2, S3, S11) — the panel edits the POS catalog through commands** (contract v2 §6, plan §3.2; V59). POS-2 used to
+reject any change to a field the POS owns. Now, for a simple product linked to a POS Product, with a v2 connection that is
+`ACTIVA`, has the `catalog:write` scope and a `catalog_version`, and for a person with the new `pos_catalog.manage`
+permission, **name, SKU and price** are edited in the panel and travel to AlfozAPI as `PATCH products/{id}`:
+- **The store doesn't write them until the POS confirms.** `ProductServiceImpl.updateProduct` asks
+  `PosCatalogCommandService.target`, `PosCatalogOwnership.checkUpdate` no longer rejects those fields, and `requestEdit`
+  writes a `pos_catalog_commands` row (`PENDING`, with `base_version`, the values the admin saw and the changes) plus a
+  `POS_CATALOG_COMMAND` outbox row (channel `CATALOG`, lock `…009`, dedup `poscmd:<command_id>`, the body fixed) in the
+  edit's transaction. The storefront keeps the confirmed value. A price change is audited as `PRODUCT_PRICE_UPDATE`
+  with `posCommand`.
+- **The commands go out through their own HTTP client** (`PosClient.commandClient`, `java.net.http`). The shared
+  one is `HttpURLConnection`, which rejects `PATCH` before connecting (`ProtocolException: Invalid HTTP method`), so
+  until F6's browser E2E no panel edit ever reached the POS; every command test mocked `PosClient`.
+  `pos/PosCatalogCommandHttpTest` now sends a real `PATCH` (sockets: run it outside the sandbox). Sales keep the old
+  client, because §10's timeout classification depends on its exceptions.
+- **Direct attempt.** `AdminProductController.update` calls `PosCatalogCommandSender.attemptPending` after the
+  transaction commits, which uses `OutboxDispatcher.deliverNow` (the same conditional claim, so never twice). If the POS
+  doesn't answer, the dispatcher retries; AlfozAPI dedups by `command_id`, so uncertain is retried, never `FAILED`
+  for that reason. The direct attempt uses the normal POS read timeout, not the plan's 3 s.
+- **Answers** (`PosCatalogCommandHandler`, `PosClient.sendCatalogCommand`, `PosCommandResponse`): applied → the returned
+  state goes through `PosCatalogStateService.applyProduct`, like a `product.state`, plus the SKU, which that path doesn't
+  write; `409 VERSION_CONFLICT` → the current state is applied, then a **per-field three-way merge**: a field the POS
+  didn't touch is resent alone on the new version (old row `SUPERSEDED`), a field the POS changed to another value
+  leaves the command `CONFLICT` for a person; another 4xx → `REJECTED`, visible on the product and in «Envíos fallidos».
+- **One open change per product.** While a command is `PENDING` or `CONFLICT`, another edit of those fields is a 400. A
+  new edit closes a `REJECTED` one as `DISCARDED`.
+- **Panel.** `GET …/pos-ownership` now carries `commandFields` and `command`. `ProductForm` enables and sends the command
+  fields with a hint, and `PosCommandStatus` shows pending, rejected (with «Descartar») and the conflict dialog («Tu
+  cambio» / «Cambio del POS» per field; nothing is chosen in silence). `POST …/pos-commands/{id}/resolve|discard`
+  (`products.manage` + `pos_catalog.manage`).
+- **S11.** V59 adds `pos_catalog.manage` and `pos_stock.manage` and grants them to every «Administrador» role. Without
+  the permission (or with a v1 connection), POS-2 is unchanged.
+- **S6, stock adjustments** (V60, kind `STOCK_ADJUST`): `POST /api/admin/products/{id}/pos-stock-adjustments`
+  `{delta, reason, note}` (`products.manage` + `pos_stock.manage`; the connection needs `stock:adjust` and the mapping
+  `sync_stock`). A movement, never a balance: the local stock moves only when the returned state arrives. `RECUENTO`
+  carries `base_version`; a `VERSION_CONFLICT` on it ends `REJECTED` («vuelve a contar») after applying the current
+  state. Panel: «Ajustar stock» next to the stock field (`PosStockAdjustDialog`).
+- **S4, create in the POS** (kinds `PRODUCT_CREATE`, `CATEGORY_CREATE`; `pos_catalog_commands.category_id`, nullable
+  `product_id`/`external_id`): `POST /api/admin/products/{id}/pos-publish` and `/api/admin/categories/{id}/pos-publish`,
+  for a simple, unlinked product with a SKU and an integer price, or an unlinked category. `client_ref` is
+  `uvostore:<store>:product|category:<id>`; the product's category goes if it already has a POS pair. A product with
+  stock sends `initial_stock` and needs `pos_stock.manage` and `stock:adjust` too, because a product born with 0 in the
+  POS would bring that 0 back. The answer links it (`PosInitialLoadService.linkOwnProduct`, or a
+  `pos_category_mapping`); `CLIENT_REF_EXISTS` and, for categories, `CATEGORY_EXISTS` link to the existing one instead
+  of failing. Panel: «Crear en UvoPOS» on the product and category forms, and a ticked «Crear también en UvoPOS» when
+  creating (`GET /api/admin/products/pos-capabilities`).
+- **The link's connection is found by company**, not by `product_sync_mapping.connection_id`: nothing writes that column
+  (the v1 sync, the linking wizard and the variant links leave it null).
+- **Linked categories** (V61, kind `CATEGORY_EDIT`, `PATCH categories/{id}`): with a versioned `pos_category_mapping`,
+  `pos_catalog.manage` and a `catalog:write` connection, `CategoryServiceImpl.updateCategory` sends a changed name or
+  `active` to the POS and keeps the current ones (description, image, parent and order stay local). «Eliminar» on such
+  a category never deletes it — the next `category.state` would recreate it — it discontinues it here and sends
+  `active: false`. A `VERSION_CONFLICT` applies the POS state and ends `REJECTED` («revisa y vuelve a guardar»), no
+  merge. A category linked without a version (`CATEGORY_EXISTS`) is still edited locally until its first state arrives.
+- **List badge:** `GET /api/admin/products/pos-sync-status?ids=` (`products.view`, ≤ 200 ids) → «UvoPOS», «Pendiente en
+  UvoPOS», «Conflicto con UvoPOS» or «Rechazado por UvoPOS» next to the name in `ProductsList`.
+- **Discontinue and reactivate** (V62, kinds `PRODUCT_DISCONTINUE` / `PRODUCT_REACTIVATE`): «Eliminar» and «Restaurar»
+  of a linked simple product still discontinue/restore it here and also send `POST products/{id}/discontinue|reactivate`
+  (`ProductServiceImpl` → `requestStatusChange`, only with the permission and a v2 connection). After a reactivation
+  the POS's `published` decides visibility, so a restored product may come back active rather than inactive.
+- **Publication** (F6, `PosOwnedField.ACTIVE`): on a simple product linked through a **v2** connection, «Activo» is
+  the POS's `published` (contract §4), whatever the link's state or the person's permission
+  (`PosCatalogCommandService.publicationOwnedByPos`). With a command target, the list's toggle and the form's switch
+  send `published` in a `PRODUCT_EDIT` and the store keeps the current value until the POS confirms; without one,
+  both answer 400 and the form shows the switch locked. A v1 link leaves it to the store, as POS-3 says. Before, the
+  toggle wrote only here: FrontPOS stayed «No publicado» and the reconciliation hid the product again without a word.
+  The command HTTP client is created on the first command (`PosClient.commandClient()`), not at startup: building
+  `java.net.http.HttpClient` opens a selector, and a store with the POS off never needs it.
+- **Linked variants** (V62 `pos_catalog_commands.variation_id`; `product_id` is the parent, `external_id` the variant's
+  POS Product): `POST /api/admin/products/{p}/variations/{v}/pos-edit {sku, price}` (`PATCH products/{id}` on
+  `product_variation_sync_mapping.pos_version`) and `…/pos-stock-adjustments`; `GET …/variations/pos-commands` tells the
+  panel which variants allow each. The variant needs a `pos_version` (its first state must have arrived). A
+  `VERSION_CONFLICT` applies the POS state and ends `REJECTED`, no merge. Panel: «Editar en UvoPOS» and «Ajustar stock»
+  per linked variant in `PosVariantLinks`. The old `PUT …/variations/{v}` still rejects POS-owned fields (POS-2).
+- **S9, reconciliation over v2** (V63 `pos_connections.products_changes_after` / `categories_changes_after`): for a
+  connection with `contract >= 2`, `PosClient.readCatalog` reads `integraciones/ecommerce/products/snapshot` with
+  `X-Uvo-Contract: 2` (v1 keeps its path), and the snapshot's `active`/`published` now correct visibility too (never
+  showing a discontinued product again). Before comparing, `PosV2CatchUp` (only with the `catalog:read` scope) reads
+  `products/changes` and `categories/changes` from the saved cursor and applies each state like a `product.state` /
+  `category.state` — **the first read (cursor null) walks everything but applies only to what is already linked**, so a
+  first run doesn't create every published POS product at once — and asks `GET commands/{id}` about each command still
+  `PENDING` whose outbox row is `FAILED`: applied or rejected there closes it like the answer would and resolves the row;
+  `NOT_PROCESSED` leaves it in «Envíos fallidos». `PosReconciliationSummary` gained `changesApplied` and
+  `commandsResolved`, also in the log payload and the panel's resync message.
+- **A11 is AlfozAPI's** (`EcommerceConciliacionService`, nightly + «Conciliar ahora» in FrontPOS → Tienda web → Salud):
+  it reads this store's `/api/sync/v2/catalog` and reports SKU/price/stock differences of linked products, without
+  correcting — that's S9's job.
+- Tests: `pos/PosCatalogCommandTest` (16), `PosCommandStatus.test.tsx` (3), `PosVariantLinks.test.tsx` (2), five cases
+  in `ProductForm.test.tsx`, one in `ProductsList.test.tsx`.
+
+**F3 — the store depends on the company's subscription in UvoPOS** (contract v2 §11; `docs/plan-sincronizacion-alfozapi.md`).
+AlfozAPI signs a "right of use" token (JWS, `alg: EdDSA`, `kid` in the header) with the store's `state`
+(`ACTIVA`/`AVISO`/`RESTRINGIDA`/`SUSPENDIDA`/`BAJA`), its dates, `exp = iat + 24 h` and a growing `seq`:
+- **Receiving it.** Pushed to `PUT /api/platform/stores/{id}/entitlement` `{token}` (`PlatformPosLinkController`), and
+  pulled by `StoreEntitlementPullJob` at startup and every `app.pos.entitlement.pull.interval-ms` (15 min) through
+  `PosClient.fetchEntitlement` (`GET integraciones/ecommerce/entitlement`, v2 signature), for v2 connections that aren't
+  revoked, only with `app.pos.enabled` and keys configured; `AdvisoryLock` `…008`. Both go through
+  `StoreEntitlementService.apply`.
+- **Verifying it.** The signature with the public key of its `kid` (`app.pos.entitlement.public-keys` /
+  `POS_ENTITLEMENT_PUBLIC_KEYS`, `kid=base64,…`; a malformed value fails startup, an empty one rejects every token and
+  `ProductionConfigurationRules` warns), the `store_id`, a company that is an active connection of the store, not
+  expired, and the `seq`: equal only renews `exp` (`already_applied`), lower is `stale`. Anything invalid is a 400
+  with a fixed message. A state change is audited as `STORE_BILLING_UPDATE` (V58).
+- **Stored** in `stores.billing_*` (V58), mapped `insertable = false, updatable = false` on `Store` so a full-row save
+  of the store can't write them back: only the service's native UPDATE writes them.
+- **AlfozAPI down:** `StoreEntitlementService.effective` makes it at least `RESTRINGIDA` once the last token is 72 h past
+  its `exp` (`stale`, one Sentry warning per store), **never** `SUSPENDIDA`. A store that never got a token is `ACTIVA`.
+  The store doesn't escalate on its own clock: AlfozAPI recalculates every minute and sends a new token.
+- **What it blocks** (`TenantResolutionFilter.billingBlock`, after the operator `status` check, so a manual suspension
+  and a billing one combine): `RESTRINGIDA` ⇒ the panel is read-only except `/api/admin/orders/**` (403
+  `BILLING_RESTRICTED`), the storefront keeps selling; `SUSPENDIDA`/`BAJA` ⇒ the storefront answers 503
+  `STORE_UNAVAILABLE` with `Retry-After: 3600` and the panel only reads orders (403 `BILLING_SUSPENDED`). Always
+  allowed: `/api/admin/auth/**`, `GET /api/admin/billing`, refund POSTs and the payment callbacks of
+  `isPaymentCallback`. Keeping orders open in `RESTRINGIDA` is a deliberate departure from the plan (the store still
+  sells, and what it sells must ship).
+- **Frontend.** `GET /api/admin/billing` (`AdminBillingController`, any authenticated admin) feeds
+  `useAdminBillingStore`; `AdminLayout` reads it on mount, on tab focus and when `handleAdminApiError` sees a 403
+  `BILLING_*` (it dispatches `uvostore:billing-blocked` and does **not** log out). It shows `BillingNotice` in
+  `AVISO`/`RESTRINGIDA` or when stale, adds «Suscripción» (`/admin/suscripcion`, no permission) for managed stores, and
+  when suspended trims the menu to orders and subscription and replaces any other section. The storefront's `api`
+  interceptor dispatches `uvostore:store-unavailable` on the 503 (constants in `services/storeAvailability.ts`, apart
+  from `api` so tests that mock it needn't know them) and `RootLayout` renders `pages/StoreUnavailable`.
+- **E-mails** are AlfozAPI's, not the store's: `EcommerceDerechoAvisos` writes to the company's active admins on
+  entering `BAJA` and 30 and 7 days before `retention_until`. The store sends nothing about billing. When the
+  retention runs out AlfozAPI e-mails the operator (with the `store_id`) to run the closing procedure below
+  («Closing a store: export and purge»); afterwards a ROOT records it in FrontPOS («Purga realizada»), which only
+  marks it there and deletes nothing.
+- Tests: `platform/StoreEntitlementTest` (6, with a throwaway Ed25519 pair), a case in
+  `ProductionConfigurationRulesTest`, `AdminLayout.test.tsx`, `RootLayout.test.tsx`, `handleAdminApiError.test.ts`.
+
+**S12 — the document of a web sale** (contract v2 §8.3; `docs/plan-sincronizacion-alfozapi.md`). AlfozAPI tells the store
+which document it issued for a web sale — internal receipt 999, electronic boleta 39 or exempt 41 — with `sale.document`
+at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, `service/pos/PosSaleDocumentService`):
+- **Contract 2 on this route only.** AlfozAPI signs it with `X-Uvo-Contract: 2`; `PosSignatureAuthFilter.acceptsContract`
+  admits `2` here and nowhere else (a v1 route with `2` is still 400 `UNSUPPORTED_CONTRACT`), because the rest of v2 isn't
+  implemented and a v2 body on a v1 route would bind wrong. The body is snake_case (`SaleDocumentRequest`).
+- **Which order.** `data.idempotency_key` is the store's own `<order>:<company>`; it is looked up as the `POS_ORDER`
+  outbox row (`OutboxService.posOrderDedupKey`) **in the connection's store and for the key's company**. No row ⇒ 404
+  `NOT_FOUND` (AlfozAPI puts it in review), so a company can't attach a document to an order it wasn't sold, nor to
+  another store's. A malformed document (type outside 999/39/41, issued without folio, unknown status…) ⇒ 400
+  `VALIDATION`. Both leave a `FAILED` row in `sync_webhook_logs`.
+- **Order of notices.** `order_pos_documents` (V49, one row per order and company, no `store_id`: inherited through the
+  order, cascades with it) is written by one conditional native upsert (`OrderPosDocumentRepository.upsertIfNewer`,
+  `WHERE document_version < EXCLUDED.document_version`); an equal or older version ⇒ 200 `ignored` + `DISCARDED`. The
+  entity is `@Immutable` on purpose: nothing writes it through JPA.
+- **A DTE cancelled before it was issued** (a total reversal, contract v2 §9) arrives as `ANULADO` with no type or
+  folio, only `tipo_previsto`. V52 replaced V49's CHECK, which rejected it with a 500; such a document has no PDF
+  (`PosSaleDocumentService.hasPdf` needs a folio).
+- **Credit notes** (§9, V54). The credit notes (type 61) of the sale's reversals come in the same notice as
+  `credit_notes[]`, always the full list: when the notice applies, `PosSaleDocumentService` replaces the document's
+  `order_pos_credit_notes` rows with them. Each one must belong to this sale (`<sale key>:R<n>`, `reversal_seq` = n,
+  the same as `order_reversals.seq`), once, type 61, `PENDIENTE`/`EMITIDO`/`ERROR`, and issued with a folio; otherwise
+  the whole notice is a 400. The panel shows them under the «Boleta» card (`OrderPosDocumentDto.creditNotes`, with the
+  error reason); tracking shows amount and folio, an `ERROR` as `PENDIENTE` (`OrderTrackingDocumentDto.creditNotes`).
+  **Their PDF** comes the same way as the sale's: an applied notice with a note `EMITIDO` and a folio enqueues a
+  `POS_CREDIT_NOTE_PDF` row (channel `DOCUMENT`, dedup `posnc:<order>:<company>:R<n>:f<folio>`). Since every notice
+  repeats the whole list, `OutboxService.enqueueCreditNotePdf` checks the key first: a second INSERT would abort the
+  notice's transaction. `PosCreditNotePdfHandler` calls `PosClient.fetchCreditNoteDocument`
+  (`GET orders/external/{sale}/reversal/{reversal}/document`, v2) and `PosCreditNotePdfStore` (plain SQL) keeps it in
+  `order_pos_credit_note_pdfs` (V55), keyed by document and reversal number, not by the note's row id, which each
+  notice replaces. The panel serves it at `GET /api/admin/orders/{id}/pos-documents/{documentId}/credit-notes/{n}/pdf`
+  (`orders.view`, `no-store`) and shows «Descargar PDF» once `pdfAvailable`. Tracking doesn't offer it, for the
+  sale PDF's reason.
+- **Who sees what.** `AdminOrderDetailDto.posDocuments` carries everything, including the `ERROR` reason (the panel's
+  «Boleta» card). `OrderTrackingDto.documents` is narrower: type, folio, status, issued date; an `ERROR` shows as
+  `PENDIENTE` with no folio, and the company and reason never leave.
+- **The buyer's RUT** (§8.1). The checkout's contact step has an optional «RUT para la boleta»
+  (`CheckoutCustomerRequest.taxId`, checked in the browser by `utils/rut.ts` `isValidRut`). `CheckoutServiceImpl.buyerTaxId`
+  normalizes it with `ChileanRut` into `orders.buyer_tax_id` (V50, with the V35-style `CHECK`); an invalid one is a 400
+  with a **fixed** message, because `ChileanRut`'s own message echoes the input and this is personal data. A F15 retry
+  takes the RUT of the new attempt (the sale hasn't gone to the POS yet). `PosOrderPayloadMapper.buyer` adds
+  `buyer: {name, rut}` to the sale **only with a RUT** — a name alone identifies nobody to the SII, so without one
+  AlfozAPI issues to «consumidor final». The RUT shows in the panel's customer card, never in tracking or logs (it does
+  live in the outbox row's fixed `payload`, like the rest of the sale).
+- **The PDF** (§6.7). AlfozAPI serves `GET /api/v1/integraciones/ecommerce/orders/external/{clave}/document`, the same
+  printout as FrontPOS's «Documentos Tributarios». The store fetches and keeps it, so no tax document sits at a public URL:
+  - An `EMITIDO` or `ANULADO` notice that applies enqueues a `POS_DOCUMENT_PDF` outbox row in the same transaction (dedup
+    `posdoc:<order>:<company>:v<version>`). It has its own channel, `DOCUMENT` (lock `…006`, a fourth scheduler method;
+    `SCHEDULER_POOL_SIZE` default is now 12 since F4's catalog channel), so `uvostore_outbox_failed{channel="pos"}` still means "sales the POS
+    doesn't have".
+  - `PosSaleDocumentPdfHandler` skips a row whose version was superseded, whose document has no PDF, or whose PDF is
+    already stored, all without calling the POS. Otherwise it calls `PosClient.fetchSaleDocument`. That is the store's
+    **first v2 outbound call**: `X-Uvo-Contract: 2`, the outbound key, and `Accept: application/pdf`.
+  - It is a read, so it never returns `UNCERTAIN`, and an orphan in flight is retried. 409 `DOCUMENT_NOT_ISSUED`, 408,
+    429, 5xx, a bare 404 (AlfozAPI hides itself that way) and network errors are retried. 404 `NOT_PROCESSED`, 401, 403,
+    400, a body that isn't `%PDF-` or one over 10 MB end `FAILED`.
+  - Stored in `order_pos_document_pdfs` (V51, `bytea`, one row per document; the upsert won't replace a newer version).
+    It lives in the database, not in `FileStorageService`, because `/uploads` and the bucket are publicly readable and
+    the PDF carries the buyer's name and RUT.
+  - Served only by the panel: `GET /api/admin/orders/{id}/pos-documents/{documentId}/pdf` (`orders.view`, `no-store`,
+    attachment), and the «Boleta» card shows «Descargar PDF» once `pdfAvailable`.
+  - **Not offered in tracking, on purpose:** `/orders/track` finds the order by its number alone, with no proof that the
+    caller is the buyer. The buyer's copy waits on the e-mail (contract open point 5) or on a link carrying a token.
+- Tests: `pos/PosSaleDocumentTest` (17), `pos/PosDocumentFetchTest` (4, real sockets), `order/CheckoutBuyerTaxIdTest`
+  (4), the buyer case in `PosOrderPayloadMapperTest`, `OrderDetail.test.tsx`, `TrackOrder.test.tsx`, `Checkout.test.tsx`,
+  `utils/posDocument.test.ts`, `utils/rut.test.ts`.
+
+**V56 — each store sends its own e-mail to its buyers.** Until V56 every e-mail left through the platform's single
+SMTP (`spring.mail.*`). Now the e-mails a store sends to its buyers (order placed, payment confirmed, customer invitation
+and the sale document) go through the service the store picks in **«Correo»** (`/admin/settings/mail`,
+`AdminStoreMailController`, `settings.view`/`settings.manage`):
+- **`NONE` is the default for every store, existing ones included** (no row = `NONE`). Those e-mails are then `SKIPPED`
+  with `StoreMailer.NOT_CONFIGURED` and the panel shows a warning. That is the user's decision: a store configures its own
+  service or contracts the platform's.
+- **`OWN_SMTP`**: host, port, STARTTLS/SSL, user, password (`EncryptedStringConverter`, never returned: `smtpPasswordSet`;
+  blank keeps the stored one), from, name, reply-to. `SmtpEndpointGuard` runs on save and again on send: mail ports
+  only (25/465/587/2525), every resolved address public (no loopback/private/link-local/CGNAT/ULA), TLS required. It
+  exists because the panel writes a host the server connects to. Residual risk: a DNS answer changing between the check
+  and JavaMail's connection; the port list bounds it. `app.mail.store-smtp.allow-local-relay`
+  (`MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY`) lifts all three for dev and the E2E (the SMTP double on 127.0.0.1, and the panel
+  then offers «Sin cifrar»); `ProductionConfigurationRules` refuses to start staging/production with it on.
+- **`PLATFORM`**: the platform's SMTP with a monthly plan. `mail_plans` (code, name, quota, CLP price, active) are defined
+  by the operator through `/api/platform/mail/plans` (no plan is seeded: prices are a business decision; a plan is
+  deactivated, never deleted). The store contracts from the panel (`POST /api/admin/mail/subscription`, effective at
+  once, switches the mode to `PLATFORM`, ends any previous plan); price and quota are **copied** into
+  `store_mail_subscriptions`, so a later price change doesn't touch what was contracted. Cancelling keeps it until the
+  start of next month (`ends_at`, Chilean calendar via `MailPeriods`/`ReportZone`). **There is no payment step**: the
+  platform bills from `GET /api/platform/mail/subscriptions?period=AAAA-MM` (subscriptions effective in that month plus
+  what was sent). The quota is per calendar month: `StoreMailUsage.claim` is a conditional UPDATE (C5) before sending,
+  `release` gives it back if the send throws. Out of quota or without an effective plan is `UNAVAILABLE` → the outbox row
+  ends `FAILED`, visible in «Envíos fallidos» and retryable after fixing.
+- **Sender domain:** the platform service signs as `<MAIL_PLATFORM_LOCAL_PART>@<domain>` once the domains panel (the
+  separate one that runs Cloudflare for SaaS) has set it with `PUT /api/platform/stores/{id}/mail-sender-domain`
+  `{domain, verified}` (it publishes SPF/DKIM; this app doesn't check DNS). Only the store's own domain or a subdomain
+  is accepted, so a typo can't make a store sign as another. Otherwise it signs with `MAIL_FROM` and the store's name,
+  with Reply-To the store's address.
+- **Access e-mails don't change:** admin invitations and password resets still go through `EmailService` and the platform
+  SMTP — they belong to the platform and the owner of a new store needs them before configuring anything.
+- **The sale document e-mail** (contract open point 5, resolved: the store sends it). `PosSaleDocumentService` enqueues a
+  `SALE_DOCUMENT_EMAIL` row (MAIL channel, dedup `docmail:<order>:<company>:f<folio>`, once per folio since every notice
+  repeats the state) when a `sale.document` arrives `EMITIDO` with a folio. `SaleDocumentEmailComposer` decides at send
+  time: no service or «Enviar la boleta al comprador» off → skipped; the document no longer `EMITIDO` with that folio →
+  skipped; the PDF not stored yet → throws, so the dispatcher retries until it arrives. The PDF goes attached
+  (`EmailDraft` carries an attachment now). Credit notes are not e-mailed.
+- `EmailOutboxHandler` has two constructors: `EmailService` (access) and `StoreMailer` (buyer e-mails). Audit:
+  `MAIL_SETTINGS_UPDATE`, `MAIL_SUBSCRIPTION_UPDATE`, `MAIL_SENDER_DOMAIN_UPDATE` (target `STORE`) and
+  `MAIL_PLAN_UPDATE` (target `MAIL_PLAN`, the only audit row without a store: `AuditTrail.storeOf`).
+- Tests: `mail/StoreMailApiTest` (panel and platform API, guard, encryption, plans, contract/cancel, sender domain,
+  permissions), `mail/StoreMailDeliveryTest` (its own context with `spring.mail.host` set and both SMTPs mocked:
+  routing, From/Reply-To, attachment, quota, release, expired plan), the e-mail case in `PosSaleDocumentTest`,
+  `OrderEmailHandlersTest`, `MailSettings.test.tsx`. The E2E configures each store's own SMTP to the double
+  (`configureOwnMail` in `e2e/support/panel.ts`), since without it the order e-mails it waits for never leave.
+
+**S7 — the reversal of a web sale** (contract v2 §9; V53). A refund that returns goods, a full refund and the
+cancellation of a paid order undo part of the sale; the store records what, moves its own stock and tells the POS:
+- **What was undone is per line.** `order_reversals` (one per refund-with-goods, full refund or paid cancellation; `seq`
+  is the `n` of the key `{order}:{company}:R{n}`) and `order_reversal_lines` (units and amount per order line).
+  `service/order/OrderReversalService` owns it: `remainingByItem`/`remainingShipping` (what's left, shown in the panel
+  as `AdminOrderItemDto.refundableQuantity/refundableAmount` and `AdminOrderDetailDto.refundableShipping`), `plan` (the
+  panel's lines, validated) and `record`. Amounts are what the buyer paid, VAT included:
+  `subtotal - discount (+ tax if prices exclude it)`, the same gross the POS sums from the sale. A part of the units
+  takes its rounded share, the last ones whatever is left, so the parts add up exactly; `refundShare` in
+  `OrderDetail.tsx` repeats that rule for the panel's preview.
+- **The refund API takes lines.** `RefundRequest` (both `/refund` and `/refund/external`) accepts
+  `lines: [{orderItemId, quantity}]`, `returnShipping`, `restock`. With lines or shipping the server computes the amount;
+  a sent `amount` that differs is a 400. They travel on the refund intent (`order_refunds.return_lines`,
+  `return_shipping`, `restock`), so a `PENDING` refund resolved later still creates its reversal. A refund that closes
+  the order reverses everything left (with `restock` as chosen, or true for a plain full refund). A partial refund by
+  amount only creates no reversal and notes in the history that the POS isn't told — the v2 has no price-only reversal.
+  Returning goods to the shelf before the order's stock was decremented is a 400 (it would invent stock).
+- **Stock.** `restock` puts the units back right away; `order_items.returned_quantity` counts every unit that went
+  through a reversal, restocked or not, and `OrderInventoryService.restoreOrderStock` now restores only
+  `quantity - returned_quantity`. Without that, a full refund after a partial one gave back units twice (or units that
+  never came back). Both panel cancellation paths call `cancelPaidOrder` before `releaseInventory`.
+- **To the POS.** If the order has a `POS_ORDER` row that wasn't skipped, `record` queues a `POS_REVERSAL` row (channel
+  `POS`, dedup `posrev:<order>:<company>:R<n>`) with the body fixed at once: lines merged per POS product (the same
+  `posProductId` rule as the sale), `shipping_amount`, `total`, `actor {store, email}`. A body with total 0 isn't
+  queued. `PosReversalOutboxHandler` sends it only once the sale row is `SENT` (pending/in flight/failed waits; skipped
+  means nothing to undo), through `PosClient.reverseSale` (v2 signature, `orders/external/{sale}/reversal`,
+  `Idempotency-Key` = the reversal key). The v2 deduplicates by key, so an uncertain answer is retried, not left
+  `FAILED`; a 404 `NOT_PROCESSED` waits. Reconciliation counts a pending reversal as "in flight" for its products.
+- Tests: `order/OrderReversalTest` (7) and two cases in `OrderDetail.test.tsx`.
 
 **PROD-18 — audit log.** `audit_events` (V28) records who changed what, in which store, when, with which result
 and in which request: `store_id`, `actor_type` (`ADMIN` | `PLATFORM` | `SYSTEM`), `actor_id`, `actor_label`,
@@ -1510,7 +1889,10 @@ UNION ALL SELECT store_logo FROM store_settings WHERE store_id IN (SELECT id FRO
 UNION ALL SELECT store_favicon FROM store_settings WHERE store_id IN (SELECT id FROM purge_store) AND store_favicon IS NOT NULL
 UNION ALL SELECT avatar FROM users WHERE store_id IN (SELECT id FROM purge_store) AND avatar IS NOT NULL;
 UPDATE stores SET owner_user_id = NULL WHERE id IN (SELECT id FROM purge_store);
--- Cascades from orders: order_items, order_status_history, coupon_usages, order_refunds, outbox_messages.
+-- Cascades from orders: order_items, order_status_history, coupon_usages, order_refunds, outbox_messages,
+-- order_pos_documents (and from it, order_pos_document_pdfs, order_pos_credit_notes and order_pos_credit_note_pdfs),
+-- order_reversals (and from it,
+-- order_reversal_lines).
 -- Before products (order_items.product_id is RESTRICT) and before users (order_status_history.user_id).
 DELETE FROM orders WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from products: product_images, product_variations, product_variation_attributes, product_sync_mapping,
@@ -1519,6 +1901,7 @@ DELETE FROM products WHERE store_id IN (SELECT id FROM purge_store);
 -- After products: products.brand_id has no cascade (V41).
 DELETE FROM brands WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM spec_filters WHERE store_id IN (SELECT id FROM purge_store);
+-- Cascades from categories: pos_category_mapping (V57).
 DELETE FROM categories WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from attributes: attribute_values.
 DELETE FROM attributes WHERE store_id IN (SELECT id FROM purge_store);
@@ -1534,6 +1917,10 @@ DELETE FROM settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM payment_gateway_configs WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM bank_transfer_settings WHERE store_id IN (SELECT id FROM purge_store);
+-- V56: el correo de la tienda. Las suscripciones y el consumo se exportan antes si la plataforma aún no los cobró.
+DELETE FROM store_mail_usage WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM store_mail_subscriptions WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM store_mail_settings WHERE store_id IN (SELECT id FROM purge_store);
 -- IMP-08 (V38): the POS nonces are keyed by key_id, so they go before the connection; deleting the connection
 -- cascades pos_connection_keys.
 DELETE FROM pos_webhook_receipts WHERE key_id IN (
@@ -1598,7 +1985,8 @@ and `order_items.discount_amount` (GAP-05: IVA is computed after the coupon, and
 spread across the lines so they add up to the order; with tax-inclusive prices the order keeps the gross subtotal and
 the IVA is contained, not added), V36 the access e-mails in the outbox (IMP-06: `outbox_messages.store_id`,
 nullable `order_id`, `user_id` + `token_hash`, the "order XOR user" CHECK), V37 `bank_transfer_settings` (IMP-07: the
-manual payment as a bank transfer, plus `BANK_TRANSFER_UPDATE` in the audit CHECK). Migration comments must stay WIN1252-encodable (no `−` or `Σ`): the local
+manual payment as a bank transfer, plus `BANK_TRANSFER_UPDATE` in the audit CHECK). V56 the store mail service (`mail_plans`, `store_mail_settings`, `store_mail_subscriptions`,
+`store_mail_usage`, the `SALE_DOCUMENT_EMAIL` outbox type and four audit actions). Migration comments must stay WIN1252-encodable (no `−` or `Σ`): the local
 database's client encoding rejects them and Flyway fails.
 `spring.jpa.hibernate.ddl-auto=validate`, so any entity change must be paired with a new Flyway
 migration — **never edit an already-applied one**, add the next number (`V24__...sql`).
@@ -1967,11 +2355,12 @@ stores; steps 8 onward use `tienda-pos`.
 7. **Payment in the panel.** The order is set to `PAID` in its detail page. The stock drops in
    `/admin/products` and the confirmation email arrives.
 8. **The sale reaches the POS double.**
-   - It carries `Bearer <apiKey>`, `X-Company-ID`, `Idempotency-Key=<order>:<company>`, an
-     `X-Request-Id` and the external `product_id`.
+   - It is signed with the store→POS key (the double verifies the `UVO-HMAC-SHA256` signature and `X-Uvo-Key-Id`),
+     with `X-Uvo-Contract: 1`, `X-Company-ID`, `Idempotency-Key=<order>:<company>`, an `X-Request-Id` and the
+     external `product_id`, and is registered once (201).
    - `tienda-panel`'s sale doesn't go out, because that store has no POS link.
 9. **POS stock update.** A signed `stock.updated` shows up on the storefront page and in the panel.
-   Resending the same request gets 401 `REPLAYED_WEBHOOK`.
+   Resending the same request (same nonce) gets 401 (contract §3, rule 3).
 10. **Tracking.** The panel saves a tracking number, and `/track-order` shows it.
 11. **Isolation.**
     - **API:** `tienda-pos`'s token with `Host: tienda-panel.localhost` gets 401.

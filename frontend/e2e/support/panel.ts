@@ -3,7 +3,7 @@
 // Los selectores van por rol, label o texto, como los ve una persona; la app no tiene data-testid.
 
 import { expect, type Locator, type Page } from '@playwright/test'
-import { storeUrl } from './env.ts'
+import { DOUBLES_SMTP_PORT, storeUrl } from './env.ts'
 
 /** Clave de persistencia de la sesión del panel (useAdminAuthStore). */
 export const ADMIN_AUTH_KEY = 'uvostore_admin_auth'
@@ -147,6 +147,21 @@ export async function enableBankTransfer(page: Page, slug: string): Promise<void
   const card = page.locator('[data-slot="card"]').filter({ hasText: 'Transferencia bancaria' })
   await card.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('Transferencia bancaria actualizada')).toBeVisible()
+}
+
+/**
+ * V56. Una tienda parte sin servicio de correo: sin esto, el pedido recibido, la confirmación y la boleta no salen. Usa
+ * el SMTP propio apuntado al doble (sin cifrar: el backend del E2E corre con MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY).
+ */
+export async function configureOwnMail(page: Page, slug: string): Promise<void> {
+  await page.goto(storeUrl(slug, '/admin/settings/mail'))
+  await page.getByLabel('Mi propio servidor de correo (SMTP)').check()
+  await page.getByLabel('Servidor SMTP').fill('127.0.0.1')
+  await page.getByLabel('Puerto').fill(String(DOUBLES_SMTP_PORT))
+  await page.getByLabel('Seguridad').selectOption('NONE')
+  await page.getByLabel('Enviar desde (correo)').fill(`ventas@${slug}.e2e.test`)
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Configuración de correo guardada')).toBeVisible()
 }
 
 export interface PanelProduct {

@@ -38,7 +38,7 @@ public class StoreOnboardingController {
                 request.adminName(), request.adminEmail(), request.businessType(),
                 pos == null ? null : new StoreOnboardingCommand.PosLink(pos.companyId(), pos.companyName(),
                         pos.apiUrl(), pos.outboundKeyId(), pos.outboundSecret(), pos.inboundKeyId(),
-                        pos.inboundSecret())
+                        pos.inboundSecret(), pos.scopes(), pos.contract(), pos.state())
         ));
     }
 

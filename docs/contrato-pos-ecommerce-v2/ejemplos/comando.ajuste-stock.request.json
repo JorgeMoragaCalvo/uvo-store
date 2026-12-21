@@ -1,0 +1,12 @@
+{
+  "command_id": "d2a9f3b1-6c4e-4f8a-9b2d-7e1c3a5f8b62",
+  "actor": {
+    "store": "tiendadejuan",
+    "email": "admin@tiendadejuan.cl"
+  },
+  "product_id": 501,
+  "delta": -2,
+  "reason": "RECUENTO",
+  "note": "Recuento de bodega web",
+  "base_version": 1874
+}

@@ -3,7 +3,7 @@ package org.uvo.uvostore.service.settings;
 public interface SettingsService {
     GeneralSettingsDto getGeneralSettings();
 
-    // Ports SettingsForm::save() — also validates pos_api_token against the "uvp_{digits}_{alnum}"
-    // format and, when valid, upserts the single PosConnection row (id=1) from it, same as Laravel.
+    // Ports SettingsForm::save(). The POS connection's keys (IMP-08, V38) are written here only to
+    // PosConnectionKey through PosConnectionKeyService, never to the plain-text settings table.
     GeneralSettingsDto updateGeneralSettings(GeneralSettingsUpdateRequest command);
 }

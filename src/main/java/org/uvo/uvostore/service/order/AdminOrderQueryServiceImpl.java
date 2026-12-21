@@ -17,7 +17,14 @@ import org.uvo.uvostore.security.TenantContext;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import org.uvo.uvostore.entity.order.OrderPosDocument;
+import org.uvo.uvostore.repository.OrderPosDocumentRepository;
+import org.uvo.uvostore.repository.OrderPosDocumentPdfRepository;
+import org.uvo.uvostore.entity.order.OrderPosDocumentPdf;
+import java.util.HashSet;
+import java.util.Set;
 
 @Service
 public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
@@ -25,12 +32,27 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
     private final OrderRepository orderRepository;
     private final OrderRefundRepository refundRepository;
     private final OutboxMessageRepository outboxRepository;
+    private final OrderPosDocumentRepository posDocumentRepository;
+    private final OrderPosDocumentPdfRepository posDocumentPdfRepository;
+    private final org.uvo.uvostore.repository.OrderPosCreditNoteRepository creditNoteRepository;
+    private final OrderReversalService reversals;
+    private final org.uvo.uvostore.service.pos.PosCreditNotePdfStore creditNotePdfStore;
 
     public AdminOrderQueryServiceImpl(OrderRepository orderRepository, OrderRefundRepository refundRepository,
-                                      OutboxMessageRepository outboxRepository) {
+                                      OutboxMessageRepository outboxRepository,
+                                      OrderPosDocumentRepository posDocumentRepository,
+                                      OrderPosDocumentPdfRepository posDocumentPdfRepository,
+                                      OrderReversalService reversals,
+                                      org.uvo.uvostore.repository.OrderPosCreditNoteRepository creditNoteRepository,
+                                      org.uvo.uvostore.service.pos.PosCreditNotePdfStore creditNotePdfStore) {
+        this.creditNotePdfStore = creditNotePdfStore;
+        this.creditNoteRepository = creditNoteRepository;
         this.orderRepository = orderRepository;
         this.refundRepository = refundRepository;
         this.outboxRepository = outboxRepository;
+        this.posDocumentRepository = posDocumentRepository;
+        this.posDocumentPdfRepository = posDocumentPdfRepository;
+        this.reversals = reversals;
     }
 
     @Override
@@ -74,10 +96,48 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
     @Override
     @Transactional(readOnly = true)
     public AdminOrderDetailDto getById(Long id) {
-        Order order = orderRepository.findById(id)
+        return toDetailDto(ownOrder(id));
+    }
+
+    /**
+     * S12. El documento se pide por su id y el de la orden, y la orden tiene que ser de la tienda del {@code Host}: un
+     * id de otra orden u otra tienda es el mismo 404 que uno que no existe.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PosDocumentPdf getPosDocumentPdf(Long orderId, Long documentId) {
+        Order order = ownOrder(orderId);
+        OrderPosDocument document = posDocumentRepository.findByIdAndOrderId(documentId, order.getId())
+                .orElseThrow(() -> new NoSuchElementException("Documento " + documentId + " no encontrado"));
+        OrderPosDocumentPdf pdf = posDocumentPdfRepository.findById(document.getId())
+                .orElseThrow(() -> new NoSuchElementException("El documento " + documentId + " no tiene PDF"));
+        return new PosDocumentPdf(pdf.getContent(), pdfFileName(order.getOrderNumber(), document));
+    }
+
+    /** Contrato v2 §9. Mismas reglas que {@link #getPosDocumentPdf}: orden de la tienda, documento de la orden. */
+    @Override
+    @Transactional(readOnly = true)
+    public PosDocumentPdf getCreditNotePdf(Long orderId, Long documentId, int reversalSeq) {
+        Order order = ownOrder(orderId);
+        OrderPosDocument document = posDocumentRepository.findByIdAndOrderId(documentId, order.getId())
+                .orElseThrow(() -> new NoSuchElementException("Documento " + documentId + " no encontrado"));
+        byte[] content = creditNotePdfStore.read(document.getId(), reversalSeq)
+                .orElseThrow(() -> new NoSuchElementException("La nota " + reversalSeq + " no tiene PDF"));
+        Long folio = creditNotePdfStore.storedFolio(document.getId(), reversalSeq).orElse(null);
+        String safeOrder = order.getOrderNumber() == null ? "orden"
+                : order.getOrderNumber().replaceAll("[^A-Za-z0-9-]", "");
+        return new PosDocumentPdf(content, "nota-credito-61-" + folio + "-" + safeOrder + ".pdf");
+    }
+
+    static String pdfFileName(String orderNumber, OrderPosDocument document) {
+        String safeOrder = orderNumber == null ? "orden" : orderNumber.replaceAll("[^A-Za-z0-9-]", "");
+        return "documento-" + document.getDocType() + "-" + document.getFolio() + "-" + safeOrder + ".pdf";
+    }
+
+    private Order ownOrder(Long id) {
+        return orderRepository.findById(id)
                 .filter(o -> o.getStore().getId().equals(TenantContext.requireStoreId()))
                 .orElseThrow(() -> new NoSuchElementException("Order " + id + " not found"));
-        return toDetailDto(order);
     }
 
     private Specification<Order> buildSpecification(AdminOrderSearchCriteria criteria) {
@@ -129,8 +189,9 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
     }
 
     private AdminOrderDetailDto toDetailDto(Order order) {
+        Map<Long, OrderReversalService.Remaining> refundable = reversals.remainingByItem(order);
         List<AdminOrderItemDto> items = order.getItems().stream()
-                .map(item -> toItemDto(item, order.isStockShortage()))
+                .map(item -> toItemDto(item, order.isStockShortage(), refundable.get(item.getId())))
                 .toList();
         List<OrderRefundDto> refunds = refundRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
                 .map(this::toRefundDto)
@@ -140,6 +201,7 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
                 order.getId(), order.getOrderNumber(),
                 order.getCustomer() != null ? order.getCustomer().getId() : null,
                 order.getCustomerEmail(), order.getCustomerFirstName(), order.getCustomerLastName(), order.getCustomerPhone(),
+                order.getBuyerTaxId(),
                 order.getStatus().name(), order.getPaymentStatus().name(), order.getFulfillmentStatus().name(),
                 order.getSubtotal(), order.getDiscountAmount(), order.getShippingCost(), order.getTaxAmount(), order.getTotal(),
                 order.getPaymentMethod() == null ? null : order.getPaymentMethod().name(), order.getTrackingNumber(), order.getTrackingUrl(),
@@ -148,8 +210,40 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
                 order.getCustomerNotes(), order.getNotes(), items,
                 order.getCreatedAt(), order.getShippedAt(), order.getDeliveredAt(),
                 refundRepository.totalRefunded(order.getId()), refunds, order.isStockShortage(),
-                order.isTaxIncluded(), order.getShippingMethod(), order.isPickup(), order.getDeliveryDate()
+                order.isTaxIncluded(), order.getShippingMethod(), order.isPickup(), order.getDeliveryDate(),
+                posDocuments(order.getId()),
+                reversals.remainingShipping(order)
         );
+    }
+
+    private List<OrderPosDocumentDto> posDocuments(Long orderId) {
+        List<OrderPosDocument> documents = posDocumentRepository.findByOrderIdOrderByCompanyIdAsc(orderId);
+        if (documents.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = documents.stream().map(OrderPosDocument::getId).toList();
+        Set<Long> withPdf = new HashSet<>(posDocumentPdfRepository.findDocumentIdsWithPdf(ids));
+        Set<String> notesWithPdf = creditNotePdfStore.available(ids);
+        Map<Long, List<OrderPosCreditNoteDto>> notes = creditNoteRepository.findByDocumentIdInOrderByReversalSeqAsc(ids)
+                .stream().collect(java.util.stream.Collectors.groupingBy(n -> n.getDocument().getId(),
+                        java.util.stream.Collectors.mapping(n -> new OrderPosCreditNoteDto(n.getId(),
+                                n.getReversalSeq(), n.getFolio(), n.getStatus(), n.getTotal(), n.getSiiStatus(),
+                                n.getIssuedAt(), n.getErrorMessage(),
+                                n.getFolio() != null && notesWithPdf.contains(org.uvo.uvostore.service.pos
+                                        .PosCreditNotePdfStore.availableKey(n.getDocument().getId(),
+                                                n.getReversalSeq(), n.getFolio()))),
+                                java.util.stream.Collectors.toList())));
+        return documents.stream().map(d -> toPosDocumentDto(d, withPdf.contains(d.getId()),
+                notes.getOrDefault(d.getId(), List.of()))).toList();
+    }
+
+    private static OrderPosDocumentDto toPosDocumentDto(OrderPosDocument d, boolean pdfAvailable,
+                                                        List<OrderPosCreditNoteDto> creditNotes) {
+        return new OrderPosDocumentDto(d.getId(), d.getCompanyId(), d.getSaleId(),
+                d.getDocType() == null ? null : d.getDocType().intValue(),
+                d.getExpectedType() == null ? null : d.getExpectedType().intValue(),
+                d.getFolio(), d.getStatus().name(), d.getSiiStatus(), d.getIssuedAt(), d.getErrorMessage(),
+                d.getUpdatedAt(), pdfAvailable, creditNotes);
     }
 
     private OrderRefundDto toRefundDto(org.uvo.uvostore.entity.order.OrderRefund refund) {
@@ -163,7 +257,7 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
         );
     }
 
-    private AdminOrderItemDto toItemDto(OrderItem item, boolean orderShortage) {
+    private AdminOrderItemDto toItemDto(OrderItem item, boolean orderShortage, OrderReversalService.Remaining refundable) {
         // GAP-03. Una línea sin marca de stock no siempre es una que falta: un producto sin manageStock nunca se
         // descuenta. Y si la orden ya no está bloqueada (se liberó), ninguna falta para el panel.
         boolean missing = orderShortage && !item.isStockApplied()
@@ -171,7 +265,9 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
         return new AdminOrderItemDto(
                 item.getId(), item.getProduct().getId(), item.getProductName(), item.getProductSku(),
                 item.getVariation() != null ? item.getVariation().getId() : null,
-                item.getQuantity(), item.getPrice(), item.getSubtotal(), missing
+                item.getQuantity(), item.getPrice(), item.getSubtotal(), missing,
+                refundable == null ? item.getQuantity() : refundable.quantity(),
+                refundable == null ? java.math.BigDecimal.ZERO : refundable.amount()
         );
     }
 

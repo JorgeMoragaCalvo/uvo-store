@@ -631,6 +631,34 @@ describe('Checkout page', () => {
     })
   })
 
+  // S12. El RUT es opcional y solo sirve para la boleta; uno mal escrito no deja avanzar.
+  it('refuses an invalid RUT for the receipt, and says why', async () => {
+    const user = userEvent.setup()
+    renderCheckout()
+
+    await user.type(screen.getByLabelText('RUT para la boleta (opcional)'), '12.345.678-9')
+    await fillContactStep(user)
+
+    expect(await screen.findByText('Ingresa un RUT válido, por ejemplo 12.345.678-5')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Dirección')).not.toBeInTheDocument()
+  })
+
+  it('sends the RUT for the receipt with the order when the buyer gives one', async () => {
+    const api = (await import('@/services/api')).default
+    const confirmation: OrderConfirmation = { orderId: 1, orderNumber: 'ORD-1', total: 5000 }
+    vi.mocked(api.checkout.createOrder).mockResolvedValue(confirmation)
+
+    const user = userEvent.setup()
+    renderCheckout()
+    await user.type(screen.getByLabelText('RUT para la boleta (opcional)'), '12.345.678-5')
+    await fillContactStep(user)
+    await fillAddressStep(user)
+    await user.click(screen.getByRole('button', { name: /confirmar pedido/i }))
+
+    await vi.waitFor(() => expect(api.checkout.createOrder).toHaveBeenCalled())
+    expect(vi.mocked(api.checkout.createOrder).mock.lastCall?.[0].customer).toMatchObject({ taxId: '12.345.678-5' })
+  })
+
   // En Chile casi nadie conoce su código postal y el envío se cotiza por región y comuna.
   it('lets the buyer order without a postal code', async () => {
     const api = (await import('@/services/api')).default

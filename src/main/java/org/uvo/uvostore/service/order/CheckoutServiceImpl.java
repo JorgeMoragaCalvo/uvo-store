@@ -32,6 +32,7 @@ import org.uvo.uvostore.service.geo.GeoCatalog;
 import org.uvo.uvostore.service.payment.PaymentPlatformPolicy;
 import org.uvo.uvostore.service.outbox.OutboxService;
 import org.uvo.uvostore.service.pos.PosSaleCoverage;
+import org.uvo.uvostore.service.settings.ChileanRut;
 import org.uvo.uvostore.service.settings.SettingValues;
 import org.uvo.uvostore.entity.shipping.ShippingMethod;
 import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
@@ -171,6 +172,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         // después obligaba a decidir dos veces sobre el mismo cupón, y las dos decisiones podían no
         // coincidir. Todo esto va en una transacción: si el checkout falla más abajo, el invitado
         // recién creado se deshace con el resto.
+        String buyerTaxId = buyerTaxId(command.buyerTaxId());
         Customer customer = customerService.findOrCreateGuest(
                 command.customerEmail(), command.customerFirstName(), command.customerLastName(), command.customerPhone());
         customer = customerService.markInvitedIfGuest(customer);
@@ -201,6 +203,9 @@ public class CheckoutServiceImpl implements CheckoutService {
                 // No se vuelve a cotizar ni a reclamar el cupón: la reserva ya es de esta orden, y su total es
                 // el precio que el cliente ve. Tampoco se encola otro acuse de recibo, que mandaría un segundo
                 // "recibimos tu pedido".
+                // S12: el RUT sí se toma del reintento: es un dato de la boleta, no del precio, y la venta todavía
+                // no salió al POS (se manda al confirmar el pago).
+                existing.setBuyerTaxId(buyerTaxId);
                 return new OrderConfirmation(existing.getId(), existing.getOrderNumber(), existing.getTotal());
             }
             // GAP-07: el comprador ve otro total, así que el precio cambió desde el primer intento. Se crea una
@@ -280,6 +285,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setStore(TenantContext.requireCurrent());
         order.setOrderNumber("ORD-" + randomOrderSuffix());
         order.setCustomer(customer);
+        order.setBuyerTaxId(buyerTaxId);
 
         // GAP-05: con precios con IVA incluido, el subtotal se guarda como lo vio el comprador y el IVA queda
         // contenido; así subtotal − descuento + envío da el total, y las líneas suman el subtotal.
@@ -690,5 +696,17 @@ public class CheckoutServiceImpl implements CheckoutService {
                 settingRepository.findByStoreIdAndSettingKey(TenantContext.requireStoreId(), key)
                         .map(Setting::getValue).orElse(null),
                 fallback);
+    }
+
+    /**
+     * S12. El RUT para la boleta, normalizado, o null si no lo dio. Un RUT inválido es un 400 con un mensaje fijo: el
+     * de {@link ChileanRut} repite lo escrito, y un dato personal no va en mensajes de error (contrato v2 §8.1).
+     */
+    static String buyerTaxId(String raw) {
+        try {
+            return ChileanRut.normalize(raw);
+        } catch (BusinessException e) {
+            throw new BusinessException("El RUT para la boleta no es válido. Revisa el número y el dígito verificador.");
+        }
     }
 }

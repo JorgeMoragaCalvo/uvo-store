@@ -98,6 +98,7 @@ public final class ProductionConfigurationRules {
         storage(properties, errors);
         mail(properties, errors);
         swagger(properties, errors);
+        storeSmtpRelay(properties, errors);
         platformNetworks(properties, errors);
         metricsToken(properties, errors, warnings);
         encryptionKey(properties, errors);
@@ -107,6 +108,9 @@ public final class ProductionConfigurationRules {
         if (!bool(properties, "app.pos.enabled", false)) {
             warnings.add("POS_ENABLED=false: la integración con UvoPOS está apagada, así que no se notifica ninguna "
                     + "venta ni se acepta el catálogo del POS. Es lo esperado hasta que POS-1 confirme el contrato.");
+        } else if (text(properties, "app.pos.entitlement.public-keys", "").isBlank()) {
+            warnings.add("POS_ENTITLEMENT_PUBLIC_KEYS está vacío: la tienda no acepta el derecho de uso de AlfozAPI, así "
+                    + "que no aplica el cobro de la suscripción (F3). Copia la llave pública que imprime AlfozAPI.");
         }
         if (text(properties, "app.rate-limit.trusted-proxies", "").isBlank()) {
             warnings.add("RATE_LIMIT_TRUSTED_PROXIES está vacío: si hay un proxy inverso delante, todos los clientes "
@@ -301,6 +305,17 @@ public final class ProductionConfigurationRules {
         if (bool(properties, "app.swagger.enabled", true)) {
             errors.add("SWAGGER_ENABLED no es false: /swagger-ui.html y /v3/api-docs son públicos y publican el mapa "
                     + "completo de la API, incluida la de plataforma. Pon SWAGGER_ENABLED=false.");
+        }
+    }
+
+    /**
+     * V56. El relay local deja que el panel de una tienda apunte su SMTP a la red interna, a cualquier puerto y sin TLS:
+     * es para el doble SMTP del E2E, no para un servidor con tiendas reales.
+     */
+    private static void storeSmtpRelay(PropertyResolver properties, List<String> errors) {
+        if (bool(properties, "app.mail.store-smtp.allow-local-relay", false)) {
+            errors.add("MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY es true: una tienda podría hacer que el servidor abra "
+                    + "conexiones a la red interna con su SMTP. Pon MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY=false.");
         }
     }
 

@@ -102,6 +102,13 @@ public class OrderItem {
     @Column(name = "stock_applied", nullable = false)
     private boolean stockApplied;
 
+    /**
+     * S7 (V53). Unidades de la línea que ya pasaron por una reversa, hayan vuelto a bodega o no. La restauración de
+     * stock de una cancelación o un reembolso total devuelve solo {@code quantity - returnedQuantity}.
+     */
+    @Column(name = "returned_quantity", nullable = false)
+    private int returnedQuantity;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

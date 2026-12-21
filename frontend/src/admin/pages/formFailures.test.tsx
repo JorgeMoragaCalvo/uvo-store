@@ -27,7 +27,11 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
     banners: { getById: vi.fn() },
-    categories: { getById: vi.fn(), list: vi.fn(() => Promise.resolve([])) },
+    categories: {
+      getById: vi.fn(),
+      list: vi.fn(() => Promise.resolve([])),
+      posLink: vi.fn(() => Promise.resolve({ linked: false, canPublish: false, status: null, error: null })),
+    },
     coupons: { getById: vi.fn() },
     products: {
       getById: vi.fn(),

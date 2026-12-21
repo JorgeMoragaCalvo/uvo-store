@@ -4,6 +4,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -79,6 +84,34 @@ public class AdminOrderController {
         return adminOrderQueryService.getById(id);
     }
 
+    /**
+     * S12, contrato v2 §6.7. El PDF del documento que el POS emitió por la venta, tal como la tienda lo trajo. Lleva
+     * el nombre y el RUT del comprador: {@code no-store}, y como descarga, nunca para mostrar dentro de la página.
+     */
+    @GetMapping("/{id}/pos-documents/{documentId}/pdf")
+    @PreAuthorize("hasAuthority('orders.view')")
+    public ResponseEntity<byte[]> posDocumentPdf(@PathVariable Long id, @PathVariable Long documentId) {
+        AdminOrderQueryService.PosDocumentPdf pdf = adminOrderQueryService.getPosDocumentPdf(id, documentId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(pdf.fileName()).build());
+        headers.setCacheControl(CacheControl.noStore());
+        return ResponseEntity.ok().headers(headers).body(pdf.content());
+    }
+
+    /** Contrato v2 §9. El PDF de una nota de crédito de la venta, con las mismas reglas que el de la boleta. */
+    @GetMapping("/{id}/pos-documents/{documentId}/credit-notes/{reversalSeq}/pdf")
+    @PreAuthorize("hasAuthority('orders.view')")
+    public ResponseEntity<byte[]> creditNotePdf(@PathVariable Long id, @PathVariable Long documentId,
+                                                @PathVariable int reversalSeq) {
+        AdminOrderQueryService.PosDocumentPdf pdf = adminOrderQueryService.getCreditNotePdf(id, documentId, reversalSeq);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(pdf.fileName()).build());
+        headers.setCacheControl(CacheControl.noStore());
+        return ResponseEntity.ok().headers(headers).body(pdf.content());
+    }
+
     @PostMapping("/{id}/mark-processing")
     @PreAuthorize("hasAuthority('orders.manage')")
     public AdminOrderDetailDto markProcessing(@PathVariable Long id) {
@@ -145,7 +178,7 @@ public class AdminOrderController {
     @PreAuthorize("hasAuthority('orders.refund')")
     public AdminOrderDetailDto refund(@PathVariable Long id, @RequestBody @jakarta.validation.Valid RefundRequest request,
                                       org.springframework.security.core.Authentication authentication) {
-        refundService.refund(new RefundCommand(id, request.amount(), request.reason(), currentUserId(authentication)));
+        refundService.refund(command(id, request, authentication));
         return adminOrderQueryService.getById(id);
     }
 
@@ -157,7 +190,7 @@ public class AdminOrderController {
     @PreAuthorize("hasAuthority('orders.refund')")
     public AdminOrderDetailDto recordExternalRefund(@PathVariable Long id, @RequestBody @jakarta.validation.Valid RefundRequest request,
                                                     org.springframework.security.core.Authentication authentication) {
-        refundService.recordExternal(new RefundCommand(id, request.amount(), request.reason(), currentUserId(authentication)));
+        refundService.recordExternal(command(id, request, authentication));
         return adminOrderQueryService.getById(id);
     }
 
@@ -171,6 +204,12 @@ public class AdminOrderController {
                                              @RequestBody @jakarta.validation.Valid ResolveRefundRequest request) {
         refundService.resolve(new ResolveRefundCommand(id, refundId, request.outcome(), request.reference(), request.note()));
         return adminOrderQueryService.getById(id);
+    }
+
+    private RefundCommand command(Long id, RefundRequest request,
+                                  org.springframework.security.core.Authentication authentication) {
+        return new RefundCommand(id, request.amount(), request.reason(), currentUserId(authentication),
+                request.returnLines(), Boolean.TRUE.equals(request.returnShipping()), Boolean.TRUE.equals(request.restock()));
     }
 
     private Long currentUserId(org.springframework.security.core.Authentication authentication) {

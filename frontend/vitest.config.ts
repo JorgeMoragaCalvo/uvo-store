@@ -1,9 +1,14 @@
 import path from 'node:path'
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { appVersion } from './app-version.ts'
 
 export default defineConfig({
   plugins: [react()],
+  // VERSION-01: los tests ven la misma versión que el build.
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion()),
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

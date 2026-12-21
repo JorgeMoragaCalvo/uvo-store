@@ -310,6 +310,8 @@ export interface CheckoutCustomer {
   firstName: string
   lastName: string
   phone: string
+  // S12: opcional. Con él la boleta sale a nombre del comprador; sin él, a consumidor final.
+  taxId?: string
 }
 
 export interface CheckoutAddress {
@@ -502,4 +504,23 @@ export interface OrderTracking {
   pickupInstructions: string | null
   // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
   deliveryDate: string | null
+  // S12: las boletas de la compra que emitió el POS. Un error de emisión llega como PENDIENTE.
+  documents: OrderTrackingDocument[]
+}
+
+export interface OrderTrackingDocument {
+  // 999, 39 o 41; null mientras la boleta está pendiente.
+  type: number | null
+  folio: number | null
+  status: 'PENDIENTE' | 'EMITIDO' | 'ANULADO'
+  issuedAt: string | null
+  // Contrato v2 §9: las notas de crédito de las devoluciones; una con error se ve como PENDIENTE.
+  creditNotes?: OrderTrackingCreditNote[]
+}
+
+export interface OrderTrackingCreditNote {
+  folio: number | null
+  status: 'PENDIENTE' | 'EMITIDO'
+  total: number
+  issuedAt: string | null
 }

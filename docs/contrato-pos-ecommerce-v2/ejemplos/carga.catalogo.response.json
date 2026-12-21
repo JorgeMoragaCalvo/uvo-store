@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": [
+    {
+      "client_ref": "uvostore:5:product:12",
+      "type": "simple",
+      "sku": "CAF-001",
+      "barcode": "7801234567890",
+      "name": "Cafe de grano 250 g",
+      "price": 9990,
+      "stock": 7,
+      "linked_product_id": null
+    },
+    {
+      "client_ref": "uvostore:5:variation:88",
+      "type": "variation",
+      "parent_name": "Polera azul",
+      "attributes": {
+        "Talla": "M"
+      },
+      "sku": "POL-AZ-M",
+      "barcode": null,
+      "name": "Polera azul M",
+      "price": 14990,
+      "stock": 4,
+      "linked_product_id": 777
+    }
+  ],
+  "next_cursor": null
+}

@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "data": {
+    "reversal_id": 3021,
+    "reversal_key": "UVO-20261215-0042:12:R1",
+    "sale_id": 90311,
+    "duplicate": false,
+    "document": {
+      "tipo": 61,
+      "folio": 4410,
+      "estado": "PENDIENTE",
+      "referencia": {
+        "tipo": 39,
+        "folio": 128734
+      }
+    },
+    "sale_document": {
+      "tipo": 39,
+      "folio": 128734,
+      "estado": "EMITIDO"
+    },
+    "remaining_total": 13980,
+    "results": [
+      {
+        "product_id": 501,
+        "success": true,
+        "new_stock_web": 6
+      }
+    ]
+  }
+}

@@ -9,9 +9,9 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.uvo.uvostore.config.RecoveryModePolicy;
 
-// One shared SMTP relay for the whole platform (same criterion as Stripe/S3: shared
-// infrastructure, not something each store configures) — see spring.mail.* in
-// application.properties. Same graceful-degradation pattern as every other external
+// The platform's SMTP relay (spring.mail.* in application.properties). Since V56 only the panel's access
+// e-mails come through here; a store's e-mails to its buyers go through StoreMailer, with the store's own SMTP
+// or the platform service. Same graceful-degradation pattern as every other external
 // integration in this project (Chilexpress/Webpay/MercadoPago): if it isn't configured, log and
 // skip instead of throwing, so a caller like checkout or password reset never breaks because mail
 // isn't set up.

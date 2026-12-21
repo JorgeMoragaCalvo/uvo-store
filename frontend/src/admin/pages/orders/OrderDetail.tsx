@@ -11,10 +11,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
+import { downloadBlob } from '@/admin/lib/downloadCsv'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
-import type { AdminOrderDetail, AdminOrderRefund } from '@/admin/types/admin'
+import type {
+  AdminOrderDetail,
+  AdminOrderItem,
+  AdminOrderPosCreditNote,
+  AdminOrderPosDocument,
+  AdminOrderRefund,
+  RefundGoods,
+} from '@/admin/types/admin'
 import { formatDeliveryDate } from '@/utils/deliveryDate'
+import { CREDIT_NOTE_TYPE, documentTitle, documentTypeLabel } from '@/utils/posDocument'
+import { formatRut } from '@/utils/rut'
 
 // G4: REFUNDED no está en ninguna de las dos listas a propósito. Marcarlo a mano dejaba la base
 // diciendo "devuelto" con el dinero cobrado; ahora se llega ahí por la tarjeta de reembolsos, que
@@ -275,6 +285,9 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
               </p>
               <p className="text-muted-foreground">{order.customerEmail}</p>
               {order.customerPhone && <p className="text-muted-foreground">{order.customerPhone}</p>}
+              {order.buyerTaxId && (
+                <p className="text-muted-foreground">RUT boleta: {formatRut(order.buyerTaxId)}</p>
+              )}
             </CardContent>
           </Card>
 
@@ -332,6 +345,10 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
 
           <RefundCard order={order} busy={busy} runAction={runAction} />
 
+          {(order.posDocuments?.length ?? 0) > 0 && (
+            <PosDocumentsCard orderId={order.id} documents={order.posDocuments} />
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Seguimiento</CardTitle>
@@ -354,6 +371,144 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
         </div>
       </div>
     </div>
+  )
+}
+
+const POS_DOCUMENT_STATUS: Record<AdminOrderPosDocument['status'], string> = {
+  PENDIENTE: 'Pendiente',
+  EMITIDO: 'Emitido',
+  ERROR: 'Error de emisión',
+  ANULADO: 'Anulado',
+}
+
+/**
+ * S12. El documento que emitió el POS por la venta web, uno por empresa. Un error de emisión no anula la venta: se
+ * resuelve en el POS (bandeja de FrontPOS), y el aviso siguiente actualiza esta tarjeta.
+ */
+function PosDocumentsCard({ orderId, documents }: { orderId: number; documents: AdminOrderPosDocument[] }) {
+  const [downloading, setDownloading] = useState<number | null>(null)
+  const [downloadingNote, setDownloadingNote] = useState<number | null>(null)
+
+  const downloadNote = async (doc: AdminOrderPosDocument, note: AdminOrderPosCreditNote) => {
+    setDownloadingNote(note.id)
+    try {
+      const blob = await adminApi.orders.getCreditNotePdf(orderId, doc.id, note.reversalSeq)
+      downloadBlob(blob, `nota-credito-61-${note.folio}.pdf`)
+    } catch {
+      toast.error('No se pudo descargar el PDF')
+    } finally {
+      setDownloadingNote(null)
+    }
+  }
+
+  const download = async (doc: AdminOrderPosDocument) => {
+    setDownloading(doc.id)
+    try {
+      const blob = await adminApi.orders.getPosDocumentPdf(orderId, doc.id)
+      downloadBlob(blob, `documento-${doc.type}-${doc.folio}.pdf`)
+    } catch {
+      toast.error('No se pudo descargar el PDF')
+    } finally {
+      setDownloading(null)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Boleta</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {documents.map((doc) => (
+          <div key={doc.id} className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">
+                {doc.type == null
+                  ? `${documentTypeLabel(doc.expectedType)} (${doc.status === 'ANULADO' ? 'no se emitió' : 'por emitir'})`
+                  : documentTitle(doc.type, doc.folio)}
+              </span>
+              <Badge variant={doc.status === 'ERROR' ? 'destructive' : 'secondary'}>
+                {POS_DOCUMENT_STATUS[doc.status] ?? doc.status}
+              </Badge>
+            </div>
+            {doc.siiStatus && doc.siiStatus !== 'NO_APLICA' && (
+              <p className="text-muted-foreground">SII: {doc.siiStatus}</p>
+            )}
+            {doc.issuedAt && (
+              <p className="text-muted-foreground">Emitido el {new Date(doc.issuedAt).toLocaleString('es-CL')}</p>
+            )}
+            {doc.status === 'ERROR' && doc.errorMessage && <p className="text-destructive">{doc.errorMessage}</p>}
+            {documents.length > 1 && <p className="text-xs text-muted-foreground">Empresa POS {doc.companyId}</p>}
+            {doc.pdfAvailable ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={downloading === doc.id}
+                onClick={() => download(doc)}
+              >
+                {downloading === doc.id ? 'Descargando…' : 'Descargar PDF'}
+              </Button>
+            ) : (
+              (doc.status === 'EMITIDO' || doc.status === 'ANULADO') &&
+              doc.folio != null && (
+                <p className="text-xs text-muted-foreground">El PDF todavía se está trayendo del POS.</p>
+              )
+            )}
+            {doc.creditNotes.length > 0 && (
+              // Contrato v2 §9: una nota de crédito por cada devolución de una boleta ya emitida.
+              <div className="mt-2 flex flex-col gap-2 border-t pt-2">
+                <p className="text-xs font-medium uppercase text-muted-foreground">Notas de crédito</p>
+                <ul className="flex flex-col gap-2">
+                  {doc.creditNotes.map((note) => (
+                    <li key={note.id} className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>
+                          {note.folio == null
+                            ? `${documentTypeLabel(CREDIT_NOTE_TYPE)} (por emitir)`
+                            : documentTitle(CREDIT_NOTE_TYPE, note.folio)}
+                        </span>
+                        <Badge variant={note.status === 'ERROR' ? 'destructive' : 'secondary'}>
+                          {POS_DOCUMENT_STATUS[note.status] ?? note.status}
+                        </Badge>
+                      </div>
+                      <p className="text-muted-foreground">
+                        Devolución {note.reversalSeq} · {formatCurrency(note.total)}
+                        {note.siiStatus ? ` · SII: ${note.siiStatus}` : ''}
+                      </p>
+                      {note.issuedAt && (
+                        <p className="text-muted-foreground">
+                          Emitida el {new Date(note.issuedAt).toLocaleString('es-CL')}
+                        </p>
+                      )}
+                      {note.status === 'ERROR' && note.errorMessage && (
+                        <p className="text-destructive">{note.errorMessage}</p>
+                      )}
+                      {note.pdfAvailable ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="self-start"
+                          disabled={downloadingNote === note.id}
+                          onClick={() => downloadNote(doc, note)}
+                        >
+                          {downloadingNote === note.id ? 'Descargando…' : 'Descargar PDF'}
+                        </Button>
+                      ) : (
+                        note.status === 'EMITIDO' &&
+                        note.folio != null && (
+                          <p className="text-xs text-muted-foreground">El PDF todavía se está trayendo del POS.</p>
+                        )
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -454,14 +609,41 @@ function RefundCard({
   // Vacío = todo el saldo, que es lo que el backend entiende por un monto ausente.
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
+  // S7. Por monto (todo el saldo o un monto libre, que no se informa al POS) o eligiendo qué productos vuelven.
+  const [mode, setMode] = useState<'amount' | 'goods'>('amount')
+  const [quantities, setQuantities] = useState<Record<number, string>>({})
+  const [returnShipping, setReturnShipping] = useState(false)
+  const [restock, setRestock] = useState(true)
 
   if (!hasPermission(user, 'orders.refund')) {
     return null
   }
 
   const parsedAmount = amount.trim() === '' ? undefined : Number(amount)
+  const returnable = order.items.filter((item) => item.refundableQuantity > 0)
+  const goodsLines = returnable
+    .map((item) => ({ item, quantity: Number(quantities[item.id] ?? '0') }))
+    .filter((line) => line.quantity !== 0)
+  const goodsInvalidLine = goodsLines.some(
+    (line) => !Number.isInteger(line.quantity) || line.quantity < 0 || line.quantity > line.item.refundableQuantity,
+  )
+  const goodsTotal =
+    goodsLines.reduce((sum, line) => sum + refundShare(line.item, line.quantity), 0) +
+    (returnShipping ? order.refundableShipping : 0)
+  const goods: RefundGoods | undefined =
+    mode === 'goods'
+      ? {
+          lines: goodsLines.map((line) => ({ orderItemId: line.item.id, quantity: line.quantity })),
+          returnShipping,
+          restock,
+        }
+      : undefined
+  const goodsInvalid = mode === 'goods' && (goodsInvalidLine || goodsTotal <= 0 || goodsTotal > remaining)
   const amountInvalid =
-    parsedAmount !== undefined && (Number.isNaN(parsedAmount) || parsedAmount <= 0 || parsedAmount > remaining)
+    mode === 'amount' &&
+    parsedAmount !== undefined &&
+    (Number.isNaN(parsedAmount) || parsedAmount <= 0 || parsedAmount > remaining)
+  const requestAmount = mode === 'amount' ? parsedAmount : undefined
   const canRefund = order.paymentStatus === 'PAID' && remaining > 0
   // GAP-02: lo pendiente ya cuenta en refundedAmount (el backend lo reserva), así que se dice aparte.
   const pendingAmount = order.refunds
@@ -516,17 +698,94 @@ function RefundCard({
 
         {canRefund ? (
           <div className="flex flex-col gap-2 border-t pt-3">
-            <Label htmlFor="refund-amount">Monto (vacío = todo el saldo)</Label>
-            <Input
-              id="refund-amount"
-              inputMode="numeric"
-              placeholder={String(remaining)}
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              // PROD-24b. El mensaje de abajo es de este campo: se marca y se le une.
-              aria-invalid={amountInvalid || undefined}
-              aria-describedby={amountInvalid ? 'refund-amount-error' : undefined}
-            />
+            <div className="flex gap-2" role="group" aria-label="Qué se reembolsa">
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'amount' ? 'default' : 'outline'}
+                aria-pressed={mode === 'amount'}
+                onClick={() => setMode('amount')}
+              >
+                Por monto
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'goods' ? 'default' : 'outline'}
+                aria-pressed={mode === 'goods'}
+                disabled={returnable.length === 0 && order.refundableShipping <= 0}
+                onClick={() => setMode('goods')}
+              >
+                Elegir productos
+              </Button>
+            </div>
+            {mode === 'amount' ? (
+              <>
+                <Label htmlFor="refund-amount">Monto (vacío = todo el saldo)</Label>
+                <Input
+                  id="refund-amount"
+                  inputMode="numeric"
+                  placeholder={String(remaining)}
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  // PROD-24b. El mensaje de abajo es de este campo: se marca y se le une.
+                  aria-invalid={amountInvalid || undefined}
+                  aria-describedby={amountInvalid ? 'refund-amount-error' : 'refund-amount-hint'}
+                />
+                <p id="refund-amount-hint" className="text-xs text-muted-foreground">
+                  Todo el saldo deshace la venta y devuelve el stock. Un monto parcial no devuelve productos ni
+                  cambia la boleta del POS: para eso, elige los productos.
+                </p>
+              </>
+            ) : (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">Qué se devuelve</legend>
+                {returnable.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2">
+                    <Label htmlFor={`refund-qty-${item.id}`} className="font-normal">
+                      {item.productName}{' '}
+                      <span className="text-muted-foreground">
+                        (quedan {item.refundableQuantity}, {formatCurrency(item.refundableAmount)})
+                      </span>
+                    </Label>
+                    <Input
+                      id={`refund-qty-${item.id}`}
+                      className="w-20"
+                      type="number"
+                      min={0}
+                      max={item.refundableQuantity}
+                      inputMode="numeric"
+                      value={quantities[item.id] ?? ''}
+                      placeholder="0"
+                      onChange={(event) => setQuantities({ ...quantities, [item.id]: event.target.value })}
+                    />
+                  </div>
+                ))}
+                {order.refundableShipping > 0 && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={returnShipping}
+                      onChange={(event) => setReturnShipping(event.target.checked)}
+                    />
+                    Devolver el envío ({formatCurrency(order.refundableShipping)})
+                  </label>
+                )}
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={restock} onChange={(event) => setRestock(event.target.checked)} />
+                  La mercadería vuelve a bodega
+                </label>
+                <div className="flex justify-between text-sm font-medium">
+                  <span>A devolver</span>
+                  <span>{formatCurrency(goodsTotal)}</span>
+                </div>
+                {goodsInvalid && (
+                  <p role="alert" className="text-sm text-destructive">
+                    Elige al menos un producto o el envío, sin pasar de las unidades que quedan.
+                  </p>
+                )}
+              </fieldset>
+            )}
             <Label htmlFor="refund-reason">Motivo</Label>
             <Input
               id="refund-reason"
@@ -541,9 +800,9 @@ function RefundCard({
             </p>
             <Button
               variant="destructive"
-              disabled={busy || amountInvalid}
+              disabled={busy || amountInvalid || goodsInvalid}
               onClick={() =>
-                runAction(() => adminApi.orders.refund(order.id, parsedAmount, reason), 'Reembolso realizado')
+                runAction(() => adminApi.orders.refund(order.id, requestAmount, reason, goods), 'Reembolso realizado')
               }
             >
               Reembolsar
@@ -552,10 +811,10 @@ function RefundCard({
               variant="outline"
               // El motivo es obligatorio aquí: es lo único que explica un movimiento que este
               // sistema no hizo y no puede verificar.
-              disabled={busy || amountInvalid || reason.trim() === ''}
+              disabled={busy || amountInvalid || goodsInvalid || reason.trim() === ''}
               onClick={() =>
                 runAction(
-                  () => adminApi.orders.recordExternalRefund(order.id, parsedAmount, reason),
+                  () => adminApi.orders.recordExternalRefund(order.id, requestAmount, reason, goods),
                   'Reembolso externo registrado',
                 )
               }
@@ -576,6 +835,20 @@ function RefundCard({
       </CardContent>
     </Card>
   )
+}
+
+/**
+ * S7. Lo que se devuelve por {@code quantity} unidades de una línea, con la regla del servidor
+ * (OrderReversalService.share): las últimas se llevan todo lo que queda; una parte, su proporción redondeada.
+ */
+function refundShare(item: AdminOrderItem, quantity: number): number {
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    return 0
+  }
+  if (quantity >= item.refundableQuantity) {
+    return item.refundableAmount
+  }
+  return Math.min(item.refundableAmount, Math.round((item.refundableAmount * quantity) / item.refundableQuantity))
 }
 
 /**

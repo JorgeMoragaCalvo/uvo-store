@@ -24,6 +24,11 @@ vi.mock('@/admin/services/adminApi', () => ({
       update: vi.fn(),
       removeImage: vi.fn(),
       removeSizeGuide: vi.fn(),
+      posLink: vi.fn(() => Promise.resolve({ linked: false, canPublish: false, status: null, error: null })),
+      publishToPos: vi.fn(),
+    },
+    products: {
+      posCapabilities: vi.fn(() => Promise.resolve({ createProducts: false, createCategories: false, adjustStock: false })),
     },
   },
 }))

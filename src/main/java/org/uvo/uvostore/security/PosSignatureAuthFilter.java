@@ -25,7 +25,10 @@ import java.util.Optional;
  *
  * <ol>
  *   <li>Con query string, 400: ningún endpoint del contrato la usa.</li>
- *   <li>{@code X-Uvo-Contract} distinto de {@code 1}, 400 {@code UNSUPPORTED_CONTRACT}.</li>
+ *   <li>{@code X-Uvo-Contract} distinto de {@code 1}, 400 {@code UNSUPPORTED_CONTRACT}. Única excepción (S12): en
+ *       {@value #SALE_DOCUMENT_PATH} también vale {@code 2}, porque ese aviso es de la v2 y AlfozAPI lo firma con
+ *       ella. El resto de la v2 no está implementado en la tienda, y aceptar su cabecera en una ruta v1 haría pasar
+ *       un cuerpo de otra forma.</li>
  *   <li>Falta una cabecera, el nonce no tiene el formato, el timestamp se aleja más de 300 s, o el {@code key_id} no
  *       se conoce, está revocado o retirado: 401.</li>
  *   <li>La firma, calculada sobre la ruta cruda y los bytes crudos <b>antes</b> de deserializar, no coincide: 401.</li>
@@ -41,6 +44,17 @@ import java.util.Optional;
 public class PosSignatureAuthFilter extends OncePerRequestFilter {
 
     public static final String CONNECTION_ATTRIBUTE = "posConnection";
+    static final String SALE_DOCUMENT_PATH = "/api/webhooks/pos/sale-document";
+
+    /**
+     * Las rutas de la v2 (contrato §5 y §10): los tres avisos y la carga inicial. Aceptan {@code X-Uvo-Contract: 2};
+     * cualquier otra ruta con {@code 2} sigue siendo 400 {@code UNSUPPORTED_CONTRACT}, porque el resto de la v2 no
+     * está implementado y un cuerpo v2 en una ruta v1 se leería mal.
+     */
+    static final java.util.Set<String> V2_PATHS = java.util.Set.of(SALE_DOCUMENT_PATH,
+            "/api/webhooks/pos/product-state", "/api/webhooks/pos/category-state",
+            "/api/sync/v2/catalog", "/api/sync/v2/links");
+    static final String CONTRACT_V2 = "2";
 
     private final PosConnectionKeyService keys;
     private final PosWebhookReplayGuard replayGuard;
@@ -66,7 +80,7 @@ public class PosSignatureAuthFilter extends OncePerRequestFilter {
             reject(response, HttpServletResponse.SC_BAD_REQUEST, "VALIDATION", "La petición no admite query string");
             return;
         }
-        if (!UvoHmac.CONTRACT_VERSION.equals(request.getHeader(UvoHmac.HEADER_CONTRACT))) {
+        if (!acceptsContract(request.getRequestURI(), request.getHeader(UvoHmac.HEADER_CONTRACT))) {
             reject(response, HttpServletResponse.SC_BAD_REQUEST, "UNSUPPORTED_CONTRACT",
                     "Versión de contrato no admitida");
             return;
@@ -132,6 +146,11 @@ public class PosSignatureAuthFilter extends OncePerRequestFilter {
         } finally {
             LogContext.removeStore();
         }
+    }
+
+    static boolean acceptsContract(String uri, String contract) {
+        return UvoHmac.CONTRACT_VERSION.equals(contract)
+                || (V2_PATHS.contains(uri) && CONTRACT_V2.equals(contract));
     }
 
     private static void unauthorized(HttpServletResponse response, String message) throws IOException {

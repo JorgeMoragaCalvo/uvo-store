@@ -80,6 +80,13 @@ public class Order {
     @Column(name = "customer_phone")
     private String customerPhone;
 
+    /**
+     * S12 (V50). El RUT que el comprador dio para su boleta, normalizado ({@code 12345678-5}); nulo = consumidor final.
+     * Viaja al POS en el bloque {@code buyer} de la venta. Dato personal: nunca a logs ni al seguimiento público.
+     */
+    @Column(name = "buyer_tax_id", length = 12)
+    private String buyerTaxId;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal subtotal;
 

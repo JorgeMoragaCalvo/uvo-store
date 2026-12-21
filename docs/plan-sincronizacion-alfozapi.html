@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sincronización AlfozAPI y uvo-store-e</title>
+<meta name="claude:search" content="Presentación técnica del plan de sincronización bidireccional entre un POS/CRM maestro y una tienda e-commerce multi-tenant. Muestra la arquitectura, los flujos de venta, edición, conflicto y suscripción como carriles, el árbol del documento tributario de la venta web, los estados de mora, los cambios por proyecto filtrables por fase y la hoja de ruta. Estilo de plano de ingeniería con tablas reglas y colores por proyecto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work: a technical brief for the dev team, dense and ordered, decision first
+   IDEA   an engineering drawing set: one sheet per concern, each project with its own ink
+   PICTURE the system map: FrontPOS, AlfozAPI (master), uvo-store-e, browser, with labelled flows
+   COLOUR stone ground, black ink, brick for AlfozAPI, blue for FrontPOS, teal for uvo-store-e
+   TYPE   Schibsted Grotesk throughout, four sizes
+   LAYOUT title across the top, map full width beneath; sheets as bands; stacks below 860px */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#161412);--stone:light-dark(#e7e4df,#211e1b);--panel:light-dark(#ffffff,#1d1a17);
+--ink:light-dark(#151412,#ece8e2);--mute:light-dark(#5a554e,#a9a299);--rule:light-dark(#d3cdc4,#39342f);
+--alf:light-dark(#c8371e,#ff7259);--fp:light-dark(#1f5f99,#73b0ec);--uvo:light-dark(#0e7066,#52c7b8);
+--warn:light-dark(#9a6a00,#f0c35a);--warnbg:light-dark(#fbefcf,#3a2f14);--offbg:light-dark(#f6dcd6,#43201a);--okbg:light-dark(#d9efec,#15312d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);font-weight:800}
+h2{font-size:clamp(24px,2.8vw,32px);font-weight:800;margin-bottom:6px}
+h3{font-size:18px;font-weight:700}
+p{margin:0 0 10px;max-width:72ch}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.stone{background:var(--stone)}
+.lead{font-size:17px;color:var(--mute);max-width:70ch}
+.sub{color:var(--mute);font-size:15px}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);scrollbar-width:none}
+nav.toc a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;padding:8px 12px;border-radius:6px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--stone)}
+@media(max-width:899px){nav.toc{position:static}}
+:focus-visible{outline:2px solid var(--fp);outline-offset:2px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 22px}
+.pill{font-size:13px;font-weight:500;padding:4px 10px;border-radius:99px;border:1px solid var(--rule);background:var(--panel);white-space:nowrap}
+.pill.hot{border-color:var(--alf);color:var(--alf)}
+.alf{--c:var(--alf)}.fp{--c:var(--fp)}.uvo{--c:var(--uvo)}.web{--c:var(--mute)}
+/* system map */
+.map{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,.75fr) minmax(0,1.25fr) minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.6fr) minmax(0,.8fr);align-items:stretch;gap:0}
+.node{background:var(--panel);border:2px solid var(--c);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.node h3{color:var(--c)}
+.node .role{font-size:13px;color:var(--mute);margin-top:-4px}
+.node ul{margin:4px 0 0;padding-left:18px;font-size:14px}
+.node li{margin:2px 0}
+.node.master{border-width:3px;box-shadow:6px 6px 0 color-mix(in srgb,var(--alf) 22%,transparent)}
+.lane{display:flex;flex-direction:column;justify-content:space-around;gap:10px;padding:8px 10px}
+.ar{position:relative;font-size:13px;line-height:1.25;padding-bottom:12px}
+.ar b{display:block;font-weight:700}
+.ar span{color:var(--mute)}
+.ar i{position:absolute;left:0;right:0;bottom:2px;height:2px;background:var(--c)}
+.ar i::after{content:"";position:absolute;top:-5px;border:6px solid transparent}
+.ar.r i::after{right:-2px;border-left:9px solid var(--c);border-right:0}
+.ar.l i::after{left:-2px;border-right:9px solid var(--c);border-left:0}
+.below{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,.75fr) minmax(0,1.25fr) minmax(0,3.7fr);margin-top:14px;gap:0;align-items:start}
+.sii{grid-column:1;border:2px dashed var(--rule);border-radius:10px;padding:10px 12px;font-size:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:0;margin-top:22px;border-top:2px solid var(--ink)}
+.figs div{padding:12px 14px 4px 0;border-right:1px solid var(--rule);padding-left:14px}
+.figs div:first-child{padding-left:0}
+.figs div:last-child{border-right:0}
+.figs strong{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mute)}
+@media(max-width:860px){
+.map,.below{grid-template-columns:minmax(0,1fr)}
+.lane{flex-direction:row;flex-wrap:wrap;padding:10px 4px;justify-content:flex-start}
+.ar{padding:0 0 0 22px;flex:1 1 14em}
+.ar i{display:none}
+.ar.r::before,.ar.l::before{position:absolute;left:0;top:0;font-weight:800;color:var(--c)}
+.ar.r::before{content:"↓"}.ar.l::before{content:"↑"}
+.map .lane.skip{display:none}
+}
+/* decisions */
+.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:14px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.card .n{font-weight:800;font-size:28px;color:var(--alf);line-height:1}
+.card h3{margin:8px 0 6px}
+.card p{font-size:15px;color:var(--mute);margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+thead th{border-bottom:2px solid var(--ink);font-size:14px}
+.scroll{overflow-x:auto}
+.own{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap;color:var(--c)}
+.own::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+/* swimlanes */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.tabs button,.chips button{font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true],.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.swim{min-width:680px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);
+background-image:linear-gradient(to right,transparent calc(12.5% - .5px),var(--rule) calc(12.5% - .5px),var(--rule) calc(12.5% + .5px),transparent calc(12.5% + .5px),transparent calc(37.5% - .5px),var(--rule) calc(37.5% - .5px),var(--rule) calc(37.5% + .5px),transparent calc(37.5% + .5px),transparent calc(62.5% - .5px),var(--rule) calc(62.5% - .5px),var(--rule) calc(62.5% + .5px),transparent calc(62.5% + .5px),transparent calc(87.5% - .5px),var(--rule) calc(87.5% - .5px),var(--rule) calc(87.5% + .5px),transparent calc(87.5% + .5px))}
+.swh{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:2px solid var(--ink);background:var(--panel);border-radius:10px 10px 0 0}
+.swh div{text-align:center;font-weight:700;padding:10px 6px;color:var(--c);font-size:15px}
+.step{position:relative;height:66px}
+.step .no{position:absolute;left:6px;top:6px;font-size:12px;font-weight:700;color:var(--mute)}
+.step .bar{position:absolute;top:36px;height:2px;background:var(--c)}
+.step .bar::after{content:"";position:absolute;top:-5px;border:6px solid transparent}
+.step .bar.r::after{right:-2px;border-left:9px solid var(--c);border-right:0}
+.step .bar.l::after{left:-2px;border-right:9px solid var(--c);border-left:0}
+.step .lab{position:absolute;top:6px;font-size:13px;line-height:1.2;text-align:center;padding:0 6px;background:var(--panel);transform:translateX(-50%);max-width:46%}
+.step .self{position:absolute;top:10px;transform:translateX(-50%);width:23%;font-size:13px;line-height:1.25;border:1.5px solid var(--c);border-radius:8px;padding:6px 8px;background:color-mix(in srgb,var(--c) 9%,var(--panel));text-align:center}
+.step.tall{height:84px}
+.flownote{margin-top:12px;font-size:15px;color:var(--mute)}
+/* document tree */
+.tree{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:18px;margin-top:18px}
+.root{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.box{background:var(--panel);border:1.5px solid var(--rule);border-radius:10px;padding:12px 14px}
+.box.key{border:2px solid var(--alf)}
+.arrow{font-weight:800;color:var(--mute)}
+.branch{position:relative;background:var(--panel);border:2px solid var(--c);border-radius:12px;padding:16px}
+.branch h3{color:var(--c);display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--c);color:var(--bg);letter-spacing:0}
+.branch ul{padding-left:18px;margin:8px 0 0;font-size:15px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:12px 0}
+.doc{border:1.5px solid var(--c);border-radius:8px;padding:10px;text-align:center}
+.doc strong{display:block;font-size:30px;font-weight:800;color:var(--c);line-height:1.05}
+.doc span{font-size:13px;color:var(--mute)}
+.q{font-size:14px;font-weight:700;margin-top:6px}
+.rev{margin-top:16px}
+/* states */
+.states{min-width:760px}
+.states td,.states th{text-align:center;font-size:14px;padding:10px 6px}
+.states th:first-child,.states td:first-child{text-align:left;font-weight:700;width:9em}
+.st-ok{background:var(--okbg)}.st-lim{background:var(--warnbg)}.st-off{background:var(--offbg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--b)}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:16px;margin-top:18px}
+/* lifecycle */
+.life{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+.life .s{padding:8px 12px;border-radius:8px;border:1.5px solid var(--rule);background:var(--panel);font-weight:700;font-size:14px;white-space:nowrap}
+.life .s.on{border-color:var(--uvo);color:var(--uvo)}
+.life .s.cut{border-color:var(--alf);color:var(--alf)}
+.scopes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.scopes code{font-size:13px}
+/* project changes */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 18px}
+.proj{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.pcol{border-top:4px solid var(--c);background:var(--panel);border-radius:0 0 10px 10px;padding:14px 14px 6px;border-left:1px solid var(--rule);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.pcol h3{color:var(--c)}
+.pcol .cnt{font-size:13px;color:var(--mute);margin:2px 0 8px}
+.it{padding:9px 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:6px;transition:opacity .2s}
+.it .id{font-weight:800;color:var(--c);font-size:14px}
+.it .tx{font-size:14.5px;line-height:1.4}
+.it .ph{display:inline-block;font-size:12px;font-weight:700;border:1px solid var(--rule);border-radius:5px;padding:0 6px;margin-left:4px;color:var(--mute);white-space:nowrap}
+.it .rk{display:inline-block;font-size:12px;font-weight:700;border-radius:5px;padding:0 6px;margin-left:4px;background:var(--offbg);color:var(--alf);white-space:nowrap}
+.it.dim{opacity:.22}
+.it.hide{display:none}
+@media(max-width:960px){.proj{grid-template-columns:minmax(0,1fr)}}
+/* roadmap */
+.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;align-items:center;margin-top:18px}
+.rph{background:var(--panel);border:2px solid var(--ink);border-radius:10px;padding:12px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);width:100%}
+.rph:hover{background:var(--stone)}
+.rph b{display:block;font-size:22px;font-weight:800}
+.rph span{font-size:14px;color:var(--mute)}
+.rph.crit{border-color:var(--alf)}
+.rph.crit b{color:var(--alf)}
+.rcol{display:flex;flex-direction:column;gap:10px;padding:0 0 0 22px;position:relative}
+.rcol::before{content:"→";position:absolute;left:3px;top:50%;transform:translateY(-50%);font-weight:800;color:var(--mute)}
+.rcol:first-child{padding-left:0}
+.rcol:first-child::before{content:none}
+.f5{grid-column:3/5;margin:12px 0 0 22px;border:2px dashed var(--fp);border-radius:10px;padding:10px 12px;font-size:14px;background:color-mix(in srgb,var(--fp) 8%,var(--panel));cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.f5 b{color:var(--fp)}
+@media(max-width:860px){.road{grid-template-columns:minmax(0,1fr)}.rcol{padding:16px 0 0}.rcol::before{content:"↓";left:50%;top:-4px;transform:none}.rcol:first-child{padding-top:0}.f5{grid-column:auto;margin:14px 0 0}}
+.crit-list{margin-top:18px}
+.stack td.c{white-space:normal}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.qs{counter-reset:q;list-style:none;padding:0;margin:14px 0 0}
+.qs li{counter-increment:q;padding:12px 0 12px 44px;border-top:1px solid var(--rule);position:relative}
+.qs li::before{content:counter(q);position:absolute;left:0;top:10px;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;display:grid;place-items:center;font-size:14px}
+.copy{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);cursor:pointer;margin-top:14px}
+.nw{white-space:nowrap}
+footer{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;font-weight:700;color:var(--mute)}.stack td:empty{display:none}.split{grid-template-columns:minmax(0,1fr)}.tree{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<nav class="toc" aria-label="Secciones"><div class="wrap">
+<a href="#mapa">Mapa</a><a href="#decisiones">Decisiones</a><a href="#datos">Quién manda</a><a href="#flujos">Flujos</a><a href="#documento">Documento</a><a href="#suscripcion">Suscripción</a><a href="#seguridad">Seguridad</a><a href="#cambios">Cambios por proyecto</a><a href="#fases">Fases</a><a href="#riesgos">Riesgos</a><a href="#consenso">Para decidir</a>
+</div></nav>
+
+<header class="band stone" id="mapa"><div class="wrap">
+<h1>Sincronización AlfozAPI ⇄ uvo-store-e</h1>
+<div class="meta">
+<span class="pill hot">Propuesta: sin código todavía</span>
+<span class="pill">10-dic-2026</span>
+<span class="pill">Contrato v1 → v2 bidireccional</span>
+<span class="pill">7 fases, F0 primero</span>
+</div>
+<p class="lead">AlfozAPI es el maestro de catálogo, stock y documentos. La tienda edita, pero sus cambios viajan como comandos con versión, y AlfozAPI los aplica o los rechaza por conflicto. La suscripción llega a la tienda como un derecho de uso firmado. Nada se pierde en silencio y nada se aplica dos veces.</p>
+
+<div class="map" style="margin-top:24px" role="img" aria-label="Mapa del sistema: FrontPOS configura AlfozAPI; AlfozAPI y uvo-store-e intercambian eventos, comandos, ventas y el derecho de uso, firmados con HMAC; uvo-store-e sirve la tienda y el panel.">
+<div class="node fp"><h3>FrontPOS</h3><div class="role">Consola de la empresa (Next.js)</div>
+<ul><li>Activar, pausar, revocar</li><li>Bodegas web</li><li>Modo de precio</li><li>Tipo de documento</li><li>Bandeja «por emitir»</li></ul></div>
+<div class="lane fp"><div class="ar r"><b>configura</b><span>JWT de usuario + reautenticación</span><i></i></div></div>
+<div class="node alf master"><h3>AlfozAPI</h3><div class="role">Maestro (Spring Boot + PostgreSQL)</div>
+<ul><li>Catálogo y precio web</li><li>Kardex: el único libro de stock</li><li>Documento: 999, 39 o 41</li><li>Suscripción → derecho de uso</li><li>Llaves y permisos por empresa</li><li>Trigger + <code>ecommerce_outbox</code></li></ul></div>
+<div class="lane">
+<div class="ar r alf"><b>eventos: estado + versión</b><span>stock_web · precio · catálogo</span><i></i></div>
+<div class="ar l uvo"><b>comandos con <code>base_version</code></b><span>crear · editar · baja · ajuste</span><i></i></div>
+<div class="ar l uvo"><b>ventas y reversas</b><span>Idempotency-Key</span><i></i></div>
+<div class="ar r alf"><b>derecho de uso</b><span>JWS Ed25519 · empuje + consulta 15 min</span><i></i></div>
+</div>
+<div class="node uvo"><h3>uvo-store-e</h3><div class="role">Tienda multi-tenant (Spring Boot 4)</div>
+<ul><li>Aplica por versión (<code>PosCatalogWriter</code>)</li><li>Outbox <code>pos</code> + <code>pos-catalog</code></li><li><code>billing_state</code></li><li>Conciliación 15 min y nocturna</li><li>Permisos POS en el panel</li></ul></div>
+<div class="lane uvo skip"><div class="ar r"><b>sirve</b><span>estado efectivo</span><i></i></div></div>
+<div class="node web"><h3>Navegador</h3><div class="role">Comprador y admin</div><ul><li>Tienda</li><li>Panel</li><li>503 si suspendida</li></ul></div>
+</div>
+<div class="below">
+<div class="sii"><b>SII</b><br><span class="sub">Recibe la 39 y la 41. La 999 no viaja.</span></div>
+<div></div>
+<div class="sub" style="padding:0 12px;font-size:14px">↙ AlfozAPI emite los DTE con su certificado y CAF (<code>DteEmissionService</code>)</div>
+<div class="sub" style="padding:0 12px;font-size:14px">Todo el tráfico de máquina va firmado con <b>UVO-HMAC-SHA256</b>: una llave por empresa y por dirección, nonce, ventana de 300 s y rotación con 7 días de solape.</div>
+</div>
+
+<div class="figs">
+<div><strong>&lt; 5 s</strong><span>p95 de una venta de mostrador al stock de la tienda</span></div>
+<div><strong>0</strong><span>divergencias sin explicar después de conciliar</span></div>
+<div><strong>48 h</strong><span>de reintentos antes de pasar a revisión humana</span></div>
+<div><strong>72 h</strong><span>de gracia si AlfozAPI no responde; nunca apaga la tienda</span></div>
+</div>
+</div></header>
+
+<section class="band" id="decisiones"><div class="wrap">
+<h2>Cinco decisiones sostienen todo lo demás</h2>
+<p class="sub">Si el equipo cambia una de estas, cambia el plan entero. Conviene acordarlas primero.</p>
+<div class="grid5" id="dec"></div>
+</div></section>
+
+<section class="band stone" id="datos"><div class="wrap">
+<h2>Cada dato tiene un solo dueño</h2>
+<p class="sub">El otro lado puede editarlo, pero por comando, nunca escribiendo directo en su base.</p>
+<div class="scroll" style="margin-top:14px"><table class="stack">
+<thead><tr><th>Dato</th><th>Manda</th><th>Edición desde el otro lado</th></tr></thead>
+<tbody id="own"></tbody></table></div>
+</div></section>
+
+<section class="band" id="flujos"><div class="wrap">
+<h2>Los flujos, paso a paso</h2>
+<p class="sub">Elige un flujo. Cada flecha es una llamada; cada recuadro, lo que pasa dentro de un sistema.</p>
+<div class="tabs" role="group" aria-label="Flujo" id="tabs"></div>
+<div class="scroll"><div class="swim" id="swim">
+<div class="swh"><div class="fp">FrontPOS</div><div class="alf">AlfozAPI</div><div class="uvo">uvo-store-e</div><div class="web">Navegador</div></div>
+<div id="steps"></div>
+</div></div>
+<p class="flownote" id="fnote"></p>
+</div></section>
+
+<section class="band stone" id="documento"><div class="wrap">
+<h2>Documento de la venta web: Boleta 999 por defecto, 39 o 41 cuando el admin lo decida</h2>
+<p class="sub">El administrador de la empresa lo cambia en FrontPOS en cualquier momento. El cambio vale para las ventas siguientes y queda auditado.</p>
+<div class="tree">
+<div class="root"><div class="box">Venta web registrada en AlfozAPI<br><span class="sub">venta + kardex + idempotencia</span></div><span class="arrow">→</span><div class="box key"><code>tipo_documento_web</code> de la conexión</div></div>
+<div class="branch alf"><h3>Boleta 999 <span class="tag">por defecto</span></h3>
+<div class="split" style="grid-template-columns:1fr"><div class="doc"><strong>999</strong><span>boleta interna no afecta</span></div></div>
+<ul><li><b>No llega al SII.</b></li><li>Nace en la misma transacción que la venta: un reintento no tiene nada que duplicar.</li><li>Folio con secuencia por empresa (hoy es <code>currentTimeMillis()</code>).</li><li>FrontPOS advierte que el cumplimiento tributario es de la empresa.</li></ul></div>
+<div class="branch fp"><h3>DTE <span class="tag">al cambiar</span></h3>
+<div class="q">¿Alguna línea es afecta? (<code>Producto.exentoIva</code>)</div>
+<div class="split"><div class="doc"><strong>39</strong><span>Sí: boleta electrónica (los exentos van como monto exento)</span></div><div class="doc"><strong>41</strong><span>No, todas exentas: boleta exenta</span></div></div>
+<div class="q">Modo de emisión</div>
+<div class="split"><div class="doc" style="text-align:left"><b>Automático</b><br><span>cola de emisión en AlfozAPI</span></div><div class="doc" style="text-align:left"><b>Manual</b><br><span>bandeja «Ventas web por emitir»</span></div></div>
+<ul><li>Registrar y emitir son dos pasos: <code>UNIQUE (venta_id)</code> impide dos boletas.</li><li>Antes de permitir el cambio, FrontPOS comprueba los CAF vigentes de 39 (y de 41).</li><li>Si falla la emisión, la venta sigue en pie y queda <code>ERROR</code> en la bandeja.</li></ul></div>
+</div>
+<div class="scroll rev"><table class="stack">
+<thead><tr><th>Cuando la tienda reembolsa</th><th>Con 999</th><th>Con 39 o 41 emitida</th><th>Con DTE aún pendiente</th></tr></thead>
+<tbody><tr><td>Reversa (<code>/orders/external/{clave}/reversal</code>)</td><td>Se anula el comprobante interno</td><td>Nota de crédito 61, automática o a la bandeja</td><td>Se cancela la emisión; no se emite nada</td></tr>
+<tr><td>Aviso a la tienda</td><td colspan="3"><code>sale.document_issued</code> con tipo, folio y PDF; se muestra en la orden y el seguimiento</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band" id="suscripcion"><div class="wrap">
+<h2>La mora presiona al comerciante antes de tocar a sus compradores</h2>
+<p class="sub">Estados de la tienda según la suscripción en AlfozAPI. Los plazos son configurables. El POS de mostrador conserva su corte actual.</p>
+<div class="scroll" style="margin-top:14px"><table class="states">
+<thead><tr><th></th><th>ACTIVA</th><th>AVISO</th><th>RESTRINGIDA<br><span class="sub">MOROSA días 1–7</span></th><th>SUSPENDIDA<br><span class="sub">más de 7 días</span></th><th>BAJA<br><span class="sub">CANCELADA</span></th><th>Retención<br><span class="sub">3 meses, configurable</span></th></tr></thead>
+<tbody>
+<tr><td>Tienda pública</td><td class="st-ok">Normal</td><td class="st-ok">Normal</td><td class="st-ok">Sigue vendiendo</td><td class="st-off">503 + Retry-After</td><td class="st-off">Fuera de línea</td><td class="st-off">Fuera de línea, datos intactos</td></tr>
+<tr><td>Panel</td><td class="st-ok">Normal</td><td class="st-lim">Franja con enlace de pago</td><td class="st-lim">Solo «Regulariza»</td><td class="st-lim">Solo regularizar</td><td class="st-off">Sin acceso</td><td class="st-lim">Exportación a pedido</td></tr>
+<tr><td>Sincronización</td><td class="st-ok">Normal</td><td class="st-ok">Normal</td><td class="st-ok">Normal</td><td class="st-lim">Solo lo pendiente</td><td class="st-off">Detenida</td><td class="st-off">Al vencer: purga manual (PROD-23)</td></tr>
+</tbody></table></div>
+<div class="legend"><span style="--b:var(--okbg)">funciona</span><span style="--b:var(--warnbg)">limitado</span><span style="--b:var(--offbg)">cortado</span></div>
+<div class="cols2">
+<div class="card"><h3>Nunca se bloquea</h3><p>Callbacks de pago de compras ya hechas, reembolsos y envío al POS de ventas ya cobradas, en cualquier estado.</p></div>
+<div class="card"><h3>Si AlfozAPI se cae</h3><p>La tienda conserva el último derecho de uso 72 h más allá de su vencimiento. Después pasa a RESTRINGIDA, nunca a SUSPENDIDA.</p></div>
+<div class="card"><h3>Al pagar</h3><p><code>CobranzaService</code> vuelve a ACTIVA, sale un derecho de uso nuevo y la tienda vuelve en segundos, sin soporte.</p></div>
+<div class="card"><h3>Retención de 3 meses</h3><p>Global en Admin SaaS, con excepción por empresa. Avisos a 30 y 7 días. Al vencer, una persona ejecuta la purga con confirmación; nunca un job. El historial de ventas de AlfozAPI no se purga.</p></div>
+</div>
+</div></section>
+
+<section class="band stone" id="seguridad"><div class="wrap">
+<h2>AlfozAPI habilita, limita y corta</h2>
+<p class="sub">La tienda nunca se autoconecta. Ninguna persona ve un secreto: las llaves viajan de máquina a máquina por red privada.</p>
+<div class="life" aria-label="Ciclo de vida de la conexión">
+<span class="s">SIN_CONEXION</span><span class="arrow">→</span><span class="s">PROVISIONANDO</span><span class="arrow">→</span><span class="s">VINCULANDO</span><span class="arrow">→</span><span class="s on">ACTIVA</span><span class="arrow">⇄</span><span class="s">PAUSADA</span><span class="arrow">→</span><span class="s cut">REVOCADA</span>
+</div>
+<div class="cols2">
+<div class="card"><h3>Llaves</h3><p>Generadas por AlfozAPI, una por empresa y por dirección, cifradas en base. Rotación con un botón y 7 días de solape; revocación inmediata.</p></div>
+<div class="card"><h3>Permisos por llave</h3><p>El administrador elige qué puede hacer la tienda.</p><div class="scopes"><code>catalog:read</code><code>catalog:write</code><code>precio_pos</code><code>stock:adjust</code><code>orders:write</code><code>orders:read</code><code>entitlement:read</code></div></div>
+<div class="card"><h3>Editar el maestro pide dos llaves</h3><p>La conexión concede <code>catalog:write</code>, <b>y</b> la persona es administrador o tiene <code>pos_catalog.manage</code> (<code>pos_stock.manage</code> para stock). AlfozAPI registra al actor como <code>tienda:&lt;slug&gt;/&lt;correo&gt;</code>.</p></div>
+<div class="card"><h3>Cerrado por defecto</h3><p>Cadena propia <code>/api/v1/integraciones/ecommerce/**</code>, 404 fuera de la lista, IPs permitidas, límite de tasa, <code>X-Company-ID</code> atado a la llave y RUT de la empresa igual al de la tienda.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="cambios"><div class="wrap">
+<h2>Qué cambia en cada proyecto</h2>
+<p class="sub">Filtra por fase para ver qué toca cada equipo en cada etapa. Las marcas rojas son los cambios con más riesgo.</p>
+<div class="chips" role="group" aria-label="Fase" id="chips"></div>
+<div class="proj" id="proj"></div>
+</div></section>
+
+<section class="band stone" id="fases"><div class="wrap">
+<h2>Hoja de ruta: la protección de datos va primero</h2>
+<p class="sub">Haz clic en una fase para ver sus cambios arriba. F3 y F4 pueden ir en paralelo; F5 acompaña a F2, F3 y F4.</p>
+<div class="road" id="road"></div>
+<div class="scroll crit-list"><table class="stack">
+<thead><tr><th>Fase</th><th>Criterio de aceptación</th></tr></thead><tbody id="crit"></tbody></table></div>
+</div></section>
+
+<section class="band" id="riesgos"><div class="wrap">
+<h2>Riesgos y cómo se cubren</h2>
+<div class="scroll" style="margin-top:14px"><table class="stack">
+<thead><tr><th>Riesgo</th><th>Mitigación</th></tr></thead><tbody id="risk"></tbody></table></div>
+</div></section>
+
+<section class="band stone" id="consenso"><div class="wrap">
+<h2>Para decidir en la reunión</h2>
+<p class="sub">Lo ya decidido por el negocio está en la tabla. Las preguntas de abajo son las que el equipo tiene que cerrar antes de empezar la fase 0.</p>
+<div class="scroll" style="margin-top:14px"><table class="stack">
+<thead><tr><th>#</th><th>Tema</th><th>Decisión tomada</th></tr></thead><tbody id="done"></tbody></table></div>
+<ol class="qs" id="qs"></ol>
+<button class="copy" id="copy" type="button">Copiar las preguntas</button> <span class="sub" id="copied" role="status"></span>
+<details><summary>Lo que ya existe en uvo-store-e y se reutiliza</summary>
+<ul><li>Firma <code>UVO-HMAC-SHA256</code>, llaves por dirección con rotación y revocación (V38).</li><li>Antirreplay por nonce, recepción ordenada por versión (POS-3), conciliación (POS-4), variantes (POS-5).</li><li>Venta al POS por outbox, idempotente (PROD-13b), y alta de tienda desde el POS (POS-6, hay que alinearla con V38).</li><li>Estados de tienda y callbacks que pasan aunque esté suspendida (PROD-23).</li></ul></details>
+</div></section>
+
+<footer class="band"><div class="wrap">
+Fuente: <code>docs/plan-sincronizacion-alfozapi.md</code>, con el detalle de cada punto. Contrato vigente: <code>docs/contrato-pos-ecommerce.md</code> v1. Borrador de la v2: <code>docs/contrato-pos-ecommerce-v2.md</code>.
+</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const dec=[
+["D1","AlfozAPI es el registro maestro","La tienda edita por comando, con la versión que vio. AlfozAPI aplica o responde conflicto. Nadie pisa a nadie."],
+["D2","El stock es un libro, no un número","La tienda manda movimientos (venta, reversa, ajuste con motivo), nunca un saldo. AlfozAPI publica stock_web con versión."],
+["D3","Outbox en los dos lados","Cada cambio se graba en la misma transacción que el hecho y se entrega firmado, con reintentos. Un reinicio no pierde nada."],
+["D4","Eventos que llevan el estado","«El producto 777 quedó así, versión 41». Treinta cambios seguidos salen como uno; un evento viejo se descarta solo."],
+["D5","Derecho de uso firmado","La suscripción viaja como un token Ed25519 con vencimiento. Nadie puede reactivar una tienda tocando su base."]];
+$('#dec').innerHTML=dec.map(d=>`<div class="card"><div class="n">${d[0]}</div><h3>${d[1]}</h3><p>${d[2]}</p></div>`).join('');
+
+const own=[
+["SKU, código de barras, nombre","alf","Comando"],
+["Precio web (según el modo: POS, lista o propio)","alf","Comando a la fuente del modo; en modo POS pide <code>precio_pos</code>"],
+["Exento de IVA, impuesto adicional","alf","Comando, solo con permiso"],
+["Categoría (nombre, activa)","alf","Comando; la jerarquía es solo de la tienda"],
+["Activo o descontinuado","alf","Comando de baja o reactivación (bajas lógicas)"],
+["Movimientos de stock (kardex)","alf","Movimientos, nunca un saldo"],
+["stock_web publicado","alf","Solo lectura en la tienda"],
+["Costo, margen, lotes, proveedores, recetas","alf","No viaja"],
+["Descripción larga, imágenes, slug, SEO, destacados, variantes","uvo","No viaja"],
+["Pagos, cupones, envío, clientes web","uvo","Solo dentro de la venta"]];
+const nm={alf:"AlfozAPI",uvo:"uvo-store-e"};
+$('#own').innerHTML=own.map(o=>`<tr><td>${o[0]}</td><td><span class="own ${o[1]}">${nm[o[1]]}</span></td><td>${o[2]}</td></tr>`).join('');
+
+/* lanes: 0 FrontPOS, 1 AlfozAPI, 2 uvo-store-e, 3 navegador */
+const flows={
+"Venta en mostrador":{c:"alf",s:[[0,1,"Venta en caja"],[1,1,"Descuento atómico; el trigger marca el producto"],[1,1,"Despachador cada 2 s compacta: estado + v41"],[1,2,"product.updated {stock_web, precio, v41} firmado"],[2,2,"Aplica solo si v41 es más nueva"],[2,3,"Stock al día en la tienda (p95 < 5 s)"]],n:"Si el evento llega repetido o atrasado, la versión lo descarta. Si se pierde, la conciliación de 15 minutos lo recupera."},
+"Venta web":{c:"uvo",s:[[3,2,"El comprador paga"],[2,2,"markPaid + fila de outbox en la misma transacción"],[2,1,"POST /orders/external · Idempotency-Key"],[1,1,"Venta + kardex + Boleta 999 (o DTE pendiente)"],[1,2,"200 con el stock resultante"],[1,2,"sale.document_issued {tipo, folio, PDF}"],[2,3,"Folio y PDF en la orden y el seguimiento"]],n:"Un reintento con la misma clave devuelve la misma venta. Sin stock en la bodega web, AlfozAPI responde 422 y la orden queda marcada sin stock."},
+"Edición en la tienda":{c:"uvo",s:[[3,2,"Admin con pos_catalog.manage cambia el precio"],[2,1,"PATCH /products/777 {base_version 41, command_id}"],[1,1,"41 = actual: aplica, pasa a v42 y audita al actor"],[1,2,"200 {version 42}"],[2,3,"«Guardado» (≈300 ms)"],[1,2,"El evento v42 llega después y se descarta"]],n:"Si AlfozAPI no responde en 3 s, el comando queda en el outbox pos-catalog y el producto muestra «Pendiente de sincronizar». El comprador sigue viendo el último valor confirmado."},
+"Conflicto":{c:"alf",s:[[0,1,"Alguien cambia el nombre en el POS → v42"],[3,2,"El admin abrió la ficha en v41 y cambia el precio"],[2,1,"PATCH con base_version 41"],[1,2,"409 VERSION_CONFLICT + estado v42"],[2,2,"Campos distintos: fusión de tres vías y reintento con base 42"],[2,3,"Mismo campo: «Tu cambio» o «Cambio del POS», elige el admin"]],n:"Nunca se elige en silencio. Lo que no se puede fusionar llega a una persona."},
+"Mora y pago":{c:"alf",s:[[1,1,"CobranzaService marca MOROSA"],[1,2,"PUT /entitlement · JWS {RESTRINGIDA, seq, exp 24 h}"],[2,2,"Verifica firma y seq; aplica el estado más restrictivo"],[2,3,"Panel: solo «Regulariza»; la tienda sigue vendiendo"],[0,1,"El cliente paga su suscripción"],[1,2,"Derecho de uso ACTIVA: la tienda vuelve en segundos"]],n:"Además del empuje, la tienda consulta cada 15 minutos. Un token con seq más viejo se rechaza."}};
+const lc=["fp","alf","uvo","web"];
+let cur=Object.keys(flows)[0];
+const drawFlow=()=>{
+ $('#tabs').innerHTML=Object.keys(flows).map(k=>`<button type="button" aria-pressed="${k===cur}" data-f="${k}">${k}</button>`).join('');
+ const f=flows[cur];
+ $('#steps').innerHTML=f.s.map((s,i)=>{
+  const [a,b,t]=s,cx=x=>(x*25+12.5);
+  if(a===b) return `<div class="step tall ${lc[a]}"><span class="no">${i+1}</span><div class="self" style="left:${cx(a)}%">${t}</div></div>`;
+  const l=Math.min(cx(a),cx(b)),w=Math.abs(cx(a)-cx(b));
+  return `<div class="step ${lc[a]}"><span class="no">${i+1}</span><div class="lab" style="left:${l+w/2}%">${t}</div><div class="bar ${b>a?'r':'l'}" style="left:${l}%;width:${w}%"></div></div>`;
+ }).join('');
+ $('#fnote').textContent=f.n;
+};
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){cur=b.dataset.f;drawFlow()}});
+drawFlow();
+
+/* project changes: [id, text, phases[], risk] */
+const proj=[
+{k:"alf",t:"AlfozAPI",sub:"backend Java",items:[
+["A0","Base de pruebas descartable, perfil de pruebas y guardia.json",["F0"],"Hoy las pruebas usan una copia de producción"],
+["A1","Stock atómico y punto único en InventarioService, con ArchUnit",["F1"],"Cambia el mostrador bajo carga"],
+["A2","sync_version en productos y categorías; trigger → ecommerce_cambio_pendiente",["F1"]],
+["A3","Módulo SaaS ECOMMERCE y su regla de API",["F3"]],
+["A4","EcommerceConexion y EcommerceLlave (bodegas, precio, permisos, llaves cifradas)",["F1"]],
+["A5","Cadena de seguridad /integraciones/ecommerce/** con llaves en base y permisos",["F1"]],
+["A6","Venta sin caja, idempotencia por empresa con hash, consulta y snapshot",["F2"]],
+["A7","Comandos v2: catálogo, categorías, ajustes y reversa con base_version",["F4"]],
+["A8","Despachador ecommerce_outbox con SKIP LOCKED y 48 h de reintentos",["F2"]],
+["A9","EntitlementService y firmante Ed25519; empuje y consulta",["F3"]],
+["A10","Cliente de la API de plataforma de la tienda (red privada)",["F2"]],
+["A11","Conciliación nocturna, métricas e informe",["F4"]],
+["A12","Precio web: precio_web, lista de precios y resolución en un servicio",["F2"]],
+["A13","Documento: 999 por defecto o DTE 39/41, secuencia de folio, cola con UNIQUE(venta_id), bandeja, reversa",["F2"],"Emisión ante el SII"],
+["A14","Bodegas del canal web y bodega de despacho; descuento repartido",["F2"]],
+["A15","Retención de tiendas en BAJA: 3 meses, global y por empresa",["F3"]]]},
+{k:"fp",t:"FrontPOS",sub:"Next.js 16 · src/features/ecommerce",items:[
+["P1","Ficha de producto: publicar en web, precio web, stock de seguridad, insignia de sincronización",["F5","F4"]],
+["P2","Configuración de la tienda: bodegas, modo de precio con vista previa, tipo de documento 999/DTE y modo de emisión",["F5","F2"]],
+["P3","Bandeja «Ventas web por emitir»: emitir, corregir receptor, reintentar errores",["F5","F2"]],
+["P4","Suscripción: estado de la tienda y fechas de restricción y suspensión",["F5","F3"]],
+["P5","Admin SaaS (ROOT): conexiones y salud, prórrogas, corte de emergencia, retención",["F5","F3"]],
+["P6","Conexión: activar, rotar y revocar llaves con reautenticación",["F5","F1"]]]},
+{k:"uvo",t:"uvo-store-e",sub:"backend Spring Boot 4 + frontend React",items:[
+["S1","Alta POS-6 con las llaves por dirección de V38: ya estaba hecho (IMP-08), solo faltaba documentarlo",["F2"]],
+["S2","Canal de outbox pos-catalog y cliente de comandos (directo + respaldo)",["F4"]],
+["S3","Reemplazar el bloqueo de POS-2 por edición mediante comando",["F4"]],
+["S4","Alta de productos y categorías desde el panel → comando de creación",["F4"]],
+["S5","Tabla de vínculo de categorías",["F4"]],
+["S6","Ajuste de stock con motivo; el campo stock pasa a solo lectura",["F4"]],
+["S7","Reembolso o cancelación → reversa en el POS",["F4"]],
+["S8","billing_state y retention_until, verificador del derecho de uso, aplicación en TenantResolutionFilter",["F3"],"Puede sacar tiendas de línea"],
+["S9","Conciliación bidireccional con comandos pendientes",["F4"]],
+["S10","Auditoría POS_CONNECTION_* y BILLING_STATE_UPDATE con su CHECK",["F3"]],
+["S11","Permisos pos_catalog.manage y pos_stock.manage; ProductForm y PosCatalogOwnership",["F4"]],
+["S12","Recepción de sale.document_issued (999, 39 o 41): folio y PDF en la orden",["F2"]],
+["W1","Front: insignia de sincronización, diálogo de conflicto, modal «Ajustar stock»",["F4"]],
+["W2","Front: franja de cobro, panel restringido y página 503",["F3"]]]}];
+const phases=["F0","F1","F2","F3","F4","F5","F6"];
+let ph="todas";
+const drawProj=()=>{
+ $('#chips').innerHTML=["todas",...phases].map(p=>`<button type="button" aria-pressed="${p===ph}" data-p="${p}">${p==="todas"?"Todas las fases":p}</button>`).join('');
+ $('#proj').innerHTML=proj.map(c=>{
+  const n=c.items.filter(i=>ph==="todas"||i[2].includes(ph)).length;
+  return `<div class="pcol ${c.k}"><h3>${c.t}</h3><div class="cnt">${c.sub} · ${n} ${n===1?"cambio":"cambios"}${ph==="todas"?"":" en "+ph}</div>${c.items.map(i=>{const on=ph==="todas"||i[2].includes(ph);return `<div class="it${on?"":" hide"}"><span class="id">${i[0]}</span><span class="tx">${i[1]}${i[2].map(p=>`<span class="ph">${p}</span>`).join('')}${i[3]?`<span class="rk" title="${i[3]}">riesgo: ${i[3]}</span>`:""}</span></div>`}).join('')}${n===0?'<div class="it"><span></span><span class="tx sub">Sin cambios en esta fase.</span></div>':''}</div>`;
+ }).join('');
+};
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){ph=b.dataset.p;drawProj()}});
+drawProj();
+
+const road=[
+[["F0","Protección de datos","crit"]],
+[["F1","Cimientos en AlfozAPI"]],
+[["F2","Ventas y stock en los dos sentidos"]],
+[["F3","Suscripción"],["F4","Tienda → POS (v2)"]],
+[["F6","Endurecimiento y salida"]]];
+$('#road').innerHTML=road.map(col=>`<div class="rcol">${col.map(p=>`<button type="button" class="rph${p[2]?" crit":""}" data-p="${p[0]}"><b>${p[0]}</b><span>${p[1]}</span></button>`).join('')}</div>`).join('')+`<button type="button" class="f5" data-p="F5"><b>F5 · Consola en FrontPOS</b>: acompaña a F2, F3 y F4</button>`;
+$('#road').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){ph=b.dataset.p;drawProj();$('#cambios').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}});
+const crit=[
+["F0 Protección","Ninguna prueba nueva puede tocar alfoz_dte_db, y está demostrado. Un push a main no despliega sin revisión. Respaldo verificado de las dos bases."],
+["F1 Cimientos","Pasa la prueba concurrente de la última unidad. El trigger captura los cambios de los ~20 caminos que mueven stock. Implementada el 11-dic-2026 en la rama local feature/ecommerce-f1 de AlfozAPI, sin commit."],
+["F2 Ventas y stock","Venta de mostrador en la tienda en < 5 s p95. Una venta web queda una sola vez en el POS con un solo documento (999; 39 o 41 al cambiar), aun matando procesos. Precio según el modo. Primera tanda el 11-dic-2026 en la rama local feature/ecommerce-f1 de AlfozAPI, sin commit: venta web con 999, lectura masiva y despachador de avisos. A10 (alta, estado y llaves hacia la tienda) agregado el mismo día. Las rutas de estado y llaves en la tienda, también (V48). Faltan la emisión de DTE, la reversa y la S12."],
+["F3 Suscripción","El ciclo morosa → restringida → suspendida → pago → activa corre de punta a punta. Con AlfozAPI caído, la tienda no se apaga."],
+["F4 Bidireccional","Alta, edición, baja, categorías, ajuste y reversa desde la tienda, con conflicto visible. Pasa la prueba de convergencia."],
+["F5 Consola","Un administrador conecta, vincula, monitorea, rota y revoca sin soporte técnico."],
+["F6 Salida","Caos, carga, alertas y runbooks. Una semana en staging con dos empresas en copia, sin divergencias sin explicar."]];
+$('#crit').innerHTML=crit.map(c=>`<tr><td class="nw"><b>${c[0]}</b></td><td>${c[1]}</td></tr>`).join('');
+
+const risk=[
+["Las pruebas de AlfozAPI apuntan a una copia de producción y un push a main despliega","F0, antes de escribir cualquier código"],
+["Emitir documentos reales ante el SII durante las pruebas","Ambiente de certificación del SII con empresa de prueba; el ambiente de pruebas no accede a certificados ni CAF reales"],
+["Ventas web con Boleta 999 que la empresa debía declarar","Es la opción por defecto por decisión del negocio: FrontPOS advierte, el cambio a DTE es de un clic y queda auditado, y el informe mensual cuenta las ventas con 999"],
+["Una boleta duplicada o una venta sin documento","UNIQUE(venta_id), registro y emisión separados, bandeja con estados y alerta por pendientes antiguas"],
+["El stock atómico cambia el mostrador bajo carga","Se mantiene «el mostrador puede quedar negativo»; el bloqueo solo ordena. Prueba de carga antes de desplegar"],
+["Productos pesables, packs y lotes","Pesables fuera de la web en v2; packs por componentes; lotes asignados por AlfozAPI (FEFO)"],
+["Catálogos grandes en la vinculación inicial","Lotes de 200, simulación primero y reanudable"],
+["Relojes desincronizados rompen la ventana de firma","NTP en el checklist de despliegue y alerta por rechazos fuera de ventana"],
+["Fuga de una llave","Llave por empresa y dirección, permisos mínimos, revocación inmediata y runbook"],
+["Cambiar el modo de precio mueve muchos precios","Vista previa del impacto, auditoría y conciliación que confirma"]];
+$('#risk').innerHTML=risk.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+
+const done=[
+["1","Origen del stock web","Las bodegas que la empresa elige en FrontPOS, con bodega de despacho y stock de seguridad opcional"],
+["2","Mora","Aviso → restringida 7 días → suspendida → baja, configurable; el mostrador conserva su corte"],
+["3","Conflictos de edición","Comando con versión y fusión por campo"],
+["4","Precio web","Configurable: precio POS, lista de precios o precio web propio"],
+["5","Documento de la venta web","Boleta 999 por defecto; el admin puede cambiar a DTE (39 o 41 según corresponda), automático o manual"],
+["6","Quién edita el maestro desde la tienda","Administradores y usuarios con el permiso, si la conexión lo permite"],
+["7","Retención de una tienda dada de baja","3 meses por defecto, configurable global y por empresa; purga manual al vencer"]];
+$('#done').innerHTML=done.map(d=>`<tr><td><b>${d[0]}</b></td><td>${d[1]}</td><td>${d[2]}</td></tr>`).join('');
+
+const qs=[
+"Base de pruebas de AlfozAPI para F0: ¿Testcontainers o una base alfoz_test dedicada? ¿Quién la monta?",
+"¿Quién responde por cada proyecto (AlfozAPI, FrontPOS, uvo-store-e) y quién firma el contrato v2?",
+"¿F3 (suscripción) y F4 (tienda → POS) van en paralelo o en serie? Depende de cuánta gente haya.",
+"Plazo legal de emisión en modo manual: ¿cuántos días puede esperar una venta en la bandeja antes de alertar? (lo confirma quien lleve lo tributario)",
+"¿Ambiente de certificación del SII y empresa de prueba disponibles antes de F2?",
+"Al cambiar de 999 a DTE, ¿basta con «solo hacia adelante», o hace falta emitir DTE de ventas 999 pasadas desde la bandeja?",
+"¿Estimación y fecha objetivo por fase? ¿Qué entra en la primera salida a producción?"];
+$('#qs').innerHTML=qs.map(q=>`<li>${q}</li>`).join('');
+$('#copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(qs.map((q,i)=>`${i+1}. ${q}`).join('\n'));$('#copied').textContent='Copiadas.'}catch(e){$('#copied').textContent='No se pudo copiar; selecciona el texto a mano.'}});
+}
+</script>
+</body>
+</html>

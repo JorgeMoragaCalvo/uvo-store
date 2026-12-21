@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "data": {
+    "sale_id": 90311,
+    "idempotency_key": "UVO-20261215-0042:12",
+    "duplicate": false,
+    "document": {
+      "tipo": null,
+      "tipo_previsto": 39,
+      "estado": "PENDIENTE"
+    },
+    "results": [
+      {
+        "product_id": 501,
+        "success": true,
+        "new_stock_web": 5
+      }
+    ]
+  }
+}

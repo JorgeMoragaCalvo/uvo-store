@@ -51,8 +51,31 @@ public class PosOrderPayloadMapper {
         body.put("tax_included", order.isTaxIncluded());
         body.put("total", amount(order.getTotal()));
         body.put("items", items.stream().map(PosOrderPayloadMapper::itemBody).toList());
+        Map<String, Object> buyer = buyer(order);
+        if (buyer != null) {
+            body.put("buyer", buyer);
+        }
 
         return new PosOrderPayload(idempotencyKey, Collections.unmodifiableMap(body));
+    }
+
+    /**
+     * S12, contrato v2 §8.1. El receptor de la boleta: solo si el comprador dio su RUT en el checkout. Sin RUT no va
+     * el bloque, y AlfozAPI emite a consumidor final: un nombre sin RUT no identifica a nadie ante el SII. Dato
+     * personal: viaja solo aquí, nunca a un log.
+     */
+    static Map<String, Object> buyer(Order order) {
+        if (order.getBuyerTaxId() == null) {
+            return null;
+        }
+        Map<String, Object> buyer = new LinkedHashMap<>();
+        String name = ((order.getCustomerFirstName() == null ? "" : order.getCustomerFirstName()) + " "
+                + (order.getCustomerLastName() == null ? "" : order.getCustomerLastName())).strip();
+        if (!name.isEmpty()) {
+            buyer.put("name", name);
+        }
+        buyer.put("rut", order.getBuyerTaxId());
+        return buyer;
     }
 
     /**

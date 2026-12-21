@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.uvo.uvostore.entity.tenant.enums.BillingState;
 import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 
@@ -89,6 +90,37 @@ public class Store {
     public boolean isClosed() {
         return status == StoreStatus.CLOSED;
     }
+
+    // F3 (V58): el derecho de uso por cobro, que llega firmado desde AlfozAPI. Solo lectura aquí: lo escribe
+    // StoreEntitlementService con un UPDATE condicional por seq, así ningún save() de la tienda (dominio, estado)
+    // puede volver a ponerle un valor viejo encima.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "billing_state", insertable = false, updatable = false)
+    private BillingState billingState;
+
+    @Column(name = "billing_seq", insertable = false, updatable = false)
+    private Long billingSeq;
+
+    @Column(name = "billing_since", insertable = false, updatable = false)
+    private Instant billingSince;
+
+    @Column(name = "billing_restrict_at", insertable = false, updatable = false)
+    private Instant billingRestrictAt;
+
+    @Column(name = "billing_suspend_at", insertable = false, updatable = false)
+    private Instant billingSuspendAt;
+
+    @Column(name = "billing_retention_until", insertable = false, updatable = false)
+    private Instant billingRetentionUntil;
+
+    @Column(name = "billing_grace_until", insertable = false, updatable = false)
+    private java.time.LocalDate billingGraceUntil;
+
+    @Column(name = "billing_token_expires_at", insertable = false, updatable = false)
+    private Instant billingTokenExpiresAt;
+
+    @Column(name = "billing_checked_at", insertable = false, updatable = false)
+    private Instant billingCheckedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

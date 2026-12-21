@@ -7,6 +7,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import org.uvo.uvostore.entity.tenant.enums.BusinessType;
+import jakarta.validation.constraints.Size;
+import org.uvo.uvostore.entity.pos.enums.PosLinkState;
+
+import java.util.List;
 
 /**
  * El cuerpo de {@code POST /api/platform/stores}.
@@ -47,13 +51,18 @@ public record StoreOnboardingRequest(
             @NotBlank(message = "Falta el key_id de la llave tienda→POS") String outboundKeyId,
             @NotBlank(message = "Falta el secreto de la llave tienda→POS") String outboundSecret,
             @NotBlank(message = "Falta el key_id de la llave POS→tienda") String inboundKeyId,
-            @NotBlank(message = "Falta el secreto de la llave POS→tienda") String inboundSecret
+            @NotBlank(message = "Falta el secreto de la llave POS→tienda") String inboundSecret,
+            // Contrato v2 §3.3: lo que AlfozAPI sabe de la conexión al crearla. Opcionales: un alta v1 no los manda.
+            @Size(max = 30, message = "Demasiados permisos") List<String> scopes,
+            Integer contract,
+            PosLinkState state
     ) {
 
         @Override
         public String toString() {
             return "PosLinkRequest[companyId=" + companyId + ", companyName=" + companyName + ", apiUrl=" + apiUrl
-                    + ", outboundKeyId=" + outboundKeyId + ", inboundKeyId=" + inboundKeyId + ", secrets=***]";
+                    + ", outboundKeyId=" + outboundKeyId + ", inboundKeyId=" + inboundKeyId + ", state=" + state
+                    + ", secrets=***]";
         }
     }
 }

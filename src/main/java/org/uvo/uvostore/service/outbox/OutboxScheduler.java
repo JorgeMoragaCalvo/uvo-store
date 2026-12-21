@@ -44,4 +44,18 @@ public class OutboxScheduler {
     public void dispatchAccess() {
         dispatcher.dispatch(OutboxChannel.ACCESS);
     }
+
+    /** S12. Los PDF de los documentos del POS. */
+    @Scheduled(fixedDelayString = "${app.outbox.interval-ms:10000}",
+            initialDelayString = "${app.outbox.interval-ms:10000}")
+    public void dispatchDocument() {
+        dispatcher.dispatch(OutboxChannel.DOCUMENT);
+    }
+
+    /** F4 (S2). Los comandos de catálogo al POS. */
+    @Scheduled(fixedDelayString = "${app.outbox.interval-ms:10000}",
+            initialDelayString = "${app.outbox.interval-ms:10000}")
+    public void dispatchCatalog() {
+        dispatcher.dispatch(OutboxChannel.CATALOG);
+    }
 }

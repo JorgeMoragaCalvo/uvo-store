@@ -69,6 +69,8 @@ class ProductionConfigurationRulesTest {
                 row("MAIL_HOST", "spring.mail.host", ""),
                 row("SWAGGER_ENABLED", "app.swagger.enabled", "true"),
                 row("SWAGGER_ENABLED", "app.swagger.enabled", "on"),
+                // V56: el relay local del SMTP de las tiendas es solo para el E2E.
+                row("MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY", "app.mail.store-smtp.allow-local-relay", "true"),
                 row("APP_ENCRYPTION_KEY", "app.encryption-key", RequiredSecret.LEGACY_ENCRYPTION_KEY),
                 row("FLYWAY_USER", "app.flyway.user", ""),
                 row("FLYWAY_USER", "app.flyway.user", "uvostore_app"),
@@ -415,6 +417,16 @@ class ProductionConfigurationRulesTest {
     }
 
     @Test
+    @DisplayName("Con el POS encendido y sin la llave del derecho de uso, advierte que no se aplica el cobro (F3)")
+    void posWithoutEntitlementKeyWarns() {
+        MockEnvironment properties = production();
+        properties.setProperty("app.pos.entitlement.public-keys", "");
+        Findings findings = check(AppEnvironment.PRODUCTION, properties, name -> null, APP_ROLE);
+        assertThat(findings.errors()).isEmpty();
+        assertThat(findings.warnings()).anyMatch(w -> w.contains("POS_ENTITLEMENT_PUBLIC_KEYS"));
+    }
+
+    @Test
     @DisplayName("Las advertencias no impiden el arranque")
     void theWarningsDoNotStopTheStartup() {
         MockEnvironment properties = production();
@@ -473,6 +485,7 @@ class ProductionConfigurationRulesTest {
                 .withProperty("spring.datasource.username", "uvostore_app")
                 .withProperty("app.flyway.user", "uvostore_migrador")
                 .withProperty("app.pos.enabled", "true")
+                .withProperty("app.pos.entitlement.public-keys", "alfoz-2026=MCowBQYDK2VwAyEApyqaf9ITx8pnQJzwJcro0jXRpiN/d0kfTp9JwmhUA/8=")
                 .withProperty("app.rate-limit.trusted-proxies", "10.0.0.0/8")
                 .withProperty("server.address", "127.0.0.1")
                 .withProperty("app.metrics.token", METRICS_TOKEN);

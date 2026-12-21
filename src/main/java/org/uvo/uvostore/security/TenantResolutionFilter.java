@@ -9,11 +9,15 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.uvo.uvostore.entity.tenant.Store;
+import org.uvo.uvostore.entity.tenant.enums.BillingState;
+import org.uvo.uvostore.service.platform.StoreEntitlementService;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 // Resolves which Store a request belongs to from the Host header. The hostname -> Store lookup
 // itself lives in StoreHostResolver, shared with the CORS allowlist (A2).
@@ -68,6 +72,15 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                 return;
             }
 
+            if (store.isPresent() && isStoreRoute(request)) {
+                BillingState billing = StoreEntitlementService.effective(store.get(), Instant.now());
+                String blocked = billingBlock(request, billing);
+                if (blocked != null) {
+                    rejectBilling(response, billing, blocked);
+                    return;
+                }
+            }
+
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();
@@ -108,6 +121,69 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     private static boolean isStoreRoute(HttpServletRequest request) {
         String uri = request.getRequestURI();
         return STORE_ROUTE_PREFIXES.stream().anyMatch(uri::startsWith) && !uri.startsWith(GLOBAL_GEO_PREFIX);
+    }
+
+    // F3 (contrato v2 §11, plan §5.1). El derecho de uso por cobro, que AlfozAPI firma; se combina con status (la
+    // suspensión del operador, arriba) y gana el más restrictivo, porque ese se revisa primero.
+    //  - AVISO: nada se bloquea (la franja la pone el panel).
+    //  - RESTRINGIDA: la vitrina sigue vendiendo; el panel queda en lectura, salvo los pedidos (despachar lo que se
+    //    sigue vendiendo, cancelar, reembolsar).
+    //  - SUSPENDIDA / BAJA: la vitrina y la cuenta del comprador responden 503 con Retry-After (los buscadores no
+    //    desindexan por una caída corta); el panel solo deja ver la suscripción, leer pedidos y reembolsar.
+    // Siempre pasan: el login y la recuperación del panel, la pantalla de suscripción y los retornos de pago de
+    // compras ya hechas (PROD-23).
+    static final String BILLING_PATH = "/api/admin/billing";
+    private static final String ADMIN_AUTH_PREFIX = "/api/admin/auth/";
+    private static final String ADMIN_ORDERS_PREFIX = "/api/admin/orders";
+    private static final Pattern REFUND = Pattern.compile("^/api/admin/orders/\\d+/(refund|refund/external|refunds/\\d+/resolve)$");
+
+    /** El código del bloqueo, o null si la petición pasa. */
+    static String billingBlock(HttpServletRequest request, BillingState billing) {
+        if (billing == BillingState.ACTIVA || billing == BillingState.AVISO) {
+            return null;
+        }
+        String uri = request.getRequestURI();
+        String method = request.getMethod();
+        boolean read = "GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method);
+        if (uri.startsWith("/api/admin/")) {
+            if (uri.startsWith(ADMIN_AUTH_PREFIX) || uri.equals(BILLING_PATH)) {
+                return null;
+            }
+            if ("POST".equals(method) && REFUND.matcher(uri).matches()) {
+                return null;
+            }
+            if (billing == BillingState.RESTRINGIDA) {
+                return read || uri.startsWith(ADMIN_ORDERS_PREFIX + "/") ? null : "BILLING_RESTRICTED";
+            }
+            return read && (uri.equals(ADMIN_ORDERS_PREFIX) || uri.startsWith(ADMIN_ORDERS_PREFIX + "/"))
+                    ? null : "BILLING_SUSPENDED";
+        }
+        if (!billing.storefrontOffline() || isPaymentCallback(request)) {
+            return null;
+        }
+        return "STORE_UNAVAILABLE";
+    }
+
+    private static void rejectBilling(HttpServletResponse response, BillingState billing, String code)
+            throws IOException {
+        String message = switch (code) {
+            case "BILLING_RESTRICTED" -> "La suscripción de la tienda está impaga: el panel queda en solo lectura "
+                    + "hasta regularizar. Los pedidos se siguen atendiendo.";
+            case "BILLING_SUSPENDED" -> billing == BillingState.BAJA
+                    ? "La tienda está dada de baja. Revisa la pantalla de suscripción."
+                    : "La tienda está suspendida por la suscripción. Revisa la pantalla de suscripción.";
+            default -> "Tienda temporalmente no disponible";
+        };
+        if ("STORE_UNAVAILABLE".equals(code)) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setHeader("Retry-After", "3600");
+        } else {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        }
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"message\":\"" + message + "\",\"code\":\"" + code
+                + "\",\"billingState\":\"" + billing.name() + "\"}");
     }
 
     private static void rejectUnknownHost(HttpServletResponse response) throws IOException {

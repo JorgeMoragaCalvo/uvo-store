@@ -22,7 +22,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
-import type { Attribute, ProductImageDto, ProductVariationDto, VariationRequest } from '@/admin/types/admin'
+import type {
+  Attribute,
+  PosOwnershipDto,
+  ProductImageDto,
+  ProductVariationDto,
+  VariationRequest,
+} from '@/admin/types/admin'
 import PosVariantLinks from '@/admin/pages/products/PosVariantLinks'
 
 // Etapa 1 por rubro. Con más combinaciones, el producto se vuelve inmanejable en la tabla y en la ficha.
@@ -158,11 +164,14 @@ export default function VariationsEditor({
   variations,
   images,
   onVariationsChange,
+  onCommand,
 }: {
   productId: number
   variations: ProductVariationDto[]
   images: ProductImageDto[]
   onVariationsChange: (variations: ProductVariationDto[]) => void
+  // F4: un cambio de una variante pedido a UvoPOS; el formulario muestra el producto con el cambio pendiente.
+  onCommand?: (ownership: PosOwnershipDto) => void
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [attributes, setAttributes] = useState<Attribute[] | null>(null)
@@ -732,6 +741,7 @@ export default function VariationsEditor({
           links={links}
           onLinksChange={setLinks}
           labelOf={labelOf}
+          onCommand={onCommand}
         />
       )}
     </div>

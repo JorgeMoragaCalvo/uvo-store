@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,16 +54,22 @@ public class AdminProductController {
     private final PosCatalogOwnership posCatalogOwnership;
     private final ObjectMapper objectMapper;
     private final BusinessTemplateService businessTemplateService;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender;
 
     public AdminProductController(ProductService productService, ProductQueryService productQueryService,
                                   ProductImageService productImageService, PosCatalogOwnership posCatalogOwnership,
-                                  ObjectMapper objectMapper, BusinessTemplateService businessTemplateService) {
+                                  ObjectMapper objectMapper, BusinessTemplateService businessTemplateService,
+                                  org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands,
+                                  org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender) {
         this.productService = productService;
         this.productQueryService = productQueryService;
         this.productImageService = productImageService;
         this.posCatalogOwnership = posCatalogOwnership;
         this.objectMapper = objectMapper;
         this.businessTemplateService = businessTemplateService;
+        this.posCatalogCommands = posCatalogCommands;
+        this.posCatalogCommandSender = posCatalogCommandSender;
     }
 
     @GetMapping
@@ -146,7 +153,70 @@ public class AdminProductController {
     @PreAuthorize("hasAuthority('products.manage')")
     public ProductDto update(@PathVariable Long id, @ModelAttribute ProductRequest request) {
         Product product = productService.updateProduct(id, toCommand(request));
+        // F4 (S2): lo que la edición mandó a UvoPOS se intenta ya, con la transacción cerrada; si el POS no responde,
+        // lo retoma el despachador.
+        posCatalogCommandSender.attemptPending(product.getId());
         return productQueryService.getById(product.getId());
+    }
+
+    /** F4 (S3). Resolver un cambio en conflicto: {@code {"choices": {"price": "mine", "name": "theirs"}}}. */
+    @PostMapping("/{id}/pos-commands/{commandId}/resolve")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_catalog.manage')")
+    public PosOwnershipDto resolvePosCommand(@PathVariable Long id, @PathVariable Long commandId,
+                                             @RequestBody ResolvePosCommandRequest request) {
+        posCatalogCommands.resolve(id, commandId, request.choices());
+        posCatalogCommandSender.attemptPending(id);
+        return posCatalogOwnership.forProduct(id);
+    }
+
+    /** F4 (S3). Descartar un cambio rechazado o en conflicto: se queda lo del POS. */
+    @PostMapping("/{id}/pos-commands/{commandId}/discard")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_catalog.manage')")
+    public PosOwnershipDto discardPosCommand(@PathVariable Long id, @PathVariable Long commandId) {
+        posCatalogCommands.discard(id, commandId);
+        return posCatalogOwnership.forProduct(id);
+    }
+
+    public record ResolvePosCommandRequest(java.util.Map<String, String> choices) {
+    }
+
+    /** F4. La insignia de la lista: vínculo con UvoPOS y el último cambio abierto o rechazado, por producto. */
+    @GetMapping("/pos-sync-status")
+    @PreAuthorize("hasAuthority('products.view')")
+    public java.util.List<org.uvo.uvostore.service.pos.PosCatalogCommandService.ProductSyncStatus> posSyncStatus(
+            @RequestParam(name = "ids") java.util.List<Long> ids) {
+        if (ids.size() > 200) {
+            throw new org.uvo.uvostore.service.BusinessException("Como máximo 200 productos por consulta.");
+        }
+        return posCatalogCommands.syncStatus(ids);
+    }
+
+    /** F4. Qué puede mandar al POS esta persona en esta tienda: el formulario de alta y las categorías lo leen. */
+    @GetMapping("/pos-capabilities")
+    @PreAuthorize("hasAuthority('products.view')")
+    public org.uvo.uvostore.service.pos.PosCatalogCommandService.Capabilities posCapabilities() {
+        return posCatalogCommands.capabilities();
+    }
+
+    /** F4 (S6). Ajustar el stock en el POS: un movimiento con motivo, nunca un saldo (contrato v2 §7). */
+    @PostMapping("/{id}/pos-stock-adjustments")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_stock.manage')")
+    public PosOwnershipDto adjustPosStock(@PathVariable Long id, @RequestBody PosStockAdjustmentRequest request) {
+        posCatalogCommands.requestStockAdjustment(id, request.delta(), request.reason(), request.note());
+        posCatalogCommandSender.attemptPending(id);
+        return posCatalogOwnership.forProduct(id);
+    }
+
+    public record PosStockAdjustmentRequest(Integer delta, String reason, String note) {
+    }
+
+    /** F4 (S4). Crear en UvoPOS un producto que solo está en la tienda. */
+    @PostMapping("/{id}/pos-publish")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_catalog.manage')")
+    public PosOwnershipDto publishToPos(@PathVariable Long id) {
+        posCatalogCommands.publishProduct(id);
+        posCatalogCommandSender.attemptPending(id);
+        return posCatalogOwnership.forProduct(id);
     }
 
     // Same shape as AdminCategoryController's DELETE /{id}/image, but per-image because products
@@ -164,13 +234,17 @@ public class AdminProductController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('products.manage')")
     public DeletionResultDto delete(@PathVariable Long id) {
-        return new DeletionResultDto(productService.deleteProduct(id));
+        DeletionResultDto result = new DeletionResultDto(productService.deleteProduct(id));
+        // F4. La baja de un producto vinculado se intenta mandar a UvoPOS ya.
+        posCatalogCommandSender.attemptPending(id);
+        return result;
     }
 
     @PostMapping("/{id}/restore")
     @PreAuthorize("hasAuthority('products.manage')")
     public ProductDto restore(@PathVariable Long id) {
         Product product = productService.restoreProduct(id);
+        posCatalogCommandSender.attemptPending(id);
         return productQueryService.getById(product.getId());
     }
 
@@ -178,6 +252,8 @@ public class AdminProductController {
     @PreAuthorize("hasAuthority('products.manage')")
     public ProductDto toggleActive(@PathVariable Long id) {
         Product product = productService.toggleActive(id);
+        // F6: con la publicación en manos de UvoPOS, el interruptor deja un comando; se intenta ya, como al guardar.
+        posCatalogCommandSender.attemptPending(id);
         return productQueryService.getById(product.getId());
     }
 

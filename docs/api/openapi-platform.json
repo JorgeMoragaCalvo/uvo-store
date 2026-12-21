@@ -9,6 +9,21 @@
         },
         "type" : "object"
       },
+      "BillingLine" : {
+        "properties" : {
+          "period" : {
+            "type" : "string"
+          },
+          "sentInPeriod" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subscription" : {
+            "$ref" : "#/components/schemas/MailSubscriptionDto"
+          }
+        },
+        "type" : "object"
+      },
       "CloseStoreRequest" : {
         "properties" : {
           "confirmSlug" : {
@@ -23,6 +38,34 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "EntitlementRequest" : {
+        "properties" : {
+          "token" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EntitlementResponse" : {
+        "properties" : {
+          "applied" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "seq" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "HoldRequest" : {
         "properties" : {
           "restoredAt" : {
@@ -33,6 +76,99 @@
         "required" : [ "restoredAt" ],
         "type" : "object"
       },
+      "InstallKeyRequest" : {
+        "properties" : {
+          "direction" : {
+            "enum" : [ "OUTBOUND", "INBOUND" ],
+            "type" : "string"
+          },
+          "key_id" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "previous_expires_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "previous_key_id" : {
+            "type" : "string"
+          },
+          "secret" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "direction" ],
+        "type" : "object"
+      },
+      "MailPlanDto" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "monthlyQuota" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MailSubscriptionDto" : {
+        "properties" : {
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "monthlyQuota" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "planId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "CANCELLED" ],
+            "type" : "string"
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "OutboxFailureDto" : {
         "properties" : {
           "attempts" : {
@@ -40,7 +176,7 @@
             "type" : "integer"
           },
           "channel" : {
-            "enum" : [ "POS", "MAIL", "ACCESS" ],
+            "enum" : [ "POS", "MAIL", "ACCESS", "DOCUMENT", "CATALOG" ],
             "type" : "string"
           },
           "companyId" : {
@@ -76,7 +212,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "POS_ORDER", "ORDER_PLACED_EMAIL", "ORDER_CONFIRMATION_EMAIL", "CUSTOMER_INVITATION_EMAIL", "ADMIN_INVITATION_EMAIL", "PASSWORD_RESET_EMAIL" ],
+            "enum" : [ "POS_ORDER", "ORDER_PLACED_EMAIL", "ORDER_CONFIRMATION_EMAIL", "CUSTOMER_INVITATION_EMAIL", "ADMIN_INVITATION_EMAIL", "PASSWORD_RESET_EMAIL", "POS_DOCUMENT_PDF", "POS_REVERSAL", "POS_CREDIT_NOTE_PDF", "SALE_DOCUMENT_EMAIL", "POS_CATALOG_COMMAND" ],
             "type" : "string"
           },
           "uncertain" : {
@@ -292,10 +428,31 @@
         },
         "type" : "object"
       },
+      "PlanRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "monthlyQuota" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PlatformAuditEventDto" : {
         "properties" : {
           "action" : {
-            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
+            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
             "type" : "string"
           },
           "actorId" : {
@@ -339,7 +496,7 @@
             "type" : "integer"
           },
           "targetType" : {
-            "enum" : [ "STORE", "USER", "ROLE", "ORDER", "PAYMENT_GATEWAY_CONFIG", "POS_CONNECTION", "SHIPPING_METHOD", "SHIPPING_RATE", "COUPON", "PRODUCT", "PRODUCT_VARIATION" ],
+            "enum" : [ "STORE", "USER", "ROLE", "ORDER", "PAYMENT_GATEWAY_CONFIG", "POS_CONNECTION", "SHIPPING_METHOD", "SHIPPING_RATE", "COUPON", "PRODUCT", "PRODUCT_VARIATION", "MAIL_PLAN" ],
             "type" : "string"
           }
         },
@@ -394,6 +551,27 @@
         },
         "type" : "object"
       },
+      "PosKeyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "changed" : {
+            "type" : "boolean"
+          },
+          "direction" : {
+            "type" : "string"
+          },
+          "keyId" : {
+            "type" : "string"
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PosLink" : {
         "properties" : {
           "active" : {
@@ -424,6 +602,10 @@
             "minLength" : 1,
             "type" : "string"
           },
+          "contract" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "inboundKeyId" : {
             "minLength" : 1,
             "type" : "string"
@@ -439,9 +621,69 @@
           "outboundSecret" : {
             "minLength" : 1,
             "type" : "string"
+          },
+          "scopes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "state" : {
+            "enum" : [ "VINCULANDO", "ACTIVA", "PAUSADA", "REVOCADA" ],
+            "type" : "string"
           }
         },
         "required" : [ "companyId" ],
+        "type" : "object"
+      },
+      "PosLinkStateResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "applied" : {
+            "type" : "boolean"
+          },
+          "companyId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "contract" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scopes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "seq" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "storeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "SenderDomainRequest" : {
+        "properties" : {
+          "domain" : {
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "domain" ],
         "type" : "object"
       },
       "SetDomainVerifiedRequest" : {
@@ -554,6 +796,36 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "UpdateConnectionRequest" : {
+        "properties" : {
+          "changed_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "contract" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scopes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 30,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "seq" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "VINCULANDO", "ACTIVA", "PAUSADA", "REVOCADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "seq", "state" ],
         "type" : "object"
       },
       "UpdateStoreDomainRequest" : {
@@ -716,6 +988,131 @@
           "platformApiKey" : [ ]
         } ],
         "tags" : [ "Diagnóstico (plataforma)" ]
+      }
+    },
+    "/api/platform/mail/plans" : {
+      "get" : {
+        "operationId" : "plans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MailPlanDto"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      },
+      "post" : {
+        "operationId" : "createPlan",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MailPlanDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      }
+    },
+    "/api/platform/mail/plans/{id}" : {
+      "put" : {
+        "operationId" : "updatePlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MailPlanDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      }
+    },
+    "/api/platform/mail/subscriptions" : {
+      "get" : {
+        "operationId" : "subscriptions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "period",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BillingLine"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
       }
     },
     "/api/platform/recovery/outbox/hold" : {
@@ -924,7 +1321,7 @@
           "name" : "action",
           "required" : false,
           "schema" : {
-            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
+            "enum" : [ "REFUND_REQUEST", "REFUND_ISSUE", "REFUND_RECORD_EXTERNAL", "REFUND_RESOLVE", "ORDER_CANCEL", "ORDER_PAYMENT_STATUS_UPDATE", "ORDER_STOCK_SHORTAGE_RELEASE", "OUTBOX_RETRY", "OUTBOX_RESOLVE", "PAYMENT_GATEWAY_UPDATE", "BANK_TRANSFER_UPDATE", "SETTINGS_MONEY_UPDATE", "SETTINGS_STRIPE_UPDATE", "POS_CONNECTION_UPDATE", "POS_KEY_REVOKE", "POS_KEY_INSTALL", "SHIPPING_METHOD_CREDENTIALS_UPDATE", "MAIL_SETTINGS_UPDATE", "MAIL_SUBSCRIPTION_UPDATE", "MAIL_SENDER_DOMAIN_UPDATE", "MAIL_PLAN_UPDATE", "USER_CREATE", "USER_UPDATE", "USER_ACTIVATE", "USER_DEACTIVATE", "USER_DELETE", "USER_INVITATION_RESEND", "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "AUTH_LOGIN", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE", "STORE_CREATE", "STORE_DOMAIN_UPDATE", "STORE_DOMAIN_VERIFY", "STORE_STATUS_UPDATE", "STORE_BILLING_UPDATE", "STORE_CLOSE", "STORE_OWNER_ACCESS_RECOVERY", "COUPON_CREATE", "COUPON_UPDATE", "COUPON_DELETE", "COUPON_STATUS_TOGGLE", "SHIPPING_RATE_CREATE", "SHIPPING_RATE_UPDATE", "SHIPPING_RATE_DELETE", "SHIPPING_RATE_STATUS_TOGGLE", "SHIPPING_METHOD_CREATE", "SHIPPING_METHOD_UPDATE", "SHIPPING_METHOD_DELETE", "SHIPPING_METHOD_STATUS_TOGGLE", "PRODUCT_PRICE_UPDATE", "VARIATION_PRICE_UPDATE" ],
             "type" : "string"
           }
         }, {
@@ -1119,6 +1516,100 @@
         "tags" : [ "Alta de tiendas (plataforma)" ]
       }
     },
+    "/api/platform/stores/{id}/entitlement" : {
+      "put" : {
+        "operationId" : "entitlement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EntitlementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntitlementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Conexión con UvoPOS (plataforma)" ]
+      }
+    },
+    "/api/platform/stores/{id}/mail-sender-domain" : {
+      "delete" : {
+        "operationId" : "clearSenderDomain",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      },
+      "put" : {
+        "operationId" : "setSenderDomain",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SenderDomainRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Correo (plataforma)" ]
+      }
+    },
     "/api/platform/stores/{id}/owner/access-recovery" : {
       "post" : {
         "operationId" : "recoverOwnerAccess",
@@ -1156,6 +1647,123 @@
           "platformApiKey" : [ ]
         } ],
         "tags" : [ "Operación de tiendas (plataforma)" ]
+      }
+    },
+    "/api/platform/stores/{id}/pos-connection" : {
+      "put" : {
+        "operationId" : "updateConnection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateConnectionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosLinkStateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Conexión con UvoPOS (plataforma)" ]
+      }
+    },
+    "/api/platform/stores/{id}/pos-keys" : {
+      "post" : {
+        "operationId" : "installKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InstallKeyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Conexión con UvoPOS (plataforma)" ]
+      }
+    },
+    "/api/platform/stores/{id}/pos-keys/{keyId}/revoke" : {
+      "post" : {
+        "operationId" : "revokeKey",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "path",
+          "name" : "keyId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PosKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "platformApiKey" : [ ]
+        } ],
+        "tags" : [ "Conexión con UvoPOS (plataforma)" ]
       }
     },
     "/api/platform/stores/{id}/reactivate" : {
@@ -1234,8 +1842,14 @@
     "url" : "/"
   } ],
   "tags" : [ {
+    "description" : "Planes del servicio de correo, suscripciones para cobrar y dominio de envío por tienda; header X-Platform-Key, solo desde la red privada",
+    "name" : "Correo (plataforma)"
+  }, {
     "description" : "Invitaciones y restablecimientos de contraseña que no se pudieron entregar, de cualquier tienda; header X-Platform-Key, solo desde la red privada",
     "name" : "Correos de acceso (plataforma)"
+  }, {
+    "description" : "Estado, rotación y revocación de llaves de la conexión de una tienda (contrato v2 §3.3); header X-Platform-Key, solo desde la red privada",
+    "name" : "Conexión con UvoPOS (plataforma)"
   }, {
     "description" : "Comprobaciones de operación del ambiente desplegado; header X-Platform-Key, solo desde la red privada",
     "name" : "Diagnóstico (plataforma)"

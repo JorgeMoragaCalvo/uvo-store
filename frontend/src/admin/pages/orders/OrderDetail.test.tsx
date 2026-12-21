@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { toast } from 'sonner'
 import OrderDetail from './OrderDetail'
 import adminApi from '@/admin/services/adminApi'
+import { downloadBlob } from '@/admin/lib/downloadCsv'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { useAdminOrdersStore } from '@/admin/stores/useAdminOrdersStore'
 import type { AdminOrderDetail, AdminOrderItem, AdminOrderRefund } from '@/admin/types/admin'
@@ -13,9 +14,19 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
-    orders: { getById: vi.fn(), resolveRefund: vi.fn(), retryStock: vi.fn(), releaseStockShortage: vi.fn() },
+    orders: {
+      getById: vi.fn(),
+      refund: vi.fn(),
+      resolveRefund: vi.fn(),
+      retryStock: vi.fn(),
+      releaseStockShortage: vi.fn(),
+      getPosDocumentPdf: vi.fn(),
+      getCreditNotePdf: vi.fn(),
+    },
   },
 }))
+
+vi.mock('@/admin/lib/downloadCsv', () => ({ downloadBlob: vi.fn(), downloadCsv: vi.fn() }))
 
 function refund(overrides: Partial<AdminOrderRefund> = {}): AdminOrderRefund {
   return {
@@ -42,6 +53,8 @@ function item(overrides: Partial<AdminOrderItem> = {}): AdminOrderItem {
     price: 10000,
     subtotal: 10000,
     stockMissing: false,
+    refundableQuantity: 1,
+    refundableAmount: 10000,
     ...overrides,
   }
 }
@@ -84,6 +97,9 @@ function order(refunds: AdminOrderRefund[], overrides: Partial<AdminOrderDetail>
     shippingMethod: 'Despacho a domicilio',
     pickup: false,
     deliveryDate: null,
+    posDocuments: [],
+    buyerTaxId: null,
+    refundableShipping: 0,
     ...overrides,
   }
 }
@@ -127,6 +143,45 @@ describe('OrderDetail: estado y resolución de reembolsos', () => {
     const lines = Array.from(card.querySelectorAll('p')).map((p) => p.textContent?.trim())
     expect(lines).not.toContain('')
     expect(screen.getByText('Calle 1')).toBeInTheDocument()
+  })
+
+  // S7: el reembolso por productos manda las líneas y el servidor calcula el monto; aquí se ve la misma cuenta.
+  it('reembolsar eligiendo productos manda las líneas, el envío y si vuelven a bodega', async () => {
+    const user = userEvent.setup()
+    const detail = order([], {
+      total: 38000,
+      shippingCost: 3000,
+      refundableShipping: 3000,
+      items: [
+        item({ id: 1, productName: 'Polera', quantity: 3, refundableQuantity: 3, refundableAmount: 30000 }),
+        item({ id: 2, productName: 'Gorro', quantity: 1, refundableQuantity: 1, refundableAmount: 5000 }),
+      ],
+    })
+    vi.mocked(adminApi.orders.refund).mockResolvedValue(detail)
+    await renderOrder(detail)
+
+    await user.click(screen.getByRole('button', { name: 'Elegir productos' }))
+    await user.type(screen.getByLabelText(/Polera/), '2')
+    await user.click(screen.getByLabelText(/Devolver el envío/))
+    await user.click(screen.getByLabelText('La mercadería vuelve a bodega'))
+    expect(screen.getByText('A devolver').nextSibling).toHaveTextContent('23.000')
+
+    await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+    expect(adminApi.orders.refund).toHaveBeenCalledWith(10, undefined, '', {
+      lines: [{ orderItemId: 1, quantity: 2 }],
+      returnShipping: true,
+      restock: false,
+    })
+  })
+
+  it('pedir más unidades de las que quedan no deja reembolsar', async () => {
+    const user = userEvent.setup()
+    await renderOrder(order([], { items: [item({ id: 1, quantity: 2, refundableQuantity: 1, refundableAmount: 10000 })] }))
+
+    await user.click(screen.getByRole('button', { name: 'Elegir productos' }))
+    await user.type(screen.getByLabelText(/Polera/), '2')
+    expect(screen.getByRole('alert')).toHaveTextContent('sin pasar de las unidades que quedan')
+    expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
   })
 
   it('muestra el estado de cada reembolso y avisa lo que falta confirmar', async () => {
@@ -325,6 +380,122 @@ describe('OrderDetail: IVA de la orden', () => {
 
     expect(screen.getByText('Impuesto')).toBeInTheDocument()
     expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument()
+  })
+
+  // S12. El documento del POS: emitido con su folio, y un error con el motivo (solo en el panel).
+  // Contrato v2 §9: las notas de crédito de las devoluciones, bajo la boleta, con el motivo de un error.
+  it('muestra las notas de crédito de la boleta', async () => {
+    await renderOrder(
+      order([], {
+        posDocuments: [
+          {
+            id: 5, companyId: 12, saleId: 90311, type: 39, expectedType: null, folio: 128734, status: 'EMITIDO',
+            siiStatus: 'ACEPTADO', issuedAt: '2026-12-15T15:00:39Z', errorMessage: null, updatedAt: '2026-12-15T15:00:41Z',
+            pdfAvailable: true,
+            creditNotes: [
+              {
+                id: 1, reversalSeq: 1, folio: 5531, status: 'EMITIDO', total: 10000, siiStatus: 'ACEPTADO',
+                issuedAt: '2026-12-16T13:00:00Z', errorMessage: null, pdfAvailable: true,
+              },
+              {
+                id: 2, reversalSeq: 2, folio: null, status: 'ERROR', total: 3000, siiStatus: null, issuedAt: null,
+                errorMessage: 'Sin folios', pdfAvailable: false,
+              },
+              {
+                id: 3, reversalSeq: 3, folio: 5540, status: 'EMITIDO', total: 2000, siiStatus: null, issuedAt: null,
+                errorMessage: null, pdfAvailable: false,
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(screen.getByText('Notas de crédito')).toBeInTheDocument()
+    expect(screen.getByText('Nota de crédito electrónica N° 5531')).toBeInTheDocument()
+    expect(screen.getByText(/Devolución 1 · \$10\.000 · SII: ACEPTADO/)).toBeInTheDocument()
+    expect(screen.getByText('Nota de crédito electrónica (por emitir)')).toBeInTheDocument()
+    expect(screen.getByText('Sin folios')).toBeInTheDocument()
+
+    // La boleta y la nota 1 tienen PDF; la nota 3, emitida, todavía no llega del POS.
+    const buttons = screen.getAllByRole('button', { name: 'Descargar PDF' })
+    expect(buttons).toHaveLength(2)
+    expect(screen.getByText('El PDF todavía se está trayendo del POS.')).toBeInTheDocument()
+
+    const blob = new Blob(['%PDF-'], { type: 'application/pdf' })
+    vi.mocked(adminApi.orders.getCreditNotePdf).mockResolvedValue(blob)
+    buttons[1].click()
+    await vi.waitFor(() => expect(adminApi.orders.getCreditNotePdf).toHaveBeenCalledWith(expect.any(Number), 5, 1))
+    await vi.waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, 'nota-credito-61-5531.pdf'))
+  })
+
+  it('muestra la boleta del POS con su folio', async () => {
+    await renderOrder(
+      order([], {
+        posDocuments: [
+          {
+            id: 5, companyId: 12, saleId: 90311, type: 39, expectedType: null, folio: 128734, status: 'EMITIDO',
+            siiStatus: 'ACEPTADO', issuedAt: '2026-12-15T15:00:39Z', errorMessage: null, updatedAt: '2026-12-15T15:00:41Z',
+            pdfAvailable: false,
+            creditNotes: [],
+          },
+        ],
+      }),
+    )
+
+    expect(screen.getByText('Boleta electrónica N° 128734')).toBeInTheDocument()
+    expect(screen.getByText('Emitido')).toBeInTheDocument()
+    expect(screen.getByText('SII: ACEPTADO')).toBeInTheDocument()
+    // Emitida, pero el PDF todavía no llega del POS: sin botón.
+    expect(screen.getByText('El PDF todavía se está trayendo del POS.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Descargar PDF' })).not.toBeInTheDocument()
+  })
+
+  it('con el PDF traído, lo descarga del panel con su nombre', async () => {
+    const blob = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    vi.mocked(adminApi.orders.getPosDocumentPdf).mockResolvedValue(blob)
+    await renderOrder(
+      order([], {
+        posDocuments: [
+          {
+            id: 5, companyId: 12, saleId: 90311, type: 39, expectedType: null, folio: 128734, status: 'EMITIDO',
+            siiStatus: 'ACEPTADO', issuedAt: '2026-12-15T15:00:39Z', errorMessage: null, updatedAt: '2026-12-15T15:00:41Z',
+            pdfAvailable: true,
+            creditNotes: [],
+          },
+        ],
+      }),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }))
+
+    expect(adminApi.orders.getPosDocumentPdf).toHaveBeenCalledWith(10, 5)
+    expect(downloadBlob).toHaveBeenCalledWith(blob, 'documento-39-128734.pdf')
+  })
+
+  it('un error de emisión muestra el motivo', async () => {
+    await renderOrder(
+      order([], {
+        posDocuments: [
+          {
+            id: 6, companyId: 12, saleId: 90311, type: null, expectedType: 41, folio: null, status: 'ERROR',
+            siiStatus: null, issuedAt: null, errorMessage: 'Sin folios CAF', updatedAt: '2026-12-15T15:00:41Z',
+            pdfAvailable: false,
+            creditNotes: [],
+          },
+        ],
+      }),
+    )
+
+    expect(screen.getByText('Boleta exenta electrónica (por emitir)')).toBeInTheDocument()
+    expect(screen.getByText('Error de emisión')).toBeInTheDocument()
+    expect(screen.getByText('Sin folios CAF')).toBeInTheDocument()
+  })
+
+  it('sin documentos del POS no aparece la tarjeta', async () => {
+    await renderOrder(order([]))
+
+    expect(screen.queryByText('Boleta')).not.toBeInTheDocument()
   })
 })
 

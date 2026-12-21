@@ -19,7 +19,7 @@ import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.repository.OrderRepository;
 import org.uvo.uvostore.service.customer.CustomerAccountsPolicy;
-import org.uvo.uvostore.service.notification.EmailService;
+import org.uvo.uvostore.service.mail.StoreMailer;
 import org.uvo.uvostore.service.url.StorePublicUrlResolver;
 
 import java.math.BigDecimal;
@@ -28,7 +28,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.when;
 class OrderEmailHandlersTest {
 
     private final OrderRepository orderRepository = mock(OrderRepository.class);
-    private final EmailService emailService = mock(EmailService.class);
+    private final StoreMailer storeMailer = mock(StoreMailer.class);
     private final StorePublicUrlResolver publicUrls = mock(StorePublicUrlResolver.class);
     private final org.uvo.uvostore.repository.BankTransferSettingsRepository bankTransfers =
             mock(org.uvo.uvostore.repository.BankTransferSettingsRepository.class);
@@ -51,12 +52,14 @@ class OrderEmailHandlersTest {
     @DisplayName("El acuse de recibo sale mientras el pago está pendiente")
     void thePlacedEmailGoesOutWhilePending() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
-        when(emailService.deliver(anyString(), anyString(), anyString())).thenReturn(EmailService.Delivery.SENT);
+        when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.sent());
 
         OutboxResult result = placedHandler(true).handle(row(order, OutboxType.ORDER_PLACED_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.DELIVERED);
-        verify(emailService).deliver(eq("comprador@test.local"), eq("Recibimos tu pedido ORD-MAIL"), anyString());
+        // V56: por el servicio de correo de la tienda de la orden, no por el SMTP de la plataforma.
+        verify(storeMailer).deliver(eq(1L), argThat(d -> d.to().equals("comprador@test.local")
+                && d.subject().equals("Recibimos tu pedido ORD-MAIL")));
     }
 
     @Test
@@ -69,38 +72,50 @@ class OrderEmailHandlersTest {
         OutboxResult result = placedHandler(true).handle(row(order, OutboxType.ORDER_PLACED_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.SKIPPED);
-        verifyNoInteractions(emailService);
+        verifyNoInteractions(storeMailer);
     }
 
     @Test
     @DisplayName("No se dan las gracias por una compra que se canceló antes de enviar el correo")
     void theConfirmationIsSkippedForACancelledOrder() {
         Order order = order(PaymentStatus.PAID, OrderStatus.CANCELLED);
-        OrderConfirmationEmailHandler handler = new OrderConfirmationEmailHandler(composer(true), emailService);
+        OrderConfirmationEmailHandler handler = new OrderConfirmationEmailHandler(composer(true), storeMailer);
 
         OutboxResult result = handler.handle(row(order, OutboxType.ORDER_CONFIRMATION_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.SKIPPED);
-        verifyNoInteractions(emailService);
+        verifyNoInteractions(storeMailer);
     }
 
     @Test
-    @DisplayName("Sin SMTP se omite con una marca que permite reencolarlo después")
-    void withoutSmtpTheEmailIsSkippedWithAMark() {
+    @DisplayName("V56: una tienda sin servicio de correo omite el correo, con el motivo")
+    void withoutAStoreMailServiceTheEmailIsSkipped() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
-        when(emailService.deliver(anyString(), anyString(), anyString())).thenReturn(EmailService.Delivery.NOT_CONFIGURED);
+        when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.skipped(StoreMailer.NOT_CONFIGURED));
 
         OutboxResult result = placedHandler(true).handle(row(order, OutboxType.ORDER_PLACED_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.SKIPPED);
-        assertThat(result.detail()).isEqualTo("smtp-not-configured");
+        assertThat(result.detail()).isEqualTo(StoreMailer.NOT_CONFIGURED);
+    }
+
+    @Test
+    @DisplayName("V56: si la tienda eligió enviar y su servicio no lo permite (sin plan, sin cuota), queda fallido")
+    void anUnavailableStoreServiceFailsTheEmail() {
+        Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.unavailable("Se agotó la cuota"));
+
+        OutboxResult result = placedHandler(true).handle(row(order, OutboxType.ORDER_PLACED_EMAIL));
+
+        assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.PERMANENT);
+        assertThat(result.detail()).isEqualTo("Se agotó la cuota");
     }
 
     @Test
     @DisplayName("Un SMTP caído o que rechaza la autenticación se reintenta")
     void aTransientSmtpFailureIsRetried() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
-        when(emailService.deliver(anyString(), anyString(), anyString()))
+        when(storeMailer.deliver(any(), any()))
                 .thenThrow(new MailSendException("Connection refused"))
                 .thenThrow(new MailAuthenticationException("535 Authentication failed"));
 
@@ -114,7 +129,7 @@ class OrderEmailHandlersTest {
     @DisplayName("Una dirección que el servidor rechaza, o un mensaje mal formado, no se reintentan")
     void aRejectedAddressOrMalformedMessageFailsAtOnce() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
-        when(emailService.deliver(anyString(), anyString(), anyString()))
+        when(storeMailer.deliver(any(), any()))
                 .thenThrow(new MailSendException(Map.of("mensaje", new SendFailedException("Invalid Addresses"))))
                 .thenThrow(new MailParseException("dirección ilegible"));
 
@@ -138,14 +153,14 @@ class OrderEmailHandlersTest {
         customer.setAccountStatus(AccountStatus.INVITED);
         customer.setInvitationToken("un-token-de-antes-del-interruptor");
         order.setCustomer(customer);
-        CustomerInvitationEmailHandler handler = new CustomerInvitationEmailHandler(composer(false), emailService);
+        CustomerInvitationEmailHandler handler = new CustomerInvitationEmailHandler(composer(false), storeMailer);
 
         OutboxResult result = handler.handle(row(order, OutboxType.CUSTOMER_INVITATION_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.SKIPPED);
         // verifyNoInteractions y no verify(never()).deliver(...): afirma que no se llegó siquiera a mirar el
         // servicio de correo, ni la orden, ni la URL de la tienda.
-        verifyNoInteractions(emailService);
+        verifyNoInteractions(storeMailer);
         verifyNoInteractions(publicUrls);
         verifyNoInteractions(orderRepository);
     }
@@ -220,7 +235,7 @@ class OrderEmailHandlersTest {
     }
 
     private OrderPlacedEmailHandler placedHandler(boolean accountsEnabled) {
-        return new OrderPlacedEmailHandler(composer(accountsEnabled), emailService);
+        return new OrderPlacedEmailHandler(composer(accountsEnabled), storeMailer);
     }
 
     private OrderEmailComposer composer(boolean accountsEnabled) {

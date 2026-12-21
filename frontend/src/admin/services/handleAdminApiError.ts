@@ -3,7 +3,7 @@ import { UploadTooLargeError } from '@/admin/services/uploadLimits'
 import { NETWORK_ERROR_MESSAGE } from '@/services/errors'
 
 interface AxiosLikeError {
-  response?: { status?: number; data?: { message?: string } }
+  response?: { status?: number; data?: { message?: string; code?: string } }
   message?: string
 }
 
@@ -31,6 +31,14 @@ export function handleAdminApiError(error: AxiosLikeError): Promise<never> {
     // tarea sin ninguna señal de qué pasó, que se parece bastante a un fallo de la aplicación.
     markSessionExpired()
     logout()
+  }
+  // F3. Un 403 por la suscripción (`BILLING_RESTRICTED` / `BILLING_SUSPENDED`) tampoco cierra sesión: avisa al layout
+  // para que relea el estado y muestre la franja o la pantalla de suscripción, aunque el cambio haya ocurrido con el
+  // panel ya abierto. El evento se escucha en AdminLayout (`BILLING_BLOCKED_EVENT`).
+  const code = error.response?.data && typeof error.response.data === 'object' ? error.response.data.code : undefined
+  if (error.response?.status === 403 && typeof code === 'string' && code.startsWith('BILLING_')
+      && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('uvostore:billing-blocked'))
   }
   const data = error.response?.data
   // Un cuerpo que no es JSON (el HTML de un proxy) no se esparce: serían sus caracteres uno por uno.

@@ -1,0 +1,18 @@
+{
+  "reversal_key": "UVO-20261215-0042:12:R1",
+  "reason": "REEMBOLSO",
+  "restock": true,
+  "lines": [
+    {
+      "product_id": 501,
+      "quantity": 1,
+      "amount": 9990
+    }
+  ],
+  "shipping_amount": 0,
+  "total": 9990,
+  "actor": {
+    "store": "tiendadejuan",
+    "email": "admin@tiendadejuan.cl"
+  }
+}

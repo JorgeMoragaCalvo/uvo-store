@@ -44,7 +44,8 @@ public class CheckoutController {
                 request.customer().email(), request.customer().firstName(), request.customer().lastName(),
                 request.customer().phone(), address, request.region(), request.commune(), lines,
                 request.couponCode(), request.paymentMethod(), request.customerNotes(), request.expectedTotal(),
-                request.shippingMethodId(), request.deliveryDate()
+                request.shippingMethodId(), request.deliveryDate(),
+                request.customer().taxId()
         );
 
         return checkoutService.checkout(command);

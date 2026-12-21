@@ -100,6 +100,19 @@ public class PosConnectionKeyService implements PosSigningKeys {
      */
     @Transactional
     public boolean install(PosConnection connection, Direction direction, String keyId, String secretBase64) {
+        return install(connection, direction, keyId, secretBase64, null);
+    }
+
+    /**
+     * Contrato v2 §3.3. Igual, pero la anterior de esa dirección se retira cuando dice AlfozAPI
+     * ({@code previous_expires_at}), si cae entre ahora y {@link #ROTATION_GRACE}. AlfozAPI deja la anterior viva 7 días
+     * desde que la tienda confirma, así que una fecha más lejana no tiene sentido; una pasada se ignora, porque
+     * matar en el acto la llave con que el otro lado firma es lo que hace la revocación, no la rotación. Sin fecha
+     * (o fuera de ese rango), 7 días.
+     */
+    @Transactional
+    public boolean install(PosConnection connection, Direction direction, String keyId, String secretBase64,
+                           Instant previousRetiresAt) {
         String label = direction == Direction.OUTBOUND ? "tienda→POS" : "POS→tienda";
         if (!UvoHmac.isValidKeyId(keyId)) {
             throw new BusinessException("El key_id de la llave " + label
@@ -126,6 +139,9 @@ public class PosConnectionKeyService implements PosSigningKeys {
 
         Instant now = clock.instant();
         Instant retirement = now.plus(ROTATION_GRACE);
+        if (previousRetiresAt != null && previousRetiresAt.isAfter(now) && previousRetiresAt.isBefore(retirement)) {
+            retirement = previousRetiresAt;
+        }
         if (connection.getId() != null) {
             for (PosConnectionKey previous : repository.findByConnection(connection.getId(), direction)) {
                 if (previous.isUsableAt(now) && (previous.getRetiresAt() == null || previous.getRetiresAt().isAfter(retirement))) {
@@ -180,6 +196,22 @@ public class PosConnectionKeyService implements PosSigningKeys {
         }
         key.setRevokedAt(clock.instant());
         return true;
+    }
+
+    /**
+     * Una llave de la conexión, en cualquier dirección y estado. La revocación de la plataforma la nombra solo por su
+     * {@code key_id}.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PosConnectionKey> findOwn(PosConnection connection, String keyId) {
+        if (!UvoHmac.isValidKeyId(keyId)) {
+            return Optional.empty();
+        }
+        return java.util.stream.Stream.of(Direction.OUTBOUND, Direction.INBOUND)
+                .map(direction -> repository.findWithConnection(direction, keyId))
+                .flatMap(Optional::stream)
+                .filter(key -> key.getConnection().getId().equals(connection.getId()))
+                .findFirst();
     }
 
     /** Una llave sin su secreto. */

@@ -59,6 +59,14 @@ public class OutboxService {
     }
 
     /**
+     * La clave de deduplicación de la fila {@code POS_ORDER} de una venta, a partir de su clave de idempotencia ante el
+     * POS. S12 la usa al revés: el aviso {@code sale.document} trae la clave y con ella se encuentra la fila.
+     */
+    public static String posOrderDedupKey(String idempotencyKey) {
+        return "pos:" + idempotencyKey;
+    }
+
+    /**
      * Lo que sigue a un pago confirmado. Lo llama {@code OrderStatusServiceImpl.markPaid} justo después de
      * pasar la orden a PAID, y nunca en sus salidas tempranas (ya pagada, descuadre de monto): una orden que
      * no se cobró no registra ninguna venta ni da las gracias por una compra.
@@ -68,9 +76,94 @@ public class OutboxService {
         // Primero la venta al POS: es el maestro del stock (PROD-13b, "orden interno").
         for (Long companyId : posNotifier.companiesToNotify(order)) {
             enqueue(order, OutboxType.POS_ORDER, companyId,
-                    "pos:" + PosOrderPayloadMapper.idempotencyKey(order.getOrderNumber(), companyId));
+                    posOrderDedupKey(PosOrderPayloadMapper.idempotencyKey(order.getOrderNumber(), companyId)));
         }
         enqueue(order, OutboxType.ORDER_CONFIRMATION_EMAIL, null, "email:confirmation:" + order.getId());
+    }
+
+    /**
+     * S12, contrato v2 §6.7. Traer del POS el PDF del documento de una venta, en la misma transacción que guarda el
+     * aviso {@code sale.document} que lo dio por emitido o anulado. Una fila por versión: un aviso nuevo da otra, y la
+     * vieja se omite al entregarse porque su versión ya no es la del documento.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueSaleDocumentPdf(Order order, Long companyId, int documentVersion) {
+        enqueue(order, OutboxType.POS_DOCUMENT_PDF, companyId,
+                saleDocumentPdfDedupKey(order.getId(), companyId, documentVersion));
+    }
+
+    public static String saleDocumentPdfDedupKey(Long orderId, Long companyId, int documentVersion) {
+        return "posdoc:" + orderId + ":" + companyId + ":v" + documentVersion;
+    }
+
+    /**
+     * Contrato v2 §9. Traer del POS el PDF de la nota de crédito {@code reversalSeq} del documento de la venta, ya
+     * emitida con {@code folio}. Cada aviso trae todas las notas, así que la misma nota llega muchas veces: se encola
+     * una sola vez por folio (la clave es única y un segundo INSERT abortaría la transacción del aviso).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueCreditNotePdf(Order order, Long companyId, int reversalSeq, long folio) {
+        String dedupKey = creditNotePdfDedupKey(order.getId(), companyId, reversalSeq, folio);
+        if (repository.findByStoreIdAndDedupKey(order.getStore().getId(), dedupKey).isPresent()) {
+            return;
+        }
+        enqueue(order, OutboxType.POS_CREDIT_NOTE_PDF, companyId, dedupKey);
+    }
+
+    public static String creditNotePdfDedupKey(Long orderId, Long companyId, int reversalSeq, long folio) {
+        return "posnc:" + orderId + ":" + companyId + ":R" + reversalSeq + ":f" + folio;
+    }
+
+    /** La reversa y el folio que pide una fila {@code POS_CREDIT_NOTE_PDF}; nulo si la clave no tiene esa forma. */
+    public static long[] creditNotePdfTarget(String dedupKey) {
+        if (dedupKey == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^posnc:\\d+:\\d+:R(\\d{1,5}):f(\\d{1,18})$")
+                .matcher(dedupKey);
+        return m.matches() ? new long[]{Long.parseLong(m.group(1)), Long.parseLong(m.group(2))} : null;
+    }
+
+    /**
+     * S12, V56. El correo de la boleta al comprador, cuando el POS la emite con {@code folio}. Una vez por folio: cada
+     * aviso repite el estado del documento. Si la tienda lo envía o no se decide al enviarlo, no aquí.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueSaleDocumentEmail(Order order, Long companyId, long folio) {
+        String dedupKey = saleDocumentEmailDedupKey(order.getId(), companyId, folio);
+        if (repository.findByStoreIdAndDedupKey(order.getStore().getId(), dedupKey).isPresent()) {
+            return;
+        }
+        enqueue(order, OutboxType.SALE_DOCUMENT_EMAIL, companyId, dedupKey);
+    }
+
+    public static String saleDocumentEmailDedupKey(Long orderId, Long companyId, long folio) {
+        return "docmail:" + orderId + ":" + companyId + ":f" + folio;
+    }
+
+    /** El folio que envía una fila {@code SALE_DOCUMENT_EMAIL}; nulo si la clave no tiene esa forma. */
+    public static Long saleDocumentEmailFolio(String dedupKey) {
+        if (dedupKey == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^docmail:\\d+:\\d+:f(\\d{1,18})$").matcher(dedupKey);
+        return m.matches() ? Long.valueOf(m.group(1)) : null;
+    }
+
+    /** La versión que pide una fila {@code POS_DOCUMENT_PDF}, leída de su clave; nulo si la clave no tiene esa forma. */
+    public static Integer saleDocumentPdfVersion(String dedupKey) {
+        if (dedupKey == null || !dedupKey.startsWith("posdoc:")) {
+            return null;
+        }
+        int at = dedupKey.lastIndexOf(":v");
+        if (at < 0) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(dedupKey.substring(at + 2));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**

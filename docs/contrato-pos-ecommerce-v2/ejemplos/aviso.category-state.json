@@ -1,0 +1,12 @@
+{
+  "event": "category.state",
+  "event_id": "4c2e8a1f-7b3d-4e9a-8f6c-0d1b5a7e3c92",
+  "company_id": 12,
+  "occurred_at": "2026-12-15T11:05:00-03:00",
+  "data": {
+    "category_id": 40,
+    "version": 1876,
+    "name": "Cafe",
+    "active": true
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "company_id": 12,
+  "store_id": 5,
+  "state": "AVISO",
+  "since": "2026-12-11T00:00:00-03:00",
+  "restrict_at": "2026-12-18T00:00:00-03:00",
+  "suspend_at": "2026-12-25T00:00:00-03:00",
+  "retention_until": null,
+  "grace_until": null,
+  "iat": 1765422000,
+  "exp": 1765508400,
+  "seq": 31
+}

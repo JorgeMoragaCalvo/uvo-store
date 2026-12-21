@@ -153,20 +153,31 @@ public class OrderInventoryService {
             return;
         }
 
+        // Se leen antes del primer restoreStock, que vacía el contexto de persistencia.
+        record Pending(Long productId, Long variationId, int quantity) {
+        }
+        List<Pending> pending = new ArrayList<>();
         for (OrderItem item : order.getItems()) {
-            if (!item.isStockApplied()) {
+            // S7: las unidades que ya pasaron por una reversa no vuelven otra vez. Las que volvieron a bodega ya se
+            // sumaron, y las que no (un reembolso sin devolución física) no se tienen que sumar.
+            int quantity = item.getQuantity() - item.getReturnedQuantity();
+            if (!item.isStockApplied() || quantity <= 0) {
                 continue;
             }
-            if (item.getVariation() != null) {
+            pending.add(new Pending(item.getProduct().getId(),
+                    item.getVariation() == null ? null : item.getVariation().getId(), quantity));
+        }
+        for (Pending item : pending) {
+            if (item.variationId() != null) {
                 // POS-5: el padre antes que la variación, como en decrementVariation.
-                productRepository.findByIdForUpdate(item.getProduct().getId());
-                variationRepository.restoreStock(item.getVariation().getId(), item.getQuantity());
-                productRepository.recalculateStockFromVariations(item.getProduct().getId());
+                productRepository.findByIdForUpdate(item.productId());
+                variationRepository.restoreStock(item.variationId(), item.quantity());
+                productRepository.recalculateStockFromVariations(item.productId());
             } else {
                 // Ya no hace falta volver a preguntar por manageStock: si estuviera en false, la línea
                 // no se descontó y no lleva la marca. Y así queda bien incluso si alguien lo cambia
                 // entre el cobro y la cancelación, que antes descuadraba.
-                productRepository.restoreStock(item.getProduct().getId(), item.getQuantity());
+                productRepository.restoreStock(item.productId(), item.quantity());
             }
         }
 

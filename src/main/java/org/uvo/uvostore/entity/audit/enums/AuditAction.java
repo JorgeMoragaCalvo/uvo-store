@@ -30,7 +30,13 @@ public enum AuditAction {
     POS_CONNECTION_UPDATE,
     // IMP-08. Una llave de firma del POS revocada en el acto (target POS_CONNECTION).
     POS_KEY_REVOKE,
+    // Contrato v2 §3.3. AlfozAPI instala la llave nueva de una rotación (target POS_CONNECTION).
+    POS_KEY_INSTALL,
     SHIPPING_METHOD_CREDENTIALS_UPDATE,
+    MAIL_SETTINGS_UPDATE,
+    MAIL_SUBSCRIPTION_UPDATE,
+    MAIL_SENDER_DOMAIN_UPDATE,
+    MAIL_PLAN_UPDATE,
 
     // Administradores y su acceso.
     USER_CREATE,
@@ -52,6 +58,7 @@ public enum AuditAction {
     STORE_DOMAIN_UPDATE,
     STORE_DOMAIN_VERIFY,
     STORE_STATUS_UPDATE,
+    STORE_BILLING_UPDATE,
     STORE_CLOSE,
     STORE_OWNER_ACCESS_RECOVERY,
 

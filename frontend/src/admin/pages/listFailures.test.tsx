@@ -26,7 +26,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
-    products: { list: vi.fn() },
+    products: { list: vi.fn(), posSyncStatus: vi.fn(() => Promise.resolve([])) },
     customers: { list: vi.fn(), stats: vi.fn() },
     orders: { list: vi.fn() },
     users: { list: vi.fn() },

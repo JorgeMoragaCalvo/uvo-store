@@ -56,6 +56,29 @@ public class OrderRefund {
     private BigDecimal amount;
 
     /**
+     * S7 (V53). Las líneas que el panel pidió devolver, guardadas con la intención para crear la reversa cuando el
+     * reembolso se confirme. Nulo en un reembolso solo por monto.
+     */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "return_lines", columnDefinition = "jsonb")
+    private java.util.List<ReturnLine> returnLines;
+
+    /** S7. El reembolso devuelve también lo que queda del envío. */
+    @Column(name = "return_shipping", nullable = false)
+    @Builder.Default
+    private boolean returnShipping = false;
+
+    /** S7. La mercadería de esas líneas vuelve a bodega. */
+    @Column(name = "restock", nullable = false)
+    @Builder.Default
+    private boolean restock = false;
+
+    /** S7. Una línea pedida: cuántas unidades de qué línea de la orden. */
+    public record ReturnLine(@com.fasterxml.jackson.annotation.JsonProperty("order_item_id") Long orderItemId,
+                             @com.fasterxml.jackson.annotation.JsonProperty("quantity") int quantity) {
+    }
+
+    /**
      * Lo que devolvió la pasarela: el id del refund en Stripe o MercadoPago, o el tipo de Transbank
      * ({@code REVERSED} para la anulación del mismo día, {@code NULLIFIED} para el reembolso). Nulo
      * en los {@link RefundType#EXTERNAL}, que por definición no pasaron por aquí.

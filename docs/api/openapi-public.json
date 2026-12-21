@@ -430,6 +430,11 @@
           "phone" : {
             "minLength" : 1,
             "type" : "string"
+          },
+          "taxId" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -648,6 +653,51 @@
         },
         "type" : "object"
       },
+      "OrderTrackingCreditNoteDto" : {
+        "properties" : {
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "issuedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderTrackingDocumentDto" : {
+        "properties" : {
+          "creditNotes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderTrackingCreditNoteDto"
+            },
+            "type" : "array"
+          },
+          "folio" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "issuedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "OrderTrackingDto" : {
         "properties" : {
           "createdAt" : {
@@ -661,6 +711,12 @@
           "deliveryDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "documents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderTrackingDocumentDto"
+            },
+            "type" : "array"
           },
           "fulfillmentStatus" : {
             "type" : "string"

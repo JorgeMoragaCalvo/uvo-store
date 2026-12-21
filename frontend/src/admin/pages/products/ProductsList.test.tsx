@@ -9,11 +9,17 @@ import { useAdminProductsStore } from '@/admin/stores/useAdminProductsStore'
 import type { ProductDto } from '@/admin/types/admin'
 import type { Page } from '@/types/api'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
-    products: { list: vi.fn(), delete: vi.fn(), restore: vi.fn(), toggleActive: vi.fn() },
+    products: {
+      list: vi.fn(),
+      delete: vi.fn(),
+      restore: vi.fn(),
+      toggleActive: vi.fn(),
+      posSyncStatus: vi.fn(() => Promise.resolve([])),
+    },
   },
 }))
 
@@ -88,7 +94,25 @@ describe('ProductsList: eliminar o descontinuar', () => {
     useAdminProductsStore.setState({ data: null, loading: false })
   })
 
+  it('F4: marca los productos de UvoPOS y los que tienen un cambio pendiente o rechazado', async () => {
+    vi.mocked(adminApi.products.list).mockResolvedValue(
+      page([product(), product({ id: 8, name: 'Jabón' }), product({ id: 9, name: 'Toalla' })]),
+    )
+    vi.mocked(adminApi.products.posSyncStatus).mockResolvedValue([
+      { productId: 7, linked: true, commandKind: null, commandStatus: null },
+      { productId: 8, linked: true, commandKind: 'PRODUCT_EDIT', commandStatus: 'PENDING' },
+      { productId: 9, linked: true, commandKind: 'STOCK_ADJUST', commandStatus: 'REJECTED' },
+    ])
+    renderList()
+
+    expect(await screen.findByText('Pendiente en UvoPOS')).toBeInTheDocument()
+    expect(screen.getByText('UvoPOS')).toBeInTheDocument()
+    expect(screen.getByText('Rechazado por UvoPOS')).toBeInTheDocument()
+    expect(adminApi.products.posSyncStatus).toHaveBeenCalledWith([7, 8, 9])
+  })
+
   it('muestra la marca bajo el nombre, y dice que se puede buscar por ella', async () => {
+    vi.mocked(adminApi.products.posSyncStatus).mockResolvedValue([])
     vi.mocked(adminApi.products.list).mockResolvedValue(
       page([product({ brand: { id: 5, name: 'Nivea', slug: 'nivea' } }), product({ id: 99, name: 'Sin marca' })]),
     )
@@ -230,6 +254,37 @@ describe('ProductsList: eliminar o descontinuar', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
     expect(screen.getByText('Crema facial')).toBeInTheDocument()
+  })
+
+  it('F6: el estado de un producto de UvoPOS queda pendiente del POS en vez de cambiar', async () => {
+    vi.mocked(adminApi.products.list).mockResolvedValue(page([product()]))
+    vi.mocked(adminApi.products.posSyncStatus)
+      .mockResolvedValueOnce([{ productId: 7, linked: true, commandKind: null, commandStatus: null }])
+      .mockResolvedValue([{ productId: 7, linked: true, commandKind: 'PRODUCT_EDIT', commandStatus: 'PENDING' }])
+    // El servidor devuelve el producto como estaba: el cambio espera a UvoPOS.
+    vi.mocked(adminApi.products.toggleActive).mockResolvedValue(product())
+    const actor = userEvent.setup()
+    renderList()
+
+    await actor.click(await screen.findByRole('button', { name: 'Activo: Crema facial' }))
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith('Enviado a UvoPOS: la tienda lo cambia cuando el POS lo confirme'),
+    )
+    expect(await screen.findByText('Pendiente en UvoPOS')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Activo: Crema facial' })).toHaveTextContent('Activo')
+  })
+
+  it('el estado de un producto propio de la tienda cambia sin aviso', async () => {
+    vi.mocked(adminApi.products.list).mockResolvedValue(page([product()]))
+    vi.mocked(adminApi.products.toggleActive).mockResolvedValue(product({ active: false }))
+    const actor = userEvent.setup()
+    renderList()
+
+    await actor.click(await screen.findByRole('button', { name: 'Activo: Crema facial' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Activo: Crema facial' })).toHaveTextContent('Inactivo'))
+    expect(toast.info).not.toHaveBeenCalled()
   })
 })
 

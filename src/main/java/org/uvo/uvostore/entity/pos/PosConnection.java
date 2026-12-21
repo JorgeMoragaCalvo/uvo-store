@@ -2,6 +2,8 @@ package org.uvo.uvostore.entity.pos;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -21,6 +23,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.uvo.uvostore.entity.pos.enums.PosLinkState;
 import org.uvo.uvostore.entity.tenant.Store;
 
 @Entity
@@ -65,6 +68,35 @@ public class PosConnection {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")
     private Store store;
+
+    // Contrato v2 §3.3 (V48). Lo que AlfozAPI decidió sobre la conexión y entregó por la API de plataforma. Null en
+    // una conexión creada sin estado de plataforma (contrato v1).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "link_state", length = 20)
+    private PosLinkState linkState;
+
+    /** El último {@code seq} aplicado: un cambio de estado con uno igual o menor se ignora. */
+    @Column(name = "state_seq", nullable = false)
+    @Builder.Default
+    private long stateSeq = 0L;
+
+    @Column(name = "contract")
+    private Short contract;
+
+    /** Los permisos de la llave tienda→POS, separados por coma. Los hace cumplir AlfozAPI; aquí son para el panel. */
+    @Column(name = "scopes")
+    private String scopes;
+
+    /** V63 (S9). La última versión de products/changes que la tienda ya aplicó; null antes de la primera lectura. */
+    @Column(name = "products_changes_after")
+    private Long productsChangesAfter;
+
+    /** V63 (S9). Lo mismo para categories/changes. */
+    @Column(name = "categories_changes_after")
+    private Long categoriesChangesAfter;
+
+    @Column(name = "state_changed_at")
+    private Instant stateChangedAt;
 
     // Source verification: joined on company_id, not id — product_sync_mapping.company_id
     // carries no DB-level FK constraint (plain unsignedBigInteger in the source schema),

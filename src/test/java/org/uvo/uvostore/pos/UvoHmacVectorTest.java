@@ -22,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UvoHmacVectorTest {
 
     private static final Path VECTOR = Path.of("docs", "contrato-pos-ecommerce", "ejemplos", "firma-vector.json");
+    /** El borrador de la v2 ({@code docs/contrato-pos-ecommerce-v2.md} §13): misma firma, rutas y métodos nuevos. */
+    private static final Path VECTOR_V2 = Path.of("docs", "contrato-pos-ecommerce-v2", "ejemplos", "firma-vector.json");
 
     @Test
     @DisplayName("Reproduce la firma de control de AlfozApi")
@@ -39,7 +41,18 @@ class UvoHmacVectorTest {
     @Test
     @DisplayName("Cada caso del contrato da su canónica, su hash y su firma")
     void reproducesEveryContractCase() throws Exception {
-        JsonNode vector = vector();
+        reproducesEveryCase(vector());
+    }
+
+    @Test
+    @DisplayName("El vector del borrador v2 reproduce el control de AlfozApi y cada caso, PATCH incluido")
+    void reproducesEveryV2DraftCase() throws Exception {
+        JsonNode vector = read(VECTOR_V2);
+        assertThat(vector.get("control_alfozapi")).isEqualTo(vector().get("control_alfozapi"));
+        reproducesEveryCase(vector);
+    }
+
+    private static void reproducesEveryCase(JsonNode vector) {
         String secret = vector.get("secret_base64").asString();
         for (JsonNode test : vector.get("casos")) {
             byte[] body = test.get("body").asString().getBytes(StandardCharsets.UTF_8);
@@ -88,6 +101,10 @@ class UvoHmacVectorTest {
     }
 
     private static JsonNode vector() throws Exception {
-        return JsonMapper.builder().build().readTree(Files.readString(VECTOR));
+        return read(VECTOR);
+    }
+
+    private static JsonNode read(Path path) throws Exception {
+        return JsonMapper.builder().build().readTree(Files.readString(path));
     }
 }

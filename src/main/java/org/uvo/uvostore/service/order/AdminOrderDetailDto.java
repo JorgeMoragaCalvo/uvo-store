@@ -13,6 +13,8 @@ public record AdminOrderDetailDto(
         String customerFirstName,
         String customerLastName,
         String customerPhone,
+        // S12: el RUT que dio el comprador para su boleta (12345678-5), o null = consumidor final.
+        String buyerTaxId,
         String status,
         String paymentStatus,
         String fulfillmentStatus,
@@ -50,6 +52,11 @@ public record AdminOrderDetailDto(
         String shippingMethod,
         boolean pickup,
         // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pedía.
-        LocalDate deliveryDate
+        LocalDate deliveryDate,
+        // S12. El documento tributario que emitió el POS por la venta web, uno por empresa. Vacío si la orden no se
+        // vendió a ningún POS o si el POS todavía no lo avisa.
+        List<OrderPosDocumentDto> posDocuments,
+        // S7. Lo que queda por devolver del envío.
+        BigDecimal refundableShipping
 ) {
 }

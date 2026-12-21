@@ -57,6 +57,10 @@ public class OutboxDispatcher {
     static final long MAIL_LOCK_KEY = 7_312_025_004L;
     /** IMP-06. Los correos de acceso, con su propio cerrojo para no esperar a los de pedidos. */
     static final long ACCESS_LOCK_KEY = 7_312_025_005L;
+    /** S12. El PDF de los documentos del POS. */
+    static final long DOCUMENT_LOCK_KEY = 7_312_025_006L;
+    /** F4 (S2). Los comandos de catálogo de la tienda al POS. */
+    static final long CATALOG_LOCK_KEY = 7_312_025_009L;
 
     private static final long MAX_BACKOFF_MINUTES = 30;
 
@@ -109,11 +113,27 @@ public class OutboxDispatcher {
         advisoryLock.runExclusively(lockKey(channel), "outbox " + channel, () -> runOnce(channel));
     }
 
+    /**
+     * F4 (S2, plan §3.2). El intento directo de una fila recién encolada, al terminar la petición que la encoló: el
+     * administrador ve «Guardado» sin esperar al despachador. Usa el mismo reclamo condicional que la pasada, así que
+     * no la entrega dos veces si el despachador llegó primero. Fuera de toda transacción.
+     */
+    public void deliverNow(Long messageId) {
+        if (stopping) {
+            return;
+        }
+        repository.findForDelivery(messageId)
+                .filter(message -> message.getStatus() == OutboxStatus.PENDING)
+                .ifPresent(this::deliver);
+    }
+
     private static long lockKey(OutboxChannel channel) {
         return switch (channel) {
             case POS -> POS_LOCK_KEY;
             case MAIL -> MAIL_LOCK_KEY;
             case ACCESS -> ACCESS_LOCK_KEY;
+            case DOCUMENT -> DOCUMENT_LOCK_KEY;
+            case CATALOG -> CATALOG_LOCK_KEY;
         };
     }
 
@@ -181,7 +201,7 @@ public class OutboxDispatcher {
             // No se sabe en qué punto falló, así que tampoco si llegó a salir algo.
             log.error("El handler {} lanzó en vez de clasificar el fallo id={} error={}",
                     message.getType(), message.getId(), e.getMessage(), e);
-            result = OutboxResult.uncertain("Error inesperado: " + e.getClass().getSimpleName()
+            result = resolveUncertain(handler, message, "Error inesperado: " + e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : ": " + e.getMessage()));
         }
         if (result == null) {
@@ -237,19 +257,7 @@ public class OutboxDispatcher {
         String detail = "Huérfana en vuelo: el proceso se interrumpió durante la entrega, que pudo haber ocurrido";
         // IMP-08. El POS consulta la venta antes de decidir (contrato §10); los demás tipos siguen inciertos.
         OutboxHandler handler = handlers.get(orphan.getType());
-        OutboxResult result = OutboxResult.uncertain(detail);
-        if (handler != null) {
-            try {
-                AtomicReference<OutboxResult> resolved = new AtomicReference<>();
-                withRequestIdOf(orphan, () -> TenantContext.runWithin(orphan.getStore(),
-                        () -> resolved.set(handler.resolveUncertain(orphan, detail))));
-                if (resolved.get() != null) {
-                    result = resolved.get();
-                }
-            } catch (Exception e) {
-                log.error("No se pudo resolver la huérfana id={} error={}", orphan.getId(), e.getMessage(), e);
-            }
-        }
+        OutboxResult result = handler == null ? OutboxResult.uncertain(detail) : resolveUncertain(handler, orphan, detail);
         apply(orphan, orphan.getAttempts(), result);
         if (result.outcome() == OutboxResult.Outcome.DELIVERED && handler != null) {
             OutboxResult delivered = result;
@@ -259,6 +267,44 @@ public class OutboxDispatcher {
             } catch (Exception e) {
                 log.error("Fallo después de entregar la fila del outbox id={} error={}", orphan.getId(), e.getMessage());
             }
+        }
+    }
+
+    /**
+     * Un resultado que no se sabe si llegó: el handler puede consultar al destino antes de que se dé por incierto (la
+     * venta al POS lo hace, contrato §10). Vale para una huérfana y para un handler que lanzó sin clasificar el fallo:
+     * los dos dejan la misma duda. Antes el segundo caso se cerraba FAILED sin consultar, y una venta que sí había
+     * llegado (por ejemplo, la tienda se quedó sin conexiones a su base después de enviarla) quedaba para revisión
+     * manual y frenaba la conciliación de sus productos.
+     */
+    private OutboxResult resolveUncertain(OutboxHandler handler, OutboxMessage message, String detail) {
+        try {
+            AtomicReference<OutboxResult> resolved = new AtomicReference<>();
+            withRequestIdOf(message, () -> TenantContext.runWithin(message.getStore(),
+                    () -> resolved.set(handler.resolveUncertain(message, detail))));
+            if (resolved.get() != null) {
+                return resolved.get();
+            }
+        } catch (Exception e) {
+            log.error("No se pudo resolver la fila incierta id={} error={}", message.getId(), e.getMessage(), e);
+        }
+        return OutboxResult.uncertain(detail);
+    }
+
+    /** Lo decide el handler de la fila; si la consulta falla, se queda en lo prudente (no reintentar). */
+    private boolean handlerRetriesUncertain(OutboxMessage message) {
+        OutboxHandler handler = handlers.get(message.getType());
+        if (handler == null) {
+            return false;
+        }
+        try {
+            AtomicReference<Boolean> retries = new AtomicReference<>(false);
+            withRequestIdOf(message, () -> TenantContext.runWithin(message.getStore(),
+                    () -> retries.set(handler.retriesUncertain(message))));
+            return Boolean.TRUE.equals(retries.get());
+        } catch (Exception e) {
+            log.error("No se pudo saber si la fila incierta id={} se reintenta error={}", message.getId(), e.getMessage(), e);
+            return false;
         }
     }
 
@@ -272,7 +318,8 @@ public class OutboxDispatcher {
             case SKIPPED -> close(message, attempts, OutboxStatus.SKIPPED, result.detail(), now);
             case PERMANENT -> fail(message, attempts, REJECTED_PREFIX + result.detail(), now);
             case UNCERTAIN -> {
-                if (message.getType().channel() == OutboxChannel.POS && !posRetryEnabled) {
+                if (message.getType().channel() == OutboxChannel.POS && !posRetryEnabled
+                        && !handlerRetriesUncertain(message)) {
                     fail(message, attempts, "Resultado incierto, la venta pudo haber llegado al POS: "
                             + result.detail(), now);
                 } else {
@@ -316,6 +363,14 @@ public class OutboxDispatcher {
             log.warn("La fila del outbox id={} cambió durante la entrega; no se marca FAILED", message.getId());
             return;
         }
+        if (message.getOrder() == null && message.getUser() == null) {
+            // F4. Un comando de catálogo: la empresa y la tienda; el producto lo muestra el panel.
+            log.error("Outbox: entrega fallida de forma definitiva id={} tipo={} company_id={} store_id={} error={}",
+                    message.getId(), message.getType(), message.getCompanyId(), message.getStore().getId(), detail);
+            Sentry.captureMessage("Outbox: entrega " + message.getType() + " fallida de forma definitiva — "
+                    + detail + " [store_id=" + message.getStore().getId() + "]");
+            return;
+        }
         if (message.getOrder() == null) {
             // IMP-06. Un correo de acceso: ni la dirección ni el token, solo el usuario y la tienda.
             log.error("Outbox: entrega fallida de forma definitiva id={} tipo={} user_id={} store_id={} error={}",
@@ -335,7 +390,10 @@ public class OutboxDispatcher {
 
     /** De qué es la fila, para el log: su orden, o el usuario de un correo de acceso. */
     private static String subject(OutboxMessage message) {
-        return message.getOrder() != null ? "order_id=" + message.getOrder().getId() : "user_id=" + userId(message);
+        if (message.getOrder() != null) {
+            return "order_id=" + message.getOrder().getId();
+        }
+        return message.getUser() != null ? "user_id=" + userId(message) : "store_id=" + message.getStore().getId();
     }
 
     /** El id sin inicializar el proxy perezoso: Hibernate lo tiene sin ir a la base. */

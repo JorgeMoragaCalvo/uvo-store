@@ -57,6 +57,12 @@ public class OutboxStore {
         repository.recordPosSale(id, saleId);
     }
 
+    /** F6. Antes de que la fila quede {@code FAILED}: el código con que el POS rechazó la venta. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordPosRejection(Long id, String code) {
+        repository.recordPosRejection(id, code);
+    }
+
     /** @return false si la fila cambió entretanto. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean reschedule(Long id, int attempts, String error, Instant nextAttemptAt, Instant now) {

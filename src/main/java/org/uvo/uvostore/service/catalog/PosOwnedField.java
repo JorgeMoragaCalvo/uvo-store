@@ -14,7 +14,13 @@ public enum PosOwnedField {
     SKU("sku", "el SKU", true),
     PRICE("price", "el precio", true),
     STOCK("stock", "el stock", true),
-    MANAGE_STOCK("manageStock", "la gestión de stock", true);
+    MANAGE_STOCK("manageStock", "la gestión de stock", true),
+    /**
+     * F6. Si se ve en la tienda. En la v2 lo decide el POS (contrato §4, «Publicado en la tienda web»): un producto
+     * vinculado por una conexión v2 lo tiene bloqueado, o lo manda a UvoPOS como {@code published} si la persona
+     * puede enviar comandos. No depende de un flag del vínculo sino del contrato de la conexión.
+     */
+    ACTIVE("active", "la publicación en la tienda web", false);
 
     private final String formField;
     private final String label;

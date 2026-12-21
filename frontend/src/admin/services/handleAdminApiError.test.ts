@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleAdminApiError } from '@/admin/services/handleAdminApiError'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 
@@ -38,6 +38,25 @@ describe('handleAdminApiError', () => {
     // El caso del administrador restringido: la sección no le toca, pero su sesión es válida.
     expect(useAdminAuthStore.getState().token).toBe('jwt')
     expect(useAdminAuthStore.getState().sessionExpired).toBe(false)
+  })
+
+  // F3. El bloqueo por la suscripción es un 403 más (no cierra sesión), pero avisa al layout para que relea el estado.
+  it('ante un 403 de la suscripción conserva la sesión y avisa al layout', async () => {
+    const listener = vi.fn()
+    window.addEventListener('uvostore:billing-blocked', listener)
+    try {
+      await expect(
+        handleAdminApiError({
+          response: { status: 403, data: { message: 'El panel queda en solo lectura.', code: 'BILLING_RESTRICTED' } },
+        }),
+      ).rejects.toMatchObject({ code: 'BILLING_RESTRICTED', status: 403 })
+      await handleAdminApiError({ response: { status: 403, data: { message: 'Sin permiso.' } } }).catch(() => undefined)
+    } finally {
+      window.removeEventListener('uvostore:billing-blocked', listener)
+    }
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(useAdminAuthStore.getState().token).toBe('jwt')
   })
 
   // PROD-24b. Sin mensaje: así cada pantalla muestra su respaldo en contexto («No se pudo guardar el

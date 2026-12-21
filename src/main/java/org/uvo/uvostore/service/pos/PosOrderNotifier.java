@@ -237,6 +237,17 @@ public class PosOrderNotifier {
      * el de esa variante. Si no está vinculado, la línea no se envía: mandarla con otro id haría que el POS descontara
      * otra cosa. Ya se avisó al confirmar el pago ({@link #reportIncompleteCoverage}).
      */
+    /**
+     * S7. El Producto del POS con que esta línea se vendió a la empresa, con la misma regla que la venta: la reversa
+     * tiene que nombrar lo mismo que la venta. Vacío si la línea no se le vendió.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> posProductId(OrderItem item, Long companyId) {
+        return mappingRepository.findByProductIdAndCompanyId(item.getProduct().getId(), companyId)
+                .flatMap(mapping -> toPosItem(item, mapping))
+                .map(PosOrderItem::productId);
+    }
+
     private Optional<PosOrderItem> toPosItem(OrderItem item, ProductSyncMapping mapping) {
         Optional<Long> posProductId = item.getVariation() == null
                 ? Optional.ofNullable(mapping.getExternalId())

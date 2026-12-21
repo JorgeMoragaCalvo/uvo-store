@@ -1,6 +1,9 @@
 package org.uvo.uvostore.service.platform;
 
 import org.uvo.uvostore.entity.tenant.enums.BusinessType;
+import org.uvo.uvostore.entity.pos.enums.PosLinkState;
+
+import java.util.List;
 
 /**
  * Los datos de un alta.
@@ -31,12 +34,21 @@ public record StoreOnboardingCommand(
      * excepción que incluyera el comando.
      */
     public record PosLink(Long companyId, String companyName, String apiUrl,
-                          String outboundKeyId, String outboundSecret, String inboundKeyId, String inboundSecret) {
+                          String outboundKeyId, String outboundSecret, String inboundKeyId, String inboundSecret,
+                          List<String> scopes, Integer contract, PosLinkState state) {
+
+        /** Un alta sin estado de plataforma (contrato v1). */
+        public PosLink(Long companyId, String companyName, String apiUrl,
+                       String outboundKeyId, String outboundSecret, String inboundKeyId, String inboundSecret) {
+            this(companyId, companyName, apiUrl, outboundKeyId, outboundSecret, inboundKeyId, inboundSecret,
+                    null, null, null);
+        }
 
         @Override
         public String toString() {
             return "PosLink[companyId=" + companyId + ", companyName=" + companyName + ", apiUrl=" + apiUrl
-                    + ", outboundKeyId=" + outboundKeyId + ", inboundKeyId=" + inboundKeyId + ", secrets=***]";
+                    + ", outboundKeyId=" + outboundKeyId + ", inboundKeyId=" + inboundKeyId + ", state=" + state
+                    + ", contract=" + contract + ", scopes=" + scopes + ", secrets=***]";
         }
     }
 }

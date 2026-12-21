@@ -17,6 +17,7 @@ import org.uvo.uvostore.service.audit.AuditEntry;
 import org.uvo.uvostore.service.audit.AuditTrail;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * F12. La intención de devolver dinero, escrita y <b>confirmada</b> antes de llamar a la pasarela.
@@ -77,6 +78,10 @@ public class RefundIntentStore {
                 .user(user)
                 .status(RefundStatus.PENDING)
                 .idempotencyKey(key)
+                // S7: lo que se devuelve viaja con la intención, para crear la reversa cuando se confirme.
+                .returnLines(command.lines() == null || command.lines().isEmpty() ? null : List.copyOf(command.lines()))
+                .returnShipping(command.returnShipping())
+                .restock(command.restock())
                 .build());
         auditTrail.record(AuditEntry.of(AuditAction.REFUND_REQUEST, AuditTargetType.ORDER, order.getId())
                 .details(refundDetails(intent, order)));

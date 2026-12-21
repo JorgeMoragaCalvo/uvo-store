@@ -27,12 +27,67 @@ public class AdminProductVariationController {
     private final ProductVariationService productVariationService;
     private final ProductQueryService productQueryService;
     private final PosVariantLinkService linkService;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands;
+    private final org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender;
+    private final org.uvo.uvostore.service.catalog.PosCatalogOwnership posCatalogOwnership;
+    private final org.uvo.uvostore.repository.ProductRepository productRepository;
 
     public AdminProductVariationController(ProductVariationService productVariationService,
-                                           ProductQueryService productQueryService, PosVariantLinkService linkService) {
+                                           ProductQueryService productQueryService, PosVariantLinkService linkService,
+                                           org.uvo.uvostore.service.pos.PosCatalogCommandService posCatalogCommands,
+                                           org.uvo.uvostore.service.pos.PosCatalogCommandSender posCatalogCommandSender,
+                                           org.uvo.uvostore.service.catalog.PosCatalogOwnership posCatalogOwnership,
+                                           org.uvo.uvostore.repository.ProductRepository productRepository) {
+        this.posCatalogCommands = posCatalogCommands;
+        this.posCatalogCommandSender = posCatalogCommandSender;
+        this.posCatalogOwnership = posCatalogOwnership;
+        this.productRepository = productRepository;
         this.productVariationService = productVariationService;
         this.productQueryService = productQueryService;
         this.linkService = linkService;
+    }
+
+    /** F4. Qué se puede hacer desde aquí con cada variante vinculada: editar SKU y precio, y ajustar su stock. */
+    public record VariantCommandCapabilities(Long variationId, boolean canEdit, boolean canAdjustStock) {
+    }
+
+    @GetMapping("/pos-commands")
+    @PreAuthorize("hasAuthority('products.view')")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.List<VariantCommandCapabilities> posCommandCapabilities(@PathVariable Long productId) {
+        var product = productRepository.findById(productId)
+                .filter(p -> p.getStore().getId().equals(org.uvo.uvostore.security.TenantContext.requireStoreId()))
+                .orElseThrow(() -> new java.util.NoSuchElementException("Product " + productId + " not found"));
+        return product.getVariations().stream().map(v -> {
+            var c = posCatalogCommands.variantCapabilities(product, v.getId());
+            return new VariantCommandCapabilities(v.getId(), c.canEdit(), c.canAdjustStock());
+        }).toList();
+    }
+
+    /** F4 (contrato v2 §6.3). El SKU y el precio de una variante vinculada se piden a UvoPOS. */
+    @PostMapping("/{variationId}/pos-edit")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_catalog.manage')")
+    public org.uvo.uvostore.service.catalog.PosOwnershipDto editInPos(@PathVariable Long productId,
+                                                                      @PathVariable Long variationId,
+                                                                      @RequestBody PosVariantEditRequest request) {
+        posCatalogCommands.requestVariantEdit(productId, variationId, request.sku(), request.price());
+        posCatalogCommandSender.attemptPending(productId);
+        return posCatalogOwnership.forProduct(productId);
+    }
+
+    public record PosVariantEditRequest(String sku, java.math.BigDecimal price) {
+    }
+
+    /** F4 (contrato v2 §7). Un ajuste de stock con motivo sobre una variante vinculada. */
+    @PostMapping("/{variationId}/pos-stock-adjustments")
+    @PreAuthorize("hasAuthority('products.manage') and hasAuthority('pos_stock.manage')")
+    public org.uvo.uvostore.service.catalog.PosOwnershipDto adjustInPos(@PathVariable Long productId,
+                                                                        @PathVariable Long variationId,
+                                                                        @RequestBody AdminProductController.PosStockAdjustmentRequest request) {
+        posCatalogCommands.requestVariantStockAdjustment(productId, variationId, request.delta(), request.reason(),
+                request.note());
+        posCatalogCommandSender.attemptPending(productId);
+        return posCatalogOwnership.forProduct(productId);
     }
 
     @PostMapping

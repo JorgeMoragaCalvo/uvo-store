@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import adminApi from '@/admin/services/adminApi'
+import { APP_VERSION } from '@/lib/appVersion'
 
 export default function Login() {
   const token = useAdminAuthStore((state) => state.token)
@@ -60,7 +61,7 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-muted/30 p-4">
+    <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-muted/30 p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Panel de administración</CardTitle>
@@ -106,6 +107,10 @@ export default function Login() {
           </p>
         </CardContent>
       </Card>
+      {/* VERSION-01: la versión desplegada, para saber de un vistazo qué corre en cada tienda. */}
+      <p className="text-xs text-muted-foreground" data-version={APP_VERSION}>
+        v{APP_VERSION}
+      </p>
     </div>
   )
 }

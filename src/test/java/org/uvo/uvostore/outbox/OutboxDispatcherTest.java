@@ -64,6 +64,10 @@ class OutboxDispatcherTest {
     private final List<OutboxMessage> handled = new ArrayList<>();
     private final List<Long> tenantsSeen = new ArrayList<>();
     private final List<OutboxMessage> afterDelivered = new ArrayList<>();
+    private final Map<OutboxType, java.util.function.BiFunction<OutboxMessage, String, OutboxResult>> resolutions =
+            new HashMap<>();
+    private final List<String> resolvedDetails = new ArrayList<>();
+    private final Map<OutboxType, java.util.function.Predicate<OutboxMessage>> retriesUncertain = new HashMap<>();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final List<String> requestIdsSeen = new ArrayList<>();
     private final List<String> storeIdsInMdc = new ArrayList<>();
@@ -314,6 +318,39 @@ class OutboxDispatcherTest {
     }
 
     @Test
+    @DisplayName("F6: una venta incierta se reintenta sola si su handler lo permite (contrato 2), y si no, queda FAILED")
+    void anUncertainSaleIsRetriedOnlyWhenItsHandlerAllowsIt() {
+        OutboxMessage v2 = posRow(1L);
+        OutboxMessage v1 = posRow(2L);
+        givenDue(OutboxChannel.POS, v2, v1);
+        behaviour.put(OutboxType.POS_ORDER, m -> OutboxResult.uncertain("HTTP 503"));
+        retriesUncertain.put(OutboxType.POS_ORDER, m -> m == v2);
+
+        dispatcher(false).dispatch(OutboxChannel.POS);
+
+        verify(store).reschedule(eq(v2.getId()), eq(1), any(), any(), any());
+        verify(store, never()).finish(eq(v2.getId()), anyInt(), any(), any(), any());
+        verify(store).finish(eq(v1.getId()), eq(1), eq(OutboxStatus.FAILED), any(), any());
+    }
+
+    @Test
+    @DisplayName("Un handler que lanza deja la duda al handler: si la consulta confirma la venta, queda entregada")
+    void aThrowingHandlerIsResolvedByItsLookup() {
+        OutboxMessage sale = posRow(1L);
+        givenDue(OutboxChannel.POS, sale);
+        behaviour.put(OutboxType.POS_ORDER, m -> {
+            throw new IllegalStateException("Could not open JPA EntityManager for transaction");
+        });
+        resolutions.put(OutboxType.POS_ORDER, (m, detail) -> OutboxResult.delivered(null));
+
+        dispatcher(false).dispatch(OutboxChannel.POS);
+
+        assertThat(resolvedDetails).singleElement().asString().contains("Could not open JPA EntityManager");
+        verify(store).finish(eq(sale.getId()), eq(1), eq(OutboxStatus.SENT), any(), any());
+        assertThat(afterDelivered).containsExactly(sale);
+    }
+
+    @Test
     @DisplayName("Cada fila se entrega con el tenant de su tienda, y el contexto queda limpio")
     void eachRowRunsUnderItsOwnTenant() {
         OutboxMessage first = row(OutboxType.ORDER_PLACED_EMAIL, null);
@@ -425,6 +462,18 @@ class OutboxDispatcherTest {
             requestIdsSeen.add(MDC.get(LogContext.REQUEST_ID));
             storeIdsInMdc.add(MDC.get(LogContext.STORE_ID));
             return behaviour.getOrDefault(type, m -> OutboxResult.delivered(null)).apply(message);
+        }
+
+        @Override
+        public OutboxResult resolveUncertain(OutboxMessage message, String detail) {
+            resolvedDetails.add(detail);
+            var resolution = resolutions.get(type);
+            return resolution == null ? OutboxResult.uncertain(detail) : resolution.apply(message, detail);
+        }
+
+        @Override
+        public boolean retriesUncertain(OutboxMessage message) {
+            return retriesUncertain.getOrDefault(type, m -> false).test(message);
         }
 
         @Override

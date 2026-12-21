@@ -21,6 +21,8 @@ public record CheckoutCommand(
         // Etapa 5 por rubro: el envío elegido, o null si el cliente no lo manda.
         Long shippingMethodId,
         // V47: el día de entrega o de retiro. Obligatorio si el método lo pide; si no, se ignora.
-        LocalDate deliveryDate
+        LocalDate deliveryDate,
+        // S12: el RUT para la boleta, tal como lo escribió el comprador; null o en blanco = consumidor final.
+        String buyerTaxId
 ) {
 }

@@ -34,4 +34,13 @@ public interface OutboxHandler {
     default OutboxResult resolveUncertain(OutboxMessage message, String detail) {
         return OutboxResult.uncertain(detail);
     }
+
+    /**
+     * F6. ¿Se puede reintentar sola una fila del canal POS que quedó incierta? Por defecto no: queda {@code FAILED}
+     * para una persona, salvo que {@code app.pos.retry.enabled} lo permita para todo el canal (contrato v1 §10).
+     * Un handler lo permite cuando su destino ya probó que una clave repetida no produce un segundo efecto.
+     */
+    default boolean retriesUncertain(OutboxMessage message) {
+        return false;
+    }
 }

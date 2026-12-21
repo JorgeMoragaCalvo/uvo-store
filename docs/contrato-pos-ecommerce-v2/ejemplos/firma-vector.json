@@ -1,0 +1,55 @@
+{
+  "_nota": "Secreto, timestamp y nonce FICTICIOS, los mismos del vector v1 y de FirmaIntegracionTest de AlfozApi. Nunca usar en un ambiente. Cada body es el ejemplo del mismo nombre, compactado.",
+  "secret_base64": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVm",
+  "timestamp": 1763391780,
+  "nonce": "3q2-7wEXAMPLEnonce_base64url",
+  "control_alfozapi": {
+    "method": "POST",
+    "path": "/api/v1/integraciones/uvocms/cotizaciones",
+    "key_id": "uvocms-test",
+    "body": "{\"version\":1,\"referencia\":\"COT-000123\"}",
+    "signature": "v1=ea8fa7aa7ab02c799c450466dc166f039fab81c19da6c1041f92de2c8873f30d"
+  },
+  "casos": [
+    {
+      "caso": "comando-editar",
+      "method": "PATCH",
+      "path": "/api/v1/integraciones/ecommerce/products/501",
+      "key_id": "pos-12-tienda",
+      "body": "{\"command_id\":\"6f1c2b9e-4d3a-4b7e-9a1f-2c8d5e7b0a13\",\"actor\":{\"store\":\"tiendadejuan\",\"email\":\"admin@tiendadejuan.cl\"},\"base_version\":1874,\"name\":\"Cafe de grano tostado 250 g\",\"price\":10490}",
+      "body_sha256": "b7a12fe08fc7744af8b6618f9760db497ebcfd6250b2370a543acddf732b252c",
+      "canonical": "UVO-HMAC-SHA256\nPATCH\n/api/v1/integraciones/ecommerce/products/501\n1763391780\n3q2-7wEXAMPLEnonce_base64url\npos-12-tienda\nb7a12fe08fc7744af8b6618f9760db497ebcfd6250b2370a543acddf732b252c",
+      "signature": "v1=dded2c9f939b75d70d6ff2dd3700da0f4dbc06237a78097f978432114387bc2d"
+    },
+    {
+      "caso": "ajuste-stock",
+      "method": "POST",
+      "path": "/api/v1/integraciones/ecommerce/stock/adjustments",
+      "key_id": "pos-12-tienda",
+      "body": "{\"command_id\":\"d2a9f3b1-6c4e-4f8a-9b2d-7e1c3a5f8b62\",\"actor\":{\"store\":\"tiendadejuan\",\"email\":\"admin@tiendadejuan.cl\"},\"product_id\":501,\"delta\":-2,\"reason\":\"RECUENTO\",\"note\":\"Recuento de bodega web\",\"base_version\":1874}",
+      "body_sha256": "65de3b788239c5a27907d6327bcfc3cd2c2cc0e7e4533c644852fc919671e969",
+      "canonical": "UVO-HMAC-SHA256\nPOST\n/api/v1/integraciones/ecommerce/stock/adjustments\n1763391780\n3q2-7wEXAMPLEnonce_base64url\npos-12-tienda\n65de3b788239c5a27907d6327bcfc3cd2c2cc0e7e4533c644852fc919671e969",
+      "signature": "v1=3a52d0b2c1990349bdd0ce2440952944e7540039aa167bfb7ec7acd9f8ee4e12"
+    },
+    {
+      "caso": "consulta-comando",
+      "method": "GET",
+      "path": "/api/v1/integraciones/ecommerce/commands/6f1c2b9e-4d3a-4b7e-9a1f-2c8d5e7b0a13",
+      "key_id": "pos-12-tienda",
+      "body": "",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "UVO-HMAC-SHA256\nGET\n/api/v1/integraciones/ecommerce/commands/6f1c2b9e-4d3a-4b7e-9a1f-2c8d5e7b0a13\n1763391780\n3q2-7wEXAMPLEnonce_base64url\npos-12-tienda\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "v1=0cd1f1107bdc13b17f6115db832b0f370a8c2ccd74d94b2a0e4f8d84847314ec"
+    },
+    {
+      "caso": "aviso-product-state",
+      "method": "POST",
+      "path": "/api/webhooks/pos/product-state",
+      "key_id": "pos-12-pos",
+      "body": "{\"event\":\"product.state\",\"event_id\":\"9e0a4f7c-3b21-4d8e-a6f5-1c7b2d9e0f34\",\"company_id\":12,\"occurred_at\":\"2026-12-15T11:02:13-03:00\",\"data\":{\"product_id\":501,\"version\":1875,\"sku\":\"CAF-001\",\"barcode\":\"7801234567890\",\"name\":\"Cafe de grano 250 g\",\"price\":9990,\"tax_exempt\":false,\"kind\":\"STOCK\",\"stock_web\":6,\"category_id\":40,\"active\":true,\"published\":true,\"client_ref\":null}}",
+      "body_sha256": "af0e844a01672422cb362189d5633e4ceee55e3c530a0f3b78a901cb6f7fd5a0",
+      "canonical": "UVO-HMAC-SHA256\nPOST\n/api/webhooks/pos/product-state\n1763391780\n3q2-7wEXAMPLEnonce_base64url\npos-12-pos\naf0e844a01672422cb362189d5633e4ceee55e3c530a0f3b78a901cb6f7fd5a0",
+      "signature": "v1=4d1926d40ca631924295e47da3d29dac9334fd947101d5b54a62753bebdf239c"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ interface AdminProductsState {
   // La última consulta falló. Lo anterior se borra: se leería como el resultado de lo recién pedido.
   failed: boolean
   fetch: (params: ProductListParams) => Promise<void>
-  toggleActive: (id: number) => Promise<void>
+  toggleActive: (id: number) => Promise<ProductDto>
   // V40. Borrado o descontinuado, la fila sale de la vista actual: la lista normal no muestra descontinuados.
   remove: (id: number) => Promise<DeletionOutcome>
   // Sale de la vista de descontinuados y vuelve, inactivo, a la lista normal.
@@ -50,6 +50,7 @@ export const useAdminProductsStore = create<AdminProductsState>((set, get) => {
       if (data) {
         set({ data: { ...data, content: data.content.map((p) => (p.id === updated.id ? updated : p)) } })
       }
+      return updated
     },
     remove: async (id) => {
       const { outcome } = await adminApi.products.delete(id)

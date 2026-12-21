@@ -36,6 +36,11 @@ vi.mock('@/admin/services/adminApi', () => ({
       removeImage: vi.fn(),
       specNames: vi.fn(() => Promise.resolve(['Material', 'Origen'])),
       specSuggestions: vi.fn(() => Promise.resolve(['Cuidados'])),
+      resolvePosCommand: vi.fn(),
+      discardPosCommand: vi.fn(),
+      posCapabilities: vi.fn(() => Promise.resolve({ createProducts: false, createCategories: false, adjustStock: false })),
+      publishToPos: vi.fn(),
+      adjustPosStock: vi.fn(),
     },
     categories: {
       list: vi.fn(),
@@ -262,6 +267,145 @@ describe('ProductForm with a product synced with UvoPOS', () => {
     expect(formData.get('shortDescription')).toBe('Texto comercial')
     expect(formData.get('isFeatured')).toBe('false')
     expect(formData.get('name')).toBe('Producto con foto')
+  })
+
+  it('F4: edits name, SKU and price by command when UvoPOS allows it, and sends them', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['stock', 'manageStock'],
+      commandFields: ['name', 'sku', 'price'],
+      command: null,
+    })
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    const price = await screen.findByLabelText(/^precio$/i)
+    expect(price).toBeEnabled()
+    expect(screen.getByLabelText(/^sku$/i)).toBeEnabled()
+    expect(screen.getByLabelText(/^stock$/i)).toBeDisabled()
+    expect(screen.getAllByText(/se envía a uvopos al guardar/i)).toHaveLength(3)
+
+    await user.clear(price)
+    await user.type(price, '21990')
+    const formData = await save()
+
+    expect(formData.get('price')).toBe('21990')
+    expect(formData.get('name')).toBe('Producto con foto')
+    expect(formData.has('stock')).toBe(false)
+    expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/cuando uvopos lo confirma/i))
+  })
+
+  it('F6: «Activo» de un producto de UvoPOS se envía al POS o queda bloqueado', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['stock', 'manageStock'],
+      commandFields: ['name', 'sku', 'price', 'active'],
+      command: null,
+    })
+    const user = userEvent.setup()
+    const view = renderForm('/admin/products/7/edit')
+
+    const active = await screen.findByRole('switch', { name: /^activo$/i })
+    expect(active).toBeEnabled()
+    expect(active).toHaveAccessibleDescription(/se envía a uvopos al guardar/i)
+    await user.click(active)
+    const formData = await save()
+    expect(formData.get('active')).toBe('false')
+
+    // Sin poder enviar comandos, el interruptor queda bloqueado: la publicación se cambia en el POS.
+    view.unmount()
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: ['sku', 'active'] })
+    renderForm('/admin/products/7/edit')
+    const locked = await screen.findByRole('switch', { name: /^activo$/i })
+    expect(locked).toBeDisabled()
+    expect(locked).toHaveAccessibleDescription('Lo gestiona UvoPOS')
+  })
+
+  it('F4: shows a pending change and locks the fields until UvoPOS answers', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['name', 'sku', 'price', 'stock', 'manageStock'],
+      commandFields: [],
+      command: {
+        id: 3,
+        status: 'PENDING',
+        changes: { price: 21990 },
+        conflict: null,
+        error: null,
+        sendFailed: false,
+        createdAt: '2026-12-15T10:00:00Z',
+      },
+    })
+
+    renderForm('/admin/products/7/edit')
+
+    expect(await screen.findByText(/pendiente de sincronizar con uvopos/i)).toBeInTheDocument()
+    expect(screen.getByText(/precio: \$21\.990/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^precio$/i)).toBeDisabled()
+  })
+
+  it('S6: adjusts the stock in UvoPOS with a reason, as a movement', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({
+      lockedFields: ['stock', 'manageStock'],
+      commandFields: [],
+      command: null,
+      canAdjustStock: true,
+    })
+    vi.mocked(adminApi.products.adjustPosStock).mockResolvedValue({ lockedFields: ['stock', 'manageStock'] })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: /ajustar stock/i }))
+    const units = screen.getByLabelText(/^unidades$/i)
+    await user.clear(units)
+    await user.type(units, '2')
+    await user.selectOptions(screen.getByLabelText(/^motivo$/i), 'OTRO')
+    // Con «Otro», la nota es obligatoria.
+    expect(screen.getByRole('button', { name: /enviar ajuste/i })).toBeDisabled()
+    await user.type(screen.getByLabelText(/^nota$/i), 'Muestra para vitrina')
+    await user.click(screen.getByRole('button', { name: /enviar ajuste/i }))
+
+    expect(adminApi.products.adjustPosStock).toHaveBeenCalledWith(7, -2, 'OTRO', 'Muestra para vitrina')
+  })
+
+  it('S4: offers to create a store-only product in UvoPOS', async () => {
+    vi.mocked(adminApi.products.posOwnership).mockResolvedValue({ lockedFields: [], canPublish: true })
+    vi.mocked(adminApi.products.publishToPos).mockResolvedValue({
+      lockedFields: [],
+      command: {
+        id: 4,
+        kind: 'PRODUCT_CREATE',
+        status: 'PENDING',
+        changes: { sku: 'SKU-7', name: 'Producto con foto', price: 19990 },
+        conflict: null,
+        error: null,
+        sendFailed: false,
+        createdAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.click(await screen.findByRole('button', { name: /crear en uvopos/i }))
+    expect(adminApi.products.publishToPos).toHaveBeenCalledWith(7)
+    expect(await screen.findByText(/creándose en uvopos/i)).toBeInTheDocument()
+  })
+
+  it('S4: when creating, sends the new product to UvoPOS if the box stays ticked', async () => {
+    vi.mocked(adminApi.products.posCapabilities).mockResolvedValue({
+      createProducts: true,
+      createCategories: true,
+      adjustStock: true,
+    })
+    vi.mocked(adminApi.products.create).mockResolvedValue(product({ id: 31 }))
+    vi.mocked(adminApi.products.publishToPos).mockResolvedValue({ lockedFields: [] })
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    expect(await screen.findByRole('checkbox', { name: /crear también en uvopos/i })).toBeChecked()
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Taza')
+    await user.type(screen.getByLabelText(/^precio$/i), '4990')
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    expect(adminApi.products.publishToPos).toHaveBeenCalledWith(31)
   })
 
   it('locks the name and the description only when their flags are on', async () => {

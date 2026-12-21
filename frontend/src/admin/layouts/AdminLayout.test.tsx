@@ -5,9 +5,13 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import AdminLayout from './AdminLayout'
 import { useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
 import { adminApi } from '@/admin/services/adminApi'
+import { useAdminBillingStore } from '@/admin/stores/useAdminBillingStore'
+import type { StoreBilling } from '@/admin/types/admin'
 
 vi.mock('@/components/ui/sonner', () => ({ Toaster: () => null }))
-vi.mock('@/admin/services/adminApi', () => ({ adminApi: { auth: { logout: vi.fn() } } }))
+vi.mock('@/admin/services/adminApi', () => ({
+  adminApi: { auth: { logout: vi.fn() }, billing: { get: vi.fn() } },
+}))
 
 // A1: the panel used to render all 16 nav entries for anyone holding a token, and typing a URL got
 // you the page regardless of role. Cosmetic on its own — the endpoints are enforced with
@@ -27,6 +31,8 @@ function renderAt(path: string, permissions: string[]) {
           { index: true, element: <p>Dashboard</p> },
           { path: 'products', element: <p>Listado de productos</p>, handle: { permission: 'products.view' } },
           { path: 'users', element: <p>Listado de usuarios</p>, handle: { permission: 'users.view' } },
+          { path: 'orders', element: <p>Listado de pedidos</p>, handle: { permission: 'orders.view' } },
+          { path: 'suscripcion', element: <p>Pantalla de suscripción</p> },
         ],
       },
       { path: '/admin/login', element: <p>Pantalla de login</p> },
@@ -39,6 +45,8 @@ function renderAt(path: string, permissions: string[]) {
 describe('AdminLayout permissions', () => {
   beforeEach(() => {
     useAdminAuthStore.setState({ token: null, user: null })
+    useAdminBillingStore.setState({ billing: null })
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('ACTIVA', false))
   })
 
   it('only shows the sections the role grants', () => {
@@ -164,5 +172,71 @@ describe('AdminLayout logout', () => {
     expect(await screen.findByText('Pantalla de login')).toBeInTheDocument()
     expect(useAdminAuthStore.getState().token).toBeNull()
     expect(useAdminAuthStore.getState().user).toBeNull()
+  })
+})
+
+function billing(state: StoreBilling['state'], managed = true, extra: Partial<StoreBilling> = {}): StoreBilling {
+  return {
+    state, managed, stale: false, since: '2026-12-01T03:00:00Z', restrictAt: '2026-12-10T03:00:00Z',
+    suspendAt: '2026-12-17T03:00:00Z', retentionUntil: null, graceUntil: null, checkedAt: '2026-12-15T12:00:00Z',
+    ...extra,
+  }
+}
+
+// F3. La suscripción de la tienda en UvoPOS: franja, menú y bloqueo cuando está suspendida.
+describe('AdminLayout subscription', () => {
+  beforeEach(() => {
+    vi.mocked(adminApi.billing.get).mockClear()
+    useAdminAuthStore.setState({ token: null, user: null })
+    useAdminBillingStore.setState({ billing: null })
+  })
+
+  it('shows no notice and no menu entry when the store is not managed by UvoPOS', async () => {
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('ACTIVA', false))
+    renderAt('/admin', ['products.view'])
+
+    await waitFor(() => expect(adminApi.billing.get).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: /suscripción/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('warns while the payment is overdue, with the dates that follow', async () => {
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('AVISO'))
+    renderAt('/admin/products', ['products.view'])
+
+    const notice = await screen.findByRole('status')
+    expect(notice).toHaveTextContent(/pago vencido/i)
+    expect(notice).toHaveTextContent(/solo lectura/i)
+    expect(screen.getByText('Listado de productos')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /suscripción/i }).length).toBeGreaterThan(0)
+  })
+
+  it('blocks the sections a suspended store cannot use, but keeps orders', async () => {
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('SUSPENDIDA'))
+    renderAt('/admin/products', ['products.view', 'orders.view'])
+
+    expect(await screen.findByText(/no está disponible mientras la tienda esté suspendida/i)).toBeInTheDocument()
+    expect(screen.queryByText('Listado de productos')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /productos/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /órdenes/i })).toBeInTheDocument()
+  })
+
+  it('lets a suspended store read its orders', async () => {
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('SUSPENDIDA'))
+    renderAt('/admin/orders', ['orders.view'])
+
+    await screen.findByRole('status')
+    expect(screen.getByText('Listado de pedidos')).toBeInTheDocument()
+  })
+
+  it('re-reads the state when a request is refused for the subscription', async () => {
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('ACTIVA'))
+    renderAt('/admin/products', ['products.view'])
+    await waitFor(() => expect(adminApi.billing.get).toHaveBeenCalledTimes(1))
+
+    vi.mocked(adminApi.billing.get).mockResolvedValue(billing('RESTRINGIDA'))
+    window.dispatchEvent(new Event('uvostore:billing-blocked'))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/solo lectura/i)
   })
 })

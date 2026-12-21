@@ -32,21 +32,41 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
     List<OutboxMessage> findByOrderIdOrderByIdAsc(Long orderId);
 
     /**
+     * S12. La fila con la que la tienda mandó una venta al POS, por su clave ({@code pos:<orden>:<empresa>}). El aviso
+     * {@code sale.document} trae esa clave de idempotencia: encontrar la fila prueba que la venta salió de esta tienda
+     * hacia esa empresa, y da la orden.
+     */
+    Optional<OutboxMessage> findByStoreIdAndDedupKey(Long storeId, String dedupKey);
+
+    /** S7. Las filas de un tipo de una orden (la venta al POS de cada empresa, para encolar su reversa). */
+    List<OutboxMessage> findByOrderIdAndType(Long orderId, OutboxType type);
+
+    /**
      * POS-4. De estos productos, los que tienen una venta web que esta empresa del POS todavía no registró: su
      * fila {@code POS_ORDER} sigue pendiente, en vuelo o fallida. Nuestro stock ya la descontó y el del POS no,
      * así que la conciliación no debe corregirlos hacia el POS: desharía la venta.
      *
+     * <p>S7: una reversa ({@code POS_REVERSAL}) sin entregar cuenta igual: nuestro stock ya volvió y el del POS no.
+     *
      * <p>{@code FAILED} cuenta igual: es una venta que el POS no tiene y que espera revisión manual (V25).
      * {@code SENT} y {@code SKIPPED} no: la primera ya está en el POS, y la segunda no se va a enviar.
+     *
+     * <p>F6 (V64): tampoco una venta que el POS <b>rechazó</b> ({@link OutboxMessage#isRejectedByPos}, misma regla
+     * aquí). No la registró ni la va a registrar sola, así que sus unidades nunca salieron de su bodega: el stock del
+     * POS es el real, y congelarlo dejaba la tienda ofreciendo unidades que no existen hasta que alguien la resolviera.
      */
     @Query("""
             select distinct i.product.id from OrderItem i, OutboxMessage m
             where m.order = i.order
-              and m.type = org.uvo.uvostore.entity.outbox.enums.OutboxType.POS_ORDER
+              and m.type in (org.uvo.uvostore.entity.outbox.enums.OutboxType.POS_ORDER,
+                             org.uvo.uvostore.entity.outbox.enums.OutboxType.POS_REVERSAL)
               and m.companyId = :companyId
               and m.status in (org.uvo.uvostore.entity.outbox.enums.OutboxStatus.PENDING,
                                org.uvo.uvostore.entity.outbox.enums.OutboxStatus.IN_FLIGHT,
                                org.uvo.uvostore.entity.outbox.enums.OutboxStatus.FAILED)
+              and not (m.status = org.uvo.uvostore.entity.outbox.enums.OutboxStatus.FAILED
+                       and m.posRejectionCode is not null
+                       and m.posRejectionCode <> 'IDEMPOTENCY_CONFLICT')
               and i.product.id in :productIds
             """)
     List<Long> findProductsWithUnregisteredSales(@Param("companyId") Long companyId,
@@ -63,6 +83,15 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
             """)
     List<OutboxMessage> findDue(@Param("types") Collection<OutboxType> types, @Param("now") Instant now,
                                 Pageable pageable);
+
+    /** F4 (S2). Una fila para el intento directo, con lo que el despachador lee fuera de transaccion. */
+    @Query("""
+            select m from OutboxMessage m
+            join fetch m.store
+            left join fetch m.order
+            where m.id = :id
+            """)
+    Optional<OutboxMessage> findForDelivery(@Param("id") Long id);
 
     /**
      * En vuelo desde antes de {@code cutoff}: más de lo que puede durar una llamada, así que el proceso que
@@ -114,6 +143,11 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
     @Modifying
     @Query("update OutboxMessage m set m.payload = :payload where m.id = :id and m.payload is null")
     int fixPayload(@Param("id") Long id, @Param("payload") String payload);
+
+    /** F6 (V64). El código con que el POS rechazó la venta. */
+    @Modifying
+    @Query("update OutboxMessage m set m.posRejectionCode = :code where m.id = :id")
+    int recordPosRejection(@Param("id") Long id, @Param("code") String code);
 
     /** IMP-08. El id de la venta en el POS, cuando la registró. */
     @Modifying
@@ -234,6 +268,7 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
     @Query("""
             update OutboxMessage m
             set m.status = org.uvo.uvostore.entity.outbox.enums.OutboxStatus.PENDING,
+                m.posRejectionCode = null,
                 m.nextAttemptAt = :now,
                 m.requeuedAt = :now,
                 m.updatedAt = :now

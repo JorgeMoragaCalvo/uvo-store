@@ -27,7 +27,8 @@ import {
 import DataTablePagination from '@/admin/components/DataTablePagination'
 import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminProductsStore } from '@/admin/stores/useAdminProductsStore'
-import type { ProductDto } from '@/admin/types/admin'
+import adminApi from '@/admin/services/adminApi'
+import type { ProductDto, ProductSyncStatus } from '@/admin/types/admin'
 
 // V40. «Descontinuados» no es un estado más de `active`: es otra vista. La lista normal no los muestra, y en esta
 // solo se pueden restaurar.
@@ -59,6 +60,26 @@ export default function ProductsList() {
   // Sube con «Reintentar»: repite la misma consulta.
   const [attempt, setAttempt] = useState(0)
   const showingDiscontinued = activeFilter === DISCONTINUED
+  // F4. Qué productos de la página están en UvoPOS y cuáles tienen un cambio esperando o rechazado. Si la consulta
+  // falla, la lista se ve igual, sin insignias.
+  const [syncStatus, setSyncStatus] = useState<Record<number, ProductSyncStatus>>({})
+  const pageIds = data?.content.map((product) => product.id).join(',') ?? ''
+
+  useEffect(() => {
+    if (!pageIds) return
+    let cancelled = false
+    adminApi.products
+      .posSyncStatus(pageIds.split(',').map(Number))
+      .then((statuses) => {
+        if (!cancelled) setSyncStatus(Object.fromEntries(statuses.map((s) => [s.productId, s])))
+      })
+      .catch(() => {
+        if (!cancelled) setSyncStatus({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pageIds])
 
   useEffect(() => {
     fetch({
@@ -72,7 +93,15 @@ export default function ProductsList() {
 
   async function handleToggleActive(product: ProductDto) {
     try {
-      await toggleActive(product.id)
+      const updated = await toggleActive(product.id)
+      // F6. Un producto de UvoPOS no cambia aquí: el cambio queda esperando que el POS lo confirme.
+      if (updated && updated.active === product.active) {
+        toast.info('Enviado a UvoPOS: la tienda lo cambia cuando el POS lo confirme')
+        adminApi.products
+          .posSyncStatus([product.id])
+          .then((statuses) => setSyncStatus((current) => ({ ...current, ...Object.fromEntries(statuses.map((s) => [s.productId, s])) })))
+          .catch(() => undefined)
+      }
     } catch (err) {
       toast.error(errorMessage(err) ?? 'No se pudo cambiar el estado del producto')
     }
@@ -192,7 +221,10 @@ export default function ProductsList() {
                         <div className="size-10 rounded bg-muted" />
                       )}
                       <div className="flex flex-col">
-                        <span className="font-medium">{product.name}</span>
+                        <span className="flex items-center gap-1 font-medium">
+                          {product.name}
+                          <SyncBadge status={syncStatus[product.id]} />
+                        </span>
                         {product.brand && <span className="text-xs text-muted-foreground">{product.brand.name}</span>}
                       </div>
                     </div>
@@ -287,4 +319,24 @@ export default function ProductsList() {
       )}
     </div>
   )
+}
+
+/** F4. Vinculado a UvoPOS, y si tiene un cambio esperando la respuesta del POS, en conflicto o rechazado. */
+function SyncBadge({ status }: { status?: ProductSyncStatus }) {
+  if (!status) return null
+  if (status.commandStatus === 'CONFLICT' || status.commandStatus === 'REJECTED') {
+    return (
+      <Badge variant="destructive" title="Abre el producto para ver qué pasó">
+        {status.commandStatus === 'CONFLICT' ? 'Conflicto con UvoPOS' : 'Rechazado por UvoPOS'}
+      </Badge>
+    )
+  }
+  if (status.commandStatus === 'PENDING') {
+    return (
+      <Badge variant="secondary" title="El cambio se ve en la tienda cuando UvoPOS lo confirma">
+        Pendiente en UvoPOS
+      </Badge>
+    )
+  }
+  return status.linked ? <Badge variant="outline">UvoPOS</Badge> : null
 }

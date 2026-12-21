@@ -7,6 +7,7 @@ import { formatCurrency } from '../utils/currency'
 import { formatDeliveryDate } from '../utils/deliveryDate'
 import { useStoreTitle } from '../hooks/useDocumentTitle'
 import type { OrderTracking } from '../types/api'
+import { CREDIT_NOTE_TYPE, documentTypeLabel } from '../utils/posDocument'
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente',
@@ -139,6 +140,30 @@ export default function TrackOrder() {
               <a href={result.trackingUrl} target="_blank" rel="noreferrer" className="block text-primary underline">
                 Ver seguimiento del courier
               </a>
+            )}
+            {/* S12. La boleta que emitió el POS. Pendiente mientras la empresa no la emite (o resuelve un error). */}
+            {result.documents?.map((doc, i) => (
+              <div key={i} className="flex justify-between">
+                <span>{doc.status === 'PENDIENTE' ? 'Boleta' : documentTypeLabel(doc.type)}</span>
+                <span>
+                  {doc.status === 'PENDIENTE'
+                    ? 'En emisión'
+                    : doc.folio == null
+                      ? 'Anulada'
+                      : `N° ${doc.folio}${doc.status === 'ANULADO' ? ' (anulada)' : ''}`}
+                </span>
+              </div>
+            ))}
+            {/* Contrato v2 §9. Las notas de crédito de las devoluciones, debajo de la boleta. */}
+            {result.documents?.flatMap((doc, i) =>
+              (doc.creditNotes ?? []).map((note, j) => (
+                <div key={`${i}-${j}`} className="flex justify-between">
+                  <span>{documentTypeLabel(CREDIT_NOTE_TYPE)}</span>
+                  <span>
+                    {formatCurrency(note.total)} · {note.folio == null ? 'En emisión' : `N° ${note.folio}`}
+                  </span>
+                </div>
+              )),
             )}
           </div>
         </div>

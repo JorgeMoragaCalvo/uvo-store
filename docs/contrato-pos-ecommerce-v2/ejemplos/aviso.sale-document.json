@@ -1,0 +1,18 @@
+{
+  "event": "sale.document",
+  "event_id": "1a7d3e9b-5c2f-4b8a-9e1d-6f4c0b2a8e57",
+  "company_id": 12,
+  "occurred_at": "2026-12-15T12:00:41-03:00",
+  "data": {
+    "idempotency_key": "UVO-20261215-0042:12",
+    "sale_id": 90311,
+    "document_version": 2,
+    "document": {
+      "tipo": 39,
+      "folio": 128734,
+      "estado": "EMITIDO",
+      "estado_sii": "ACEPTADO",
+      "emitido_at": "2026-12-15T12:00:39-03:00"
+    }
+  }
+}

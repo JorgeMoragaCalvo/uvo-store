@@ -13,7 +13,13 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/admin/services/adminApi', () => ({
   default: {
     attributes: { list: vi.fn(), createValue: vi.fn() },
-    pos: { variantLinks: vi.fn(), linkVariant: vi.fn(), unlinkVariant: vi.fn() },
+    pos: {
+      variantLinks: vi.fn(),
+      linkVariant: vi.fn(),
+      unlinkVariant: vi.fn(),
+      // F4: lo que cada variante vinculada permite pedir a UvoPOS (PosVariantLinks).
+      variantCommands: vi.fn(() => Promise.resolve([])),
+    },
     products: { variations: { create: vi.fn(), update: vi.fn(), delete: vi.fn() } },
   },
 }))

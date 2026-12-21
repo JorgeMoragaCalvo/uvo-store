@@ -65,7 +65,7 @@ class RefundResolveTest {
 
     private final RefundService service = new RefundService(orderRepository, refundRepository, historyRepository,
             mock(UserRepository.class), orderStatusService, paymentService, webpayService, mercadoPagoService,
-            intentStore, mock(AuditTrail.class));
+            intentStore, mock(AuditTrail.class), mock(org.uvo.uvostore.service.order.OrderReversalService.class));
 
     private Store store;
     private Order order;

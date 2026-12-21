@@ -143,10 +143,82 @@ export interface AdminProductStats {
 
 // POS-2. Los campos de un producto que puede gestionar UvoPOS, con los mismos nombres que el formulario
 // envía al backend. Cuáles gestiona de verdad lo dicen los flags de su mapeo.
-export type PosOwnedField = 'name' | 'description' | 'sku' | 'price' | 'stock' | 'manageStock'
+// F6: 'active' es la publicación en la tienda web, que en la v2 decide UvoPOS.
+export type PosOwnedField = 'name' | 'description' | 'sku' | 'price' | 'stock' | 'manageStock' | 'active'
+
+// F4 (S3). Un cambio de nombre, SKU o precio enviado a UvoPOS como comando. Los valores van con los nombres del
+// contrato: `price` es un entero en pesos.
+export type PosCommandValue = string | number | null
+
+export interface PosCommandConflict {
+  version: number
+  // Los campos que el POS cambió a otro valor desde que se abrió el formulario.
+  fields: Record<string, { base: PosCommandValue; mine: PosCommandValue; theirs: PosCommandValue }>
+  // Los que no chocan: se mandan junto con lo que se elija.
+  pending: Record<string, PosCommandValue>
+}
+
+export interface PosPendingCommand {
+  id: number
+  // F4: la edición (S3), el alta del producto en el POS (S4) o un ajuste de stock (S6).
+  kind?:
+    | 'PRODUCT_EDIT'
+    | 'PRODUCT_CREATE'
+    | 'STOCK_ADJUST'
+    | 'CATEGORY_CREATE'
+    | 'CATEGORY_EDIT'
+    | 'PRODUCT_DISCONTINUE'
+    | 'PRODUCT_REACTIVATE'
+  status: 'PENDING' | 'CONFLICT' | 'REJECTED'
+  changes: Record<string, PosCommandValue>
+  conflict: PosCommandConflict | null
+  error: string | null
+  // El envío se rindió: se reintenta desde «Envíos fallidos».
+  sendFailed: boolean
+  createdAt: string
+}
 
 export interface PosOwnershipDto {
   lockedFields: PosOwnedField[]
+  // F4 (S3). Los del POS que esta persona edita ahora: se envían a UvoPOS al guardar.
+  commandFields?: PosOwnedField[]
+  command?: PosPendingCommand | null
+  // S4: no está en UvoPOS y esta persona puede crearlo ahí. S6: su stock se ajusta en el POS desde aquí.
+  canPublish?: boolean
+  canAdjustStock?: boolean
+}
+
+// F4. Qué se puede hacer desde la tienda con cada variante vinculada a UvoPOS.
+export interface PosVariantCommandCapabilities {
+  variationId: number
+  canEdit: boolean
+  canAdjustStock: boolean
+}
+
+// F4. La insignia de la lista de productos.
+export interface ProductSyncStatus {
+  productId: number
+  linked: boolean
+  commandKind: PosPendingCommand['kind'] | null
+  commandStatus: 'PENDING' | 'CONFLICT' | 'REJECTED' | null
+}
+
+// F4. Qué puede mandar al POS esta persona en esta tienda.
+export interface PosCapabilities {
+  createProducts: boolean
+  createCategories: boolean
+  adjustStock: boolean
+}
+
+export type PosStockReason = 'MERMA' | 'RECUENTO' | 'DEVOLUCION' | 'OTRO'
+
+// F4 (S4). El vínculo de una categoría con UvoPOS.
+export interface PosCategoryLink {
+  linked: boolean
+  canPublish: boolean
+  kind?: PosPendingCommand['kind'] | null
+  status: 'PENDING' | 'REJECTED' | null
+  error: string | null
 }
 
 // Ofertas desde el panel. Los precios guardados, sin la oferta aplicada: en ProductDto, `price` es el
@@ -536,6 +608,16 @@ export interface AdminOrderItem {
   subtotal: number
   // GAP-03: esta línea es la que no se pudo descontar al confirmar el pago.
   stockMissing: boolean
+  // S7: unidades que quedan por devolver, y lo que el comprador pagó por ellas (IVA incluido).
+  refundableQuantity: number
+  refundableAmount: number
+}
+
+// S7. Qué se devuelve en un reembolso por productos; el monto lo calcula el servidor.
+export interface RefundGoods {
+  lines: { orderItemId: number; quantity: number }[]
+  returnShipping: boolean
+  restock: boolean
 }
 
 export interface AdminOrderDetail {
@@ -546,6 +628,8 @@ export interface AdminOrderDetail {
   customerFirstName: string
   customerLastName: string
   customerPhone: string | null
+  // S12: el RUT que dio el comprador para su boleta (12345678-5); null = consumidor final.
+  buyerTaxId: string | null
   status: string
   paymentStatus: string
   fulfillmentStatus: string
@@ -581,6 +665,43 @@ export interface AdminOrderDetail {
   pickup: boolean
   // V47. El día de entrega o de retiro que eligió (AAAA-MM-DD); null si su envío no lo pedía.
   deliveryDate: string | null
+  // S12: el documento tributario que emitió el POS por la venta web, uno por empresa.
+  posDocuments: AdminOrderPosDocument[]
+  // S7: lo que queda por devolver del envío.
+  refundableShipping: number
+}
+
+export interface AdminOrderPosDocument {
+  id: number
+  companyId: number
+  saleId: number | null
+  // 999, 39 o 41; null mientras el DTE está pendiente (expectedType dice cuál será).
+  type: number | null
+  expectedType: number | null
+  folio: number | null
+  status: 'PENDIENTE' | 'EMITIDO' | 'ERROR' | 'ANULADO'
+  siiStatus: string | null
+  issuedAt: string | null
+  errorMessage: string | null
+  updatedAt: string
+  // S12: la tienda ya trajo el PDF del POS y se puede descargar.
+  pdfAvailable: boolean
+  // Contrato v2 §9: las notas de crédito (tipo 61) de las devoluciones de esta venta, por número de reversa.
+  creditNotes: AdminOrderPosCreditNote[]
+}
+
+export interface AdminOrderPosCreditNote {
+  id: number
+  // La R<n> de la reversa: el orden de las devoluciones de la orden.
+  reversalSeq: number
+  folio: number | null
+  status: 'PENDIENTE' | 'EMITIDO' | 'ERROR'
+  total: number
+  siiStatus: string | null
+  issuedAt: string | null
+  errorMessage: string | null
+  // Si la tienda ya trajo del POS el PDF de la nota.
+  pdfAvailable: boolean
 }
 
 export interface AdminOrderRefund {
@@ -622,13 +743,19 @@ export type OutboxType =
   // IMP-06: los correos de acceso del panel, que no cuelgan de una orden sino de un usuario.
   | 'ADMIN_INVITATION_EMAIL'
   | 'PASSWORD_RESET_EMAIL'
+  // S12: traer del POS el PDF de la boleta de una venta web.
+  | 'POS_DOCUMENT_PDF'
+  | 'POS_CREDIT_NOTE_PDF'
+  | 'SALE_DOCUMENT_EMAIL'
+  // F4 (S2): un cambio de nombre, SKU o precio enviado a UvoPOS desde la ficha del producto.
+  | 'POS_CATALOG_COMMAND'
 
 // GAP-04. Una entrega del outbox que falló de forma definitiva (OutboxFailureDto). IMP-06: también un correo de
 // acceso, que trae el destinatario en vez de la orden.
 export interface OutboxFailure {
   id: number
   type: OutboxType
-  channel: 'POS' | 'MAIL' | 'ACCESS'
+  channel: 'POS' | 'MAIL' | 'ACCESS' | 'DOCUMENT' | 'CATALOG'
   storeId: number
   orderId: number | null
   orderNumber: string | null
@@ -791,6 +918,9 @@ export interface PosResyncSummary {
   missingInPos: number
   failedConnections: number
   errors: string[]
+  // S9 (conexión v2): cambios del POS que no habían llegado, y cambios de la tienda sin respuesta que se cerraron.
+  changesApplied?: number
+  commandsResolved?: number
 }
 
 // Mirrors StoreSettingsDto — branding (logo/colors) + home page section toggles.
@@ -847,4 +977,87 @@ export interface StoreSettingsDto {
   legalTaxId: string | null
   legalAddress: string | null
   withdrawalRightExcluded: boolean
+}
+
+// V56. El correo de la tienda a sus compradores: su SMTP, el servicio de la plataforma o ninguno.
+export type StoreMailMode = 'NONE' | 'OWN_SMTP' | 'PLATFORM'
+export type SmtpSecurity = 'STARTTLS' | 'SSL' | 'NONE'
+
+export interface MailPlan {
+  id: number
+  code: string
+  name: string
+  monthlyQuota: number
+  monthlyPrice: number
+  active: boolean
+}
+
+export interface MailSubscription {
+  id: number
+  planId: number
+  planName: string
+  monthlyQuota: number
+  monthlyPrice: number
+  status: 'ACTIVE' | 'CANCELLED'
+  startedAt: string
+  cancelledAt: string | null
+  endsAt: string | null
+}
+
+export interface StoreMail {
+  mode: StoreMailMode
+  smtpHost: string | null
+  smtpPort: number | null
+  smtpSecurity: SmtpSecurity | null
+  smtpUsername: string | null
+  smtpPasswordSet: boolean
+  fromEmail: string | null
+  fromName: string | null
+  replyTo: string | null
+  sendSaleDocument: boolean
+  senderDomain: string | null
+  subscription: MailSubscription | null
+  period: string
+  usedThisMonth: number
+  plans: MailPlan[]
+  platformAvailable: boolean
+  /** Solo en desarrollo y E2E: deja elegir un SMTP sin cifrar. */
+  localRelayAllowed: boolean
+}
+
+export interface StoreMailUpdate {
+  mode: StoreMailMode
+  smtpHost: string
+  smtpPort: number | null
+  smtpSecurity: SmtpSecurity | null
+  smtpUsername: string
+  /** Vacío conserva la guardada. */
+  smtpPassword: string
+  fromEmail: string
+  fromName: string
+  replyTo: string
+  sendSaleDocument: boolean
+}
+
+export interface StoreMailTestResult {
+  sent: boolean
+  message: string
+}
+
+// F3 (contrato v2 §11). El derecho de uso de la tienda según su suscripción en UvoPOS. `ACTIVA` también cuando la
+// tienda no lo recibe (`managed` false).
+export type BillingState = 'ACTIVA' | 'AVISO' | 'RESTRINGIDA' | 'SUSPENDIDA' | 'BAJA'
+
+export interface StoreBilling {
+  state: BillingState
+  managed: boolean
+  /** El último derecho lleva más de 72 h vencido: la restricción viene de no poder confirmarlo, no del cobro. */
+  stale: boolean
+  since: string | null
+  restrictAt: string | null
+  suspendAt: string | null
+  retentionUntil: string | null
+  /** Fecha (AAAA-MM-DD) hasta la que UvoPOS prorrogó el pago. */
+  graceUntil: string | null
+  checkedAt: string | null
 }

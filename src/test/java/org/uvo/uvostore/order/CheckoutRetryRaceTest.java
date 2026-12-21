@@ -137,7 +137,7 @@ class CheckoutRetryRaceTest {
         try {
             return checkoutService.checkout(new CheckoutCommand("carrera@test.local", "Ana", "Rojas", "+56911111111",
                     new CheckoutAddressCommand(address, null, "Santiago", "RM", "8320000", "CL"), "RM", "Santiago",
-                    List.of(new CartLineCommand(product.getId(), null, 1)), null, "webpay", null, null, null, null));
+                    List.of(new CartLineCommand(product.getId(), null, 1)), null, "webpay", null, null, null, null, null));
         } finally {
             TenantContext.clear();
         }

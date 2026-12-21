@@ -16,6 +16,7 @@ import { enableWebpay } from '../support/gateways.ts'
 import { linkIn, waitForMail } from '../support/mail.ts'
 import {
   acceptInvitation,
+  configureOwnMail,
   createProduct,
   createShippingMethod,
   createShippingRate,
@@ -83,6 +84,8 @@ test('preparación: despacho pagado y retiro gratis en la misma zona', async ({ 
   await acceptInvitation(page, linkIn(invitation, '/admin/aceptar-invitacion?token='), PASSWORD)
   shop.session = await panelSession(page)
 
+  // Desde V56 una tienda sin servicio de correo no escribe a sus compradores, y esta prueba espera esos correos.
+  await configureOwnMail(page, SLUG)
   await enableBankTransfer(page, SLUG)
   await enableWebpay(page, SLUG)
   await createProduct(page, SLUG, HAMMER)
