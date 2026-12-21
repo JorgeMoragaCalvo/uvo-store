@@ -18,7 +18,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
-/** S7 (V46). Unidades y monto devueltos de una línea de la orden en una reversa. */
+/** S7 (V53). Unidades y monto devueltos de una línea de la orden en una reversa. */
 @Entity
 @Table(name = "order_reversal_lines")
 @Getter

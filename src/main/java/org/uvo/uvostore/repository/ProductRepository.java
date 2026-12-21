@@ -34,6 +34,20 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
             + "group by p.category.id")
     List<CategoryProductCount> countByCategory(@Param("storeId") Long storeId, @Param("activeOnly") boolean activeOnly);
 
+    /** V41. Cuántos productos tiene una marca, contando los descontinuados. */
+    interface BrandProductCount {
+        Long getBrandId();
+
+        long getTotal();
+    }
+
+    @Query("select p.brand.id as brandId, count(p) as total from Product p "
+            + "where p.store.id = :storeId and p.brand is not null group by p.brand.id")
+    List<BrandProductCount> countByBrand(@Param("storeId") Long storeId);
+
+    long countByBrandId(Long brandId);
+    long countByBrandIdAndDiscontinuedAtIsNotNull(Long brandId);
+
     // Tenant-scoped lookups — the storefront and admin panel always operate within one store.
     // PROD-17b: las versiones sin tienda (findBySlug, findBySku, existsBySku, findByActive…,
     // findByProductType, findByIsNew/IsOnSale…, findByPosProductId y search) no tenían llamadores y se
@@ -88,10 +102,13 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     // Stock-only version of ProductVariationServiceImpl.recalculateParentAggregate, for the payment
     // listener. That one also recomputes minPrice and needs TenantContext, neither of which belongs
     // in an AFTER_COMMIT listener — and a stock decrement can't change a variation's price anyway.
+    // Etapa 1 por rubro: solo las variantes activas, como las otras dos. Sin el filtro, cada venta volvía a sumar el
+    // stock de las desactivadas.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Product p
-        SET p.stock = (SELECT COALESCE(SUM(v.stock), 0) FROM ProductVariation v WHERE v.product.id = p.id)
+        SET p.stock = (SELECT COALESCE(SUM(v.stock), 0) FROM ProductVariation v
+                       WHERE v.product.id = p.id AND v.active = true)
         WHERE p.id = :id
         """)
     int recalculateStockFromVariations(@Param("id") Long id);

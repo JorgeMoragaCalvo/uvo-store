@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     MAIL_SMTP_STARTTLS: 'false',
     MAIL_USERNAME: '',
     MAIL_PASSWORD: '',
-    // V49. Las tiendas configuran su SMTP propio apuntado al mismo doble, en 127.0.0.1 y sin TLS.
+    // V56. Las tiendas configuran su SMTP propio apuntado al mismo doble, en 127.0.0.1 y sin TLS.
     MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY: 'true',
     // Un solo cliente (127.0.0.1) hace todos los logins de la corrida; los límites por IP no aportan aquí.
     RATE_LIMIT_ENABLED: 'false',

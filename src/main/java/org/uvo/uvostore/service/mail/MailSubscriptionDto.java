@@ -6,7 +6,7 @@ import org.uvo.uvostore.entity.mail.enums.MailSubscriptionStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-/** V49. Un plan contratado, con el precio y la cuota del momento en que se contrató. */
+/** V56. Un plan contratado, con el precio y la cuota del momento en que se contrató. */
 public record MailSubscriptionDto(Long id, Long storeId, Long planId, String planName, int monthlyQuota,
                                   BigDecimal monthlyPrice, MailSubscriptionStatus status, Instant startedAt,
                                   Instant cancelledAt, Instant endsAt) {

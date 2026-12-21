@@ -41,6 +41,7 @@ import org.uvo.uvostore.entity.order.enums.PaymentStatus;
 import org.uvo.uvostore.entity.shipping.ShippingMethod;
 import org.uvo.uvostore.entity.shipping.ShippingRate;
 import org.uvo.uvostore.entity.shipping.ShippingZone;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.entity.tenant.Store;
 
 @Entity
@@ -80,7 +81,7 @@ public class Order {
     private String customerPhone;
 
     /**
-     * S12 (V43). El RUT que el comprador dio para su boleta, normalizado ({@code 12345678-5}); nulo = consumidor final.
+     * S12 (V50). El RUT que el comprador dio para su boleta, normalizado ({@code 12345678-5}); nulo = consumidor final.
      * Viaja al POS en el bloque {@code buyer} de la venta. Dato personal: nunca a logs ni al seguimiento público.
      */
     @Column(name = "buyer_tax_id", length = 12)
@@ -231,6 +232,10 @@ public class Order {
     @Column(name = "customer_notes", columnDefinition = "text")
     private String customerNotes;
 
+    // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pide.
+    @Column(name = "delivery_date")
+    private java.time.LocalDate deliveryDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "store_id")
     private Store store;
@@ -275,4 +280,9 @@ public class Order {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    /** Etapa 5 por rubro. El comprador eligió retirarla en la tienda: no se despacha. */
+    public boolean isPickup() {
+        return shippingMethodRef != null && shippingMethodRef.getType() == ShippingMethodType.PICKUP;
+    }
 }

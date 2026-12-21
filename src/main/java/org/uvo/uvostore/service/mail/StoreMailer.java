@@ -26,7 +26,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * V49. Envía un correo de una tienda a un comprador por el servicio que la tienda eligió: su SMTP, el de la plataforma
+ * V56. Envía un correo de una tienda a un comprador por el servicio que la tienda eligió: su SMTP, el de la plataforma
  * (con cuota mensual) o ninguno. Los correos de acceso al panel no pasan por aquí: salen por {@code EmailService}.
  *
  * <p>Lanza {@link MailException} si el envío falla, como {@code EmailService.deliver}, para que el outbox decida si

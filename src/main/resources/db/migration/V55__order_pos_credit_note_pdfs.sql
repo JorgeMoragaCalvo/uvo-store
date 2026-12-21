@@ -1,11 +1,11 @@
 -- Contrato v2 seccion 9: el PDF de una nota de credito (tipo 61) de una reversa de la venta web.
 --
--- Igual que el de la boleta (V44): la tienda lo pide a AlfozAPI
+-- Igual que el de la boleta (V51): la tienda lo pide a AlfozAPI
 -- (GET .../orders/external/{venta}/reversal/{reversa}/document, firmado con la llave tienda->POS) cuando un aviso
 -- sale.document trae la nota EMITIDO con folio, y lo guarda en la base porque lleva los datos del comprador.
 --
 -- La clave es (documento, numero de reversa) y no el id de order_pos_credit_notes: cada aviso reemplaza las filas de
--- las notas (V47), y el PDF no tiene por que bajarse otra vez. folio es el de la nota que se bajo: una nota emitida no
+-- las notas (V54), y el PDF no tiene por que bajarse otra vez. folio es el de la nota que se bajo: una nota emitida no
 -- cambia de folio, pero si llegara otro se vuelve a pedir.
 
 CREATE TABLE order_pos_credit_note_pdfs (

@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**
- * V49. Arma el cliente SMTP de una tienda con su configuración. Uno por envío: es barato, y así un cambio en el panel
+ * V56. Arma el cliente SMTP de una tienda con su configuración. Uno por envío: es barato, y así un cambio en el panel
  * vale desde el correo siguiente sin cachés que invalidar.
  */
 @Component

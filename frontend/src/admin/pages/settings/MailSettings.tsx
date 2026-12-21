@@ -56,7 +56,7 @@ function errorMessage(err: unknown, fallback: string) {
 }
 
 /**
- * V49. Con qué servicio escribe la tienda a sus compradores: el pedido recibido, el pago confirmado y la boleta con su
+ * V56. Con qué servicio escribe la tienda a sus compradores: el pedido recibido, el pago confirmado y la boleta con su
  * PDF. Por defecto ninguno: la tienda configura su propio SMTP o contrata un plan del servicio de la plataforma.
  */
 export default function MailSettings() {

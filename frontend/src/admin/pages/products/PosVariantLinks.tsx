@@ -11,24 +11,34 @@ import adminApi from '@/admin/services/adminApi'
 import type {
   PosOwnershipDto,
   PosVariantCommandCapabilities,
-  PosVariantLink,
   ProductVariationDto,
 } from '@/admin/types/admin'
 
 // IMP-08. El contrato con UvoPOS (§4): el POS no tiene variantes, cada una es un Producto suyo, y la agrupación es de
 // la tienda. Aquí se escribe a mano qué Producto del POS es cada variante (decisión del usuario). Una vez vinculada,
-// su SKU, su precio y su stock son del POS. F4: con una conexión v2 y el permiso, se piden al POS desde aquí (SKU y
-// precio por edición, stock por ajuste con motivo) y la variante cambia cuando el POS lo confirma.
+// su SKU, su precio y su stock son del POS: el backend no deja cambiarlos y la venta manda ese id.
+//
+// Etapa 1 por rubro: los vínculos los carga el editor de variantes y los recibe aquí (`links`), porque también
+// decide qué campos de la tabla se bloquean. Al vincular o desvincular, `onLinksChange` le avisa.
+//
+// F4: con una conexión v2 y el permiso, el SKU y el precio de una variante vinculada se piden al POS desde aquí (por
+// edición) y su stock por ajuste con motivo; la variante cambia cuando el POS lo confirma, y `onCommand` le pasa al
+// formulario el estado del producto para que muestre el cambio pendiente.
 export default function PosVariantLinks({
   productId,
   variations,
+  links,
+  onLinksChange,
+  labelOf,
   onCommand,
 }: {
   productId: number
   variations: ProductVariationDto[]
+  links: Record<number, number>
+  onLinksChange: (links: Record<number, number>) => void
+  labelOf?: (variation: ProductVariationDto) => string
   onCommand?: (ownership: PosOwnershipDto) => void
 }) {
-  const [links, setLinks] = useState<Record<number, number>>({})
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
   const [capabilities, setCapabilities] = useState<Record<number, PosVariantCommandCapabilities>>({})
@@ -71,19 +81,6 @@ export default function PosVariantLinks({
     }
   }
 
-  useEffect(() => {
-    adminApi.pos
-      .variantLinks(productId)
-      .then((list: PosVariantLink[]) => {
-        const byVariation: Record<number, number> = {}
-        list.forEach((link) => {
-          byVariation[link.variationId] = link.posProductId
-        })
-        setLinks(byVariation)
-      })
-      .catch(() => toast.error('No se pudo leer el vínculo de las variantes con UvoPOS'))
-  }, [productId])
-
   async function link(variationId: number) {
     const value = Number((drafts[variationId] ?? '').trim())
     if (!Number.isInteger(value) || value <= 0) {
@@ -93,7 +90,7 @@ export default function PosVariantLinks({
     setBusy(variationId)
     try {
       const saved = await adminApi.pos.linkVariant(productId, variationId, value)
-      setLinks((prev) => ({ ...prev, [variationId]: saved.posProductId }))
+      onLinksChange({ ...links, [variationId]: saved.posProductId })
       setDrafts((prev) => ({ ...prev, [variationId]: '' }))
       toast.success('Variante vinculada a UvoPOS')
     } catch (err) {
@@ -107,11 +104,9 @@ export default function PosVariantLinks({
     setBusy(variationId)
     try {
       await adminApi.pos.unlinkVariant(productId, variationId)
-      setLinks((prev) => {
-        const next = { ...prev }
-        delete next[variationId]
-        return next
-      })
+      const next = { ...links }
+      delete next[variationId]
+      onLinksChange(next)
       toast.success('Variante desvinculada')
     } catch (err) {
       toast.error((err as { message?: string })?.message ?? 'No se pudo desvincular la variante')
@@ -135,7 +130,7 @@ export default function PosVariantLinks({
         <ul className="flex flex-col gap-3">
           {variations.map((variation) => {
             const linked = links[variation.id]
-            const label = Object.values(variation.attributes ?? {}).join(' / ') || variation.sku
+            const label = labelOf?.(variation) || Object.values(variation.attributes ?? {}).join(' / ') || variation.sku
             const inputId = `pos-link-${variation.id}`
             return (
               <li key={variation.id} className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-end">

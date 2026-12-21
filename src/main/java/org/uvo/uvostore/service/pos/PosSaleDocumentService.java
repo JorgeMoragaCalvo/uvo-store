@@ -44,7 +44,7 @@ import java.util.Set;
  * </ul>
  *
  * <p>Las notas de crédito de las reversas de la venta (contrato v2 §9) vienen en el mismo aviso, siempre la lista
- * completa: cuando el aviso se aplica, reemplazan a las guardadas de ese documento (V47).
+ * completa: cuando el aviso se aplica, reemplazan a las guardadas de ese documento (V54).
  *
  * <p>Un documento emitido o anulado encola además la descarga de su PDF (§6.7, {@code PosSaleDocumentPdfHandler}).
  * Fuera de alcance, y dicho para que no se suponga: el correo al comprador (punto abierto 5 del contrato).
@@ -136,7 +136,7 @@ public class PosSaleDocumentService {
                     payload.documentVersion());
         }
         if (PosDocumentStatus.EMITIDO.name().equals(payload.status()) && payload.folio() != null) {
-            // Punto abierto 5: la tienda le manda la boleta al comprador por su servicio de correo (V49), con el PDF.
+            // Punto abierto 5: la tienda le manda la boleta al comprador por su servicio de correo (V56), con el PDF.
             // Si lo hace o no se decide al enviarlo; el correo espera a que el PDF llegue.
             outboxService.enqueueSaleDocumentEmail(orderRepository.getReferenceById(orderId), payload.companyId(),
                     payload.folio());

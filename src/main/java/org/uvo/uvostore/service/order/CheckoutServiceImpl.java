@@ -1,5 +1,6 @@
 package org.uvo.uvostore.service.order;
 
+import jakarta.persistence.EntityManager;
 import org.uvo.uvostore.service.BusinessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,7 @@ import org.uvo.uvostore.entity.order.OrderItem;
 import org.uvo.uvostore.entity.order.OrderStatusHistory;
 import org.uvo.uvostore.entity.order.enums.FulfillmentStatus;
 import org.uvo.uvostore.entity.order.enums.OrderStatus;
+import org.uvo.uvostore.entity.order.enums.PaymentMethodType;
 import org.uvo.uvostore.entity.order.enums.PaymentStatus;
 import org.uvo.uvostore.entity.payment.PaymentGatewayConfig;
 import org.uvo.uvostore.entity.payment.enums.PaymentGatewayType;
@@ -24,6 +26,7 @@ import org.uvo.uvostore.repository.SettingRepository;
 import org.uvo.uvostore.repository.ShippingMethodRepository;
 import org.uvo.uvostore.repository.ShippingRateRepository;
 import org.uvo.uvostore.security.TenantContext;
+import org.uvo.uvostore.service.catalog.VariantOptions;
 import org.uvo.uvostore.service.customer.CustomerService;
 import org.uvo.uvostore.service.geo.GeoCatalog;
 import org.uvo.uvostore.service.payment.PaymentPlatformPolicy;
@@ -31,16 +34,22 @@ import org.uvo.uvostore.service.outbox.OutboxService;
 import org.uvo.uvostore.service.pos.PosSaleCoverage;
 import org.uvo.uvostore.service.settings.ChileanRut;
 import org.uvo.uvostore.service.settings.SettingValues;
+import org.uvo.uvostore.entity.shipping.ShippingMethod;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
+import org.uvo.uvostore.service.shipping.DeliveryCalendar;
 import org.uvo.uvostore.service.shipping.ShippingOption;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.NoSuchElementException;
 
@@ -53,6 +62,8 @@ public class CheckoutServiceImpl implements CheckoutService {
 
     private static final String SKU_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     static final String REPLACED_BY_CURRENT_PRICE = "Reemplazada por una orden con el precio vigente";
+    static final String REPLACED_BY_OTHER_DELIVERY = "Reemplazada por una orden con otra entrega";
+    static final String REPLACED_BY_OTHER_PAYMENT_METHOD = "Reemplazada por una orden con otro medio de pago";
 
     private final CartPricingService cartPricingService;
     private final CartService cartService;
@@ -71,6 +82,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final OrderStatusService orderStatusService;
     private final PaymentPlatformPolicy gatewayPolicy;
     private final org.uvo.uvostore.service.payment.transfer.BankTransferService bankTransferService;
+    private final EntityManager entityManager;
+    private final DeliveryCalendar deliveryCalendar;
     private final int retryWindowMinutes;
 
     public CheckoutServiceImpl(
@@ -91,6 +104,8 @@ public class CheckoutServiceImpl implements CheckoutService {
             OrderStatusService orderStatusService,
             PaymentPlatformPolicy gatewayPolicy,
             org.uvo.uvostore.service.payment.transfer.BankTransferService bankTransferService,
+            EntityManager entityManager,
+            DeliveryCalendar deliveryCalendar,
             @org.springframework.beans.factory.annotation.Value("${app.abandoned-orders.retry-window-minutes:60}") int retryWindowMinutes) {
         this.cartPricingService = cartPricingService;
         this.cartService = cartService;
@@ -109,6 +124,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         this.orderStatusService = orderStatusService;
         this.gatewayPolicy = gatewayPolicy;
         this.bankTransferService = bankTransferService;
+        this.entityManager = entityManager;
+        this.deliveryCalendar = deliveryCalendar;
         this.retryWindowMinutes = retryWindowMinutes;
     }
 
@@ -169,10 +186,20 @@ public class CheckoutServiceImpl implements CheckoutService {
         // fallo al abrir la sesión de pago deja una orden PENDING y el carrito intacto: el siguiente clic
         // vuelve a entrar por este método. Y esas órdenes no las mira nadie — la conciliación exige un id
         // de pasarela y estas no llegaron a tenerlo.
-        Optional<Order> retried = findReusablePendingOrder(customer, command);
+        PaymentMethodType paymentMethod = PaymentMethodType.valueOf(command.paymentMethod().toUpperCase(Locale.ROOT));
+        List<Order> samePurchase = findPendingOrdersOfThisPurchase(customer, command);
+        Optional<Order> retried = samePurchase.stream().filter(o -> o.getPaymentMethod() == paymentMethod).findFirst();
+        boolean couponAlreadyReserved = false;
         if (retried.isPresent()) {
             Order existing = retried.get();
-            if (command.expectedTotal() == null || existing.getTotal().compareTo(command.expectedTotal()) == 0) {
+            boolean sameDelivery = sameDelivery(existing, command);
+            // Etapa 5 por rubro: con los datos de ahora. Antes se devolvía tal cual, y quien volvía de la pasarela a corregir
+            // su dirección pagaba una orden que seguía con la equivocada. Si se pagó entretanto ya no es un reintento, y se
+            // sigue como si no la hubiera.
+            if (sameDelivery
+                    && (command.expectedTotal() == null || existing.getTotal().compareTo(command.expectedTotal()) == 0)
+                    && refreshBuyerDetails(existing.getId(), command,
+                            deliveryDateFor(existing.getShippingMethodRef(), command.deliveryDate()))) {
                 // No se vuelve a cotizar ni a reclamar el cupón: la reserva ya es de esta orden, y su total es
                 // el precio que el cliente ve. Tampoco se encola otro acuse de recibo, que mandaría un segundo
                 // "recibimos tu pedido".
@@ -186,20 +213,56 @@ public class CheckoutServiceImpl implements CheckoutService {
             // cuente contra la nueva; si la compra falla más abajo, el rollback la deja como estaba. Solo si
             // nunca abrió una sesión de pago: si la abrió, el comprador podría estar pagándola en otra pestaña,
             // y cancelarla dejaría ese pago sin orden. Esa queda para la conciliación y para AbandonedOrderJob.
-            if (existing.getPaymentId() == null && existing.getStripeCheckoutSessionId() == null) {
-                orderStatusService.markCancelled(existing.getId(), REPLACED_BY_CURRENT_PRICE);
+            //
+            // Etapa 5 por rubro: lo mismo si eligió otro envío u otra comuna. La orden guarda la tarifa y la zona con que se
+            // cotizó, así que se hace una nueva en vez de recalcular la que ya existe.
+            if (isPending(existing) && !hasOpenPayment(existing)) {
+                orderStatusService.markCancelled(existing.getId(),
+                        sameDelivery ? REPLACED_BY_CURRENT_PRICE : REPLACED_BY_OTHER_DELIVERY);
+            }
+        } else {
+            // Otro medio de pago es otra orden. El medio decide a qué pasarela se le pregunta por el cobro, por dónde se
+            // devuelve el dinero, cuándo vence la orden y qué dice el correo. Antes se devolvía la que había, con su medio:
+            // quien volvía de Webpay y pagaba por transferencia no recibía los datos del banco, y su orden se cancelaba a
+            // las 24 h. Tampoco sirve cambiarle el medio: con la sesión anterior todavía abierta, un cobro de Webpay
+            // entraría en una orden «por transferencia», que la conciliación no mira.
+            for (Order other : samePurchase) {
+                // La que puede estar pagándose se deja, como arriba. Una transferencia también: el comprador ya tiene los
+                // datos del banco y pudo haber transferido.
+                if (other.getPaymentMethod() == PaymentMethodType.MANUAL || hasOpenPayment(other)) {
+                    couponAlreadyReserved = true;
+                } else {
+                    orderStatusService.markCancelled(other.getId(), REPLACED_BY_OTHER_PAYMENT_METHOD);
+                }
             }
         }
 
+        // Si la orden con el medio anterior queda viva, su reserva del cupón es de esta misma compra: contarla contra el
+        // límite por cliente le quitaría el descuento a quien solo cambió de medio (el 400 de F15). Se pueden juntar, a lo
+        // más, tantos usos como medios de pago: con el mismo medio se reutiliza la orden. Cada uno queda registrado, y
+        // vuelve cuando su orden vence.
         CartTotals totals = cartPricingService.price(command.lines(), command.couponCode(), command.region(),
-                command.commune(), customer.getId());
+                command.commune(), couponAlreadyReserved ? null : customer.getId(), command.shippingMethodId());
 
         // A7: refuse instead of creating an order the merchant can't dispatch. Every order used to
         // ship for $0 here — the SPA never sent a region, so no zone matched and the cost fell
         // through to zero silently. Server-side on purpose: hiding the button in the UI wouldn't
         // stop a direct API call.
         if (!totals.shippingAvailable()) {
+            if (!totals.pickupOnlyProducts().isEmpty()) {
+                throw ShippingUnavailableException.noPickup(totals.pickupOnlyProducts().getFirst().getName(),
+                        command.region(), command.commune());
+            }
             throw new ShippingUnavailableException(command.region(), command.commune());
+        }
+
+        // Etapa 5 por rubro. La cotización aplica el envío marcado si el elegido ya no se ofrece; aquí eso se rechaza. El total
+        // puede ser el mismo (un retiro y un despacho gratis), así que expectedTotal no lo atraparía, y el comprador recibiría
+        // su pedido de otra forma sin saberlo.
+        ShippingOption applied = totals.shipping().applied();
+        if (command.shippingMethodId() != null
+                && (applied == null || !command.shippingMethodId().equals(applied.methodId()))) {
+            throw ShippingUnavailableException.chosenOptionGone();
         }
 
         // F05: el carrito no sabe quién compra, así que pudo mostrar un descuento que a este cliente
@@ -222,10 +285,6 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setStore(TenantContext.requireCurrent());
         order.setOrderNumber("ORD-" + randomOrderSuffix());
         order.setCustomer(customer);
-        order.setCustomerEmail(command.customerEmail());
-        order.setCustomerFirstName(command.customerFirstName());
-        order.setCustomerLastName(command.customerLastName());
-        order.setCustomerPhone(command.customerPhone());
         order.setBuyerTaxId(buyerTaxId);
 
         // GAP-05: con precios con IVA incluido, el subtotal se guarda como lo vio el comprador y el IVA queda
@@ -240,18 +299,12 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setStatus(OrderStatus.PENDING);
         order.setPaymentStatus(PaymentStatus.PENDING);
         order.setFulfillmentStatus(FulfillmentStatus.UNFULFILLED);
-        order.setPaymentMethod(org.uvo.uvostore.entity.order.enums.PaymentMethodType.valueOf(command.paymentMethod().toUpperCase()));
-        order.setCustomerNotes(command.customerNotes());
-
-        Address address = buildAddress(command);
-        order.setShippingAddress(address);
-        order.setBillingAddress(address);
-        // Catálogo de comunas: el nombre canónico con que se cotizó. Si no se reconoce —una tienda con el envío
-        // apagado no exige cobertura—, el texto tal como llegó, que es lo que se guardaba antes.
-        order.setShippingRegion(geoCatalog.resolveRegion(command.region()).orElse(command.region()));
-        order.setShippingCommune(geoCatalog.resolveCommune(command.region(), command.commune()).orElse(command.commune()));
-        order.setShippingPostalCode(blankToNull(command.shippingAddress().postalCode()));
-        applyShipping(order, totals.appliedShipping());
+        order.setPaymentMethod(paymentMethod);
+        applyBuyerDetails(order, command);
+        order.setShippingRegion(canonicalRegion(command));
+        order.setShippingCommune(canonicalCommune(command));
+        applyShipping(order, applied);
+        order.setDeliveryDate(deliveryDateFor(order.getShippingMethodRef(), command.deliveryDate()));
 
         // F05: aquí ya no se vuelve a validar nada. El cupón es el que entró en el total, decidido en
         // el mismo cálculo que lo fijó — antes esta segunda validación podía discrepar de la primera y
@@ -400,7 +453,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     /**
-     * F15. La orden pendiente de este mismo cliente que corresponde a <b>esta misma compra</b>, si la hay.
+     * F15. Las órdenes pendientes de este mismo cliente que corresponden a <b>esta misma compra</b>, la más reciente
+     * primero. Puede haber una por medio de pago, y el reintento usa la de su medio.
      *
      * <p>Tres condiciones, y las tres importan:
      * <ul>
@@ -421,17 +475,111 @@ public class CheckoutServiceImpl implements CheckoutService {
      * que el comprador aceptó al crearla. Sin {@code expectedTotal} (clientes de la API anteriores al campo)
      * no hay con qué comparar, y se reutiliza como antes.
      *
-     * <p>Solo se mira la más reciente: si hubiera varias pendientes iguales (de antes de este arreglo),
+     * <p>De cada medio solo se usa la más reciente: si hubiera varias pendientes iguales (de antes de este arreglo),
      * reutilizar la última es lo razonable y el job se encarga del resto.
      */
-    private Optional<Order> findReusablePendingOrder(Customer customer, CheckoutCommand command) {
+    private List<Order> findPendingOrdersOfThisPurchase(Customer customer, CheckoutCommand command) {
         Instant notBefore = Instant.now().minus(Duration.ofMinutes(retryWindowMinutes));
         return orderRepository.findByCustomerIdOrderByCreatedAtDesc(customer.getId()).stream()
-                .filter(o -> o.getStatus() == OrderStatus.PENDING && o.getPaymentStatus() == PaymentStatus.PENDING)
+                .filter(CheckoutServiceImpl::isPending)
                 .filter(o -> o.getCreatedAt() != null && o.getCreatedAt().isAfter(notBefore))
                 .filter(o -> sameCoupon(o, command.couponCode()))
                 .filter(o -> sameLines(o, command.lines()))
-                .findFirst();
+                .toList();
+    }
+
+    /** La orden ya abrió una sesión en la pasarela: el comprador podría estar pagándola en otra pestaña. */
+    private static boolean hasOpenPayment(Order order) {
+        return order.getPaymentId() != null || order.getStripeCheckoutSessionId() != null;
+    }
+
+    private static boolean isPending(Order order) {
+        return order.getStatus() == OrderStatus.PENDING && order.getPaymentStatus() == PaymentStatus.PENDING;
+    }
+
+    /**
+     * Etapa 5 por rubro. La orden se cotizó para esta misma comuna y con este mismo envío. Dentro de la comuna la dirección
+     * puede cambiar sin que cambie el precio. Sin {@code shippingMethodId} (clientes de la API anteriores al campo) no hay con
+     * qué comparar el envío, y vale la comuna.
+     */
+    private boolean sameDelivery(Order order, CheckoutCommand command) {
+        Long orderMethodId = order.getShippingMethodRef() == null ? null : order.getShippingMethodRef().getId();
+        return Objects.equals(order.getShippingRegion(), canonicalRegion(command))
+                && Objects.equals(order.getShippingCommune(), canonicalCommune(command))
+                && (command.shippingMethodId() == null || command.shippingMethodId().equals(orderMethodId));
+    }
+
+    /**
+     * Etapa 5 por rubro. Pone en la orden que se reutiliza el contacto, la dirección y las notas de este intento. Con la fila
+     * bloqueada y releída, como {@code OrderStatusServiceImpl.findForUpdateOrThrow}: guardar una orden escribe todas sus
+     * columnas, así que sin eso un pago confirmado entre la lectura y este guardado volvería a quedar pendiente.
+     *
+     * @return false si la orden dejó de estar pendiente entretanto: no se toca, y ya no sirve para este intento.
+     */
+    private boolean refreshBuyerDetails(Long orderId, CheckoutCommand command, LocalDate deliveryDate) {
+        entityManager.flush();
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null) {
+            return false;
+        }
+        entityManager.refresh(order);
+        if (!isPending(order)) {
+            return false;
+        }
+        applyBuyerDetails(order, command);
+        // V47. Otro día no cambia lo que se paga: la misma orden queda con el día nuevo, como con las notas.
+        order.setDeliveryDate(deliveryDate);
+        return true;
+    }
+
+    /**
+     * V47. El día que se guarda en la orden, o null si su método no lo pide: lo que mande el comprador se ignora. Sin día, 400.
+     * Con uno que ya no se ofrece (pasó la hora de corte, el comerciante cerró ese día), 409: la tienda vuelve a cotizar y
+     * muestra los días de ahora. Se comprueba aquí y no solo en la tienda: una llamada directa a la API podría pedir cualquiera.
+     */
+    private LocalDate deliveryDateFor(ShippingMethod method, LocalDate requested) {
+        if (method == null) {
+            return null;
+        }
+        List<LocalDate> offered = deliveryCalendar.offered(method);
+        if (offered == null) {
+            return null;
+        }
+        if (offered.isEmpty()) {
+            throw ShippingUnavailableException.noDeliveryDates(method.getName());
+        }
+        if (requested == null) {
+            throw new BusinessException(method.getType() == ShippingMethodType.PICKUP
+                    ? "Elige el día en que quieres retirar tu pedido."
+                    : "Elige el día en que quieres recibir tu pedido.");
+        }
+        if (!offered.contains(requested)) {
+            throw ShippingUnavailableException.deliveryDateGone();
+        }
+        return requested;
+    }
+
+    /** Lo que el comprador escribió y no cambia lo que paga. */
+    private static void applyBuyerDetails(Order order, CheckoutCommand command) {
+        order.setCustomerEmail(command.customerEmail());
+        order.setCustomerFirstName(command.customerFirstName());
+        order.setCustomerLastName(command.customerLastName());
+        order.setCustomerPhone(command.customerPhone());
+        order.setCustomerNotes(command.customerNotes());
+        Address address = buildAddress(command);
+        order.setShippingAddress(address);
+        order.setBillingAddress(address);
+        order.setShippingPostalCode(blankToNull(command.shippingAddress().postalCode()));
+    }
+
+    // Catálogo de comunas: el nombre canónico con que se cotizó. Si no se reconoce —una tienda con el envío apagado no exige
+    // cobertura—, el texto tal como llegó, que es lo que se guardaba antes.
+    private String canonicalRegion(CheckoutCommand command) {
+        return geoCatalog.resolveRegion(command.region()).orElse(command.region());
+    }
+
+    private String canonicalCommune(CheckoutCommand command) {
+        return geoCatalog.resolveCommune(command.region(), command.commune()).orElse(command.commune());
     }
 
     private boolean sameCoupon(Order order, String couponCode) {
@@ -486,7 +634,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         item.setOrder(order);
         item.setProduct(product);
         item.setVariation(variation);
-        item.setProductName(product.getName());
+        // Etapa 1 por rubro: «Polera (Color: Rojo, Talla: M)». Es lo que leen el detalle de la orden en el panel y los
+        // correos; con solo el nombre del producto, el comerciante no sabía qué talla ni qué color enviar.
+        item.setProductName(variation != null ? VariantOptions.nameWithVariant(product.getName(), variation)
+                : product.getName());
         item.setProductSku(sku);
         item.setQuantity(line.quantity());
         // F11: el snapshot del OrderItem es lo que se cobra y lo que va al documento del POS, así que tiene que
@@ -502,7 +653,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         return item;
     }
 
-    private Address buildAddress(CheckoutCommand command) {
+    private static Address buildAddress(CheckoutCommand command) {
         Address address = new Address();
         address.setFirstName(command.customerFirstName());
         address.setLastName(command.customerLastName());

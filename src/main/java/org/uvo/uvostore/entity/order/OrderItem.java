@@ -103,7 +103,7 @@ public class OrderItem {
     private boolean stockApplied;
 
     /**
-     * S7 (V46). Unidades de la línea que ya pasaron por una reversa, hayan vuelto a bodega o no. La restauración de
+     * S7 (V53). Unidades de la línea que ya pasaron por una reversa, hayan vuelto a bodega o no. La restauración de
      * stock de una cancelación o un reembolso total devuelve solo {@code quantity - returnedQuantity}.
      */
     @Column(name = "returned_quantity", nullable = false)

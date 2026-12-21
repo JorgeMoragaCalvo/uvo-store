@@ -21,6 +21,7 @@ import {
   createShippingZone,
   disableShipping,
   enableBankTransfer,
+  expectAttributeValues,
   expectStockInList,
   login,
   logout,
@@ -134,11 +135,13 @@ test('alta de tienda-panel por el formulario de plataforma', async ({ page }) =>
   await page.getByLabel('API key de plataforma').fill(E2E_PLATFORM_API_KEY)
   await page.getByLabel('Nick (subdominio interno)').fill(panelStore.slug)
   await page.getByLabel('Nombre de la tienda').fill(panelStore.storeName)
+  await page.getByLabel('Rubro').selectOption('Vestuario')
   await page.getByLabel('Nombre del cliente').fill(panelStore.ownerName)
   await page.getByLabel('Email del cliente').fill(panelStore.ownerEmail)
   await page.getByRole('button', { name: 'Crear tienda' }).click()
 
   await expect(page.getByText('Tienda creada')).toBeVisible()
+  await expect(page.getByText('Vestuario', { exact: true })).toBeVisible()
   await expect(page.getByText(storeUrl(panelStore.slug), { exact: true })).toBeVisible()
 })
 
@@ -163,7 +166,7 @@ for (const store of [posStore, panelStore]) {
     await disableShipping(page, store.slug)
     // IMP-07. El pago manual es una transferencia que la tienda tiene que activar con sus datos.
     await enableBankTransfer(page, store.slug)
-    // V49. Sin servicio de correo la tienda no le escribe al comprador.
+    // V56. Sin servicio de correo la tienda no le escribe al comprador.
     await configureOwnMail(page, store.slug)
   })
 }
@@ -183,6 +186,32 @@ test('tienda-pos: el POS empuja su producto', async ({ page }) => {
 
   await openPanel(page, posStore)
   await expectStockInList(page, posStore.slug, posStore.product.sku, posStore.product.stock)
+})
+
+// Etapa 4 por rubro. El operador eligió «Vestuario»: la tienda ya trae tallas, colores y el filtro por material.
+test('tienda-panel: parte con los atributos, el filtro y las características de su rubro', async ({ page }) => {
+  await openPanel(page, panelStore)
+  await page.goto(storeUrl(panelStore.slug, '/admin/attributes'))
+  await expectAttributeValues(page, 'Talla', ['XS', 'S', 'M', 'L', 'XL', 'XXL'])
+  await expect(page.getByRole('heading', { name: 'Color', exact: true })).toBeVisible()
+
+  await page.goto(storeUrl(panelStore.slug, '/admin/filters'))
+  await expect(page.getByRole('switch', { name: 'Mostrar Material como filtro' })).toBeChecked()
+
+  await page.goto(storeUrl(panelStore.slug, '/admin/products/new'))
+  await page.getByRole('button', { name: 'Agregar Material' }).click()
+  await expect(page.getByLabel('Característica 1')).toHaveValue('Material')
+  await expect(page.getByLabel('Valor 1')).toBeFocused()
+})
+
+test('tienda-pos: sin rubro en el alta, parte sin atributos', async ({ page }) => {
+  await openPanel(page, posStore)
+  await page.goto(storeUrl(posStore.slug, '/admin/attributes'))
+  await expect(page.getByRole('heading', { name: 'Atributos', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Talla', exact: true })).toHaveCount(0)
+
+  await page.goto(storeUrl(posStore.slug, '/admin/settings/store'))
+  await expect(page.getByRole('combobox', { name: 'Rubro de la tienda' })).toHaveText('Otro')
 })
 
 test('tienda-panel: crea su producto en el panel', async ({ page }) => {

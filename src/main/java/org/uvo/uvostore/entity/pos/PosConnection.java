@@ -69,7 +69,7 @@ public class PosConnection {
     @JoinColumn(name = "store_id")
     private Store store;
 
-    // Contrato v2 §3.3 (V41). Lo que AlfozAPI decidió sobre la conexión y entregó por la API de plataforma. Null en
+    // Contrato v2 §3.3 (V48). Lo que AlfozAPI decidió sobre la conexión y entregó por la API de plataforma. Null en
     // una conexión creada sin estado de plataforma (contrato v1).
     @Enumerated(EnumType.STRING)
     @Column(name = "link_state", length = 20)
@@ -87,11 +87,11 @@ public class PosConnection {
     @Column(name = "scopes")
     private String scopes;
 
-    /** V56 (S9). La última versión de products/changes que la tienda ya aplicó; null antes de la primera lectura. */
+    /** V63 (S9). La última versión de products/changes que la tienda ya aplicó; null antes de la primera lectura. */
     @Column(name = "products_changes_after")
     private Long productsChangesAfter;
 
-    /** V56 (S9). Lo mismo para categories/changes. */
+    /** V63 (S9). Lo mismo para categories/changes. */
     @Column(name = "categories_changes_after")
     private Long categoriesChangesAfter;
 

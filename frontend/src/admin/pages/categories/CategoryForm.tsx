@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import adminApi from '@/admin/services/adminApi'
 import FieldHelp from '@/admin/components/FieldHelp'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import type { CategoryDto, PosCategoryLink } from '@/admin/types/admin'
 
 /** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
@@ -36,6 +37,24 @@ function descendantIds(categories: CategoryDto[], id: number): Set<number> {
   return found
 }
 
+/**
+ * Etapa 5 por rubro. La guía que usa una categoría sin guía propia: la de su categoría padre más cercana que tenga, igual
+ * que la resuelve el servidor (SizeGuides). `visited` corta un ciclo que ya exista en los datos.
+ */
+function inheritedGuideOwner(categories: CategoryDto[], parentId: string): CategoryDto | null {
+  const visited = new Set<number>()
+  let current = categories.find((category) => String(category.id) === parentId)
+  while (current && !visited.has(current.id)) {
+    if (current.sizeGuideImage) return current
+    visited.add(current.id)
+    const next: number | null = current.parentId
+    current = categories.find((category) => category.id === next)
+  }
+  return null
+}
+
+const MAX_SIZE_GUIDE_TEXT = 1000
+
 interface FormState {
   name: string
   description: string
@@ -43,6 +62,7 @@ interface FormState {
   active: boolean
   sortOrder: string
   isFeatured: boolean
+  sizeGuideText: string
 }
 
 const EMPTY_FORM: FormState = {
@@ -52,6 +72,7 @@ const EMPTY_FORM: FormState = {
   active: true,
   sortOrder: '0',
   isFeatured: false,
+  sizeGuideText: '',
 }
 
 export default function CategoryForm() {
@@ -63,7 +84,12 @@ export default function CategoryForm() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [image, setImage] = useState<File | null>(null)
   const [currentImage, setCurrentImage] = useState<string | null>(null)
+  const [sizeGuide, setSizeGuide] = useState<File | null>(null)
+  const [currentSizeGuide, setCurrentSizeGuide] = useState<string | null>(null)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // F4 (S4). El vínculo con UvoPOS al editar; al crear, si se puede crear también allí.
   const [posLink, setPosLink] = useState<PosCategoryLink | null>(null)
@@ -114,12 +140,23 @@ export default function CategoryForm() {
           active: category.active,
           sortOrder: String(category.sortOrder),
           isFeatured: false,
+          sizeGuideText: category.sizeGuideText ?? '',
         })
         setCurrentImage(category.image)
+        setCurrentSizeGuide(category.sizeGuideImage)
       })
-      .catch(() => toast.error('No se pudo cargar la categoría'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar la categoría')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -133,6 +170,10 @@ export default function CategoryForm() {
       data.append('sortOrder', form.sortOrder || '0')
       data.append('isFeatured', String(form.isFeatured))
       if (image) data.append('image', image)
+      if (sizeGuide) data.append('sizeGuideImage', sizeGuide)
+      // Sin imagen no hay texto que guardar: el servidor lo rechazaría. Pasa si se elige un archivo, se escribe y
+      // después se quita el archivo.
+      data.append('sizeGuideText', sizeGuide || currentSizeGuide ? form.sizeGuideText : '')
 
       if (isEdit) {
         await adminApi.categories.update(Number(id), data)
@@ -170,13 +211,38 @@ export default function CategoryForm() {
     }
   }
 
+  async function handleRemoveSizeGuide() {
+    if (!id) return
+    try {
+      await adminApi.categories.removeSizeGuide(Number(id))
+      setCurrentSizeGuide(null)
+      setForm((current) => ({ ...current, sizeGuideText: '' }))
+      toast.success('Guía de tallas eliminada')
+    } catch {
+      toast.error('No se pudo eliminar la guía de tallas')
+    }
+  }
+
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar categoría"
+        message="No se pudo cargar la categoría."
+        backLabel="Volver a las categorías"
+        onBack={() => navigate('/admin/categories')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   // Al editar no se ofrece la propia categoría ni sus subcategorías: cualquiera de ellas como padre sería un ciclo.
   const excluded = id ? descendantIds(categories, Number(id)) : new Set<number>()
   const otherCategories = categories.filter((c) => String(c.id) !== id && !excluded.has(c.id))
+  const guideOwner = inheritedGuideOwner(categories, form.parentId)
 
   return (
     <div className="flex flex-col gap-4">
@@ -240,10 +306,9 @@ export default function CategoryForm() {
                   <p>Ejemplo: «Labiales» con padre «Maquillaje».</p>
                   <p>Si es una categoría principal, deja «Sin categoría padre».</p>
                   <p>
-                    Ten en cuenta: por ahora la tienda muestra solo las categorías principales en el menú, el pie de
-                    página, la portada y el filtro de la Tienda. Los productos de una subcategoría se encuentran en
-                    «Todos los productos», con el buscador o con su enlace directo, pero no al entrar a la categoría
-                    padre.
+                    Al entrar a la categoría padre se ven también los productos de sus subcategorías activas. Ten en
+                    cuenta: por ahora la tienda muestra solo las categorías principales en el menú, el pie de página, la
+                    portada y el filtro de la Tienda. A una subcategoría se llega con su enlace directo.
                   </p>
                   <p>Una categoría que tiene subcategorías no se puede eliminar.</p>
                 </FieldHelp>
@@ -325,6 +390,74 @@ export default function CategoryForm() {
           </CardContent>
         </Card>
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1">
+              Guía de tallas
+              <FieldHelp label="Guía de tallas">
+                <p>Una imagen con las medidas de cada talla. En la tienda, el cliente la abre desde la ficha del producto.</p>
+                <p>
+                  Vale para los productos de esta categoría y para los de sus subcategorías, salvo las que tengan su propia
+                  guía.
+                </p>
+                <p>Ejemplo: una guía en «Mujer» sirve para «Poleras» y «Vestidos».</p>
+                <p>Si no vendes por talla, déjala vacía: no se muestra nada.</p>
+              </FieldHelp>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {!currentSizeGuide && !sizeGuide && guideOwner && (
+              <p className="text-sm text-muted-foreground">
+                Usa la guía de «{guideOwner.name}». Si subes una aquí, la reemplaza en esta categoría.
+              </p>
+            )}
+            {currentSizeGuide && (
+              <div className="flex items-center gap-3">
+                <img
+                  src={currentSizeGuide}
+                  alt="Guía de tallas actual"
+                  loading="lazy"
+                  className="size-20 rounded border object-contain"
+                />
+                <Button type="button" variant="outline" size="sm" onClick={handleRemoveSizeGuide}>
+                  Quitar guía
+                </Button>
+              </div>
+            )}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1">
+                <Label htmlFor="size-guide">{currentSizeGuide ? 'Reemplazar imagen de la guía' : 'Imagen de la guía'}</Label>
+                <ImageHelp label="Imagen de la guía" kind="sizeGuide" />
+              </div>
+              <Input
+                id="size-guide"
+                type="file"
+                accept="image/*"
+                aria-describedby="size-guide-hint"
+                onChange={(event) => setSizeGuide(event.target.files?.[0] ?? null)}
+              />
+              <ImageHint id="size-guide-hint" kind="sizeGuide" />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="size-guide-text">Indicaciones (opcional)</Label>
+              <Textarea
+                id="size-guide-text"
+                rows={3}
+                maxLength={MAX_SIZE_GUIDE_TEXT}
+                placeholder="Si estás entre dos tallas, elige la mayor."
+                value={form.sizeGuideText}
+                disabled={!currentSizeGuide && !sizeGuide}
+                aria-describedby="size-guide-text-hint"
+                onChange={(event) => setForm({ ...form, sizeGuideText: event.target.value })}
+              />
+              <p id="size-guide-text-hint" className="text-xs text-muted-foreground">
+                {currentSizeGuide || sizeGuide
+                  ? 'Se muestran debajo de la imagen. Escribe aquí también las medidas: quien usa un lector de pantalla no puede leer la imagen.'
+                  : 'Primero elige la imagen de la guía.'}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
         {!isEdit && canCreateInPos && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={createInPos} onChange={(event) => setCreateInPos(event.target.checked)} />

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.uvo.uvostore.entity.catalog.ProductVariation;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductVariationRepository extends JpaRepository<ProductVariation, Long> {
@@ -19,6 +20,9 @@ public interface ProductVariationRepository extends JpaRepository<ProductVariati
     // POS-6. Un SKU de variante repetido en la tienda (UNIQUE(store_id, sku)) es un 400 al crearla desde el POS,
     // no un 500 por la restricción.
     boolean existsByStoreIdAndSku(Long storeId, String sku);
+
+    // Etapa 1 por rubro: SkuGuard nombra la variante que ya usa el SKU.
+    Optional<ProductVariation> findByStoreIdAndSku(Long storeId, String sku);
 
     // C5: same conditional-UPDATE reasoning as ProductRepository.decrementStock — see the comment
     // there. 0 rows affected means the stock wasn't available.

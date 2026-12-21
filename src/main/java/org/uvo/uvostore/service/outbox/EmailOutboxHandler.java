@@ -17,7 +17,7 @@ import org.uvo.uvostore.service.notification.EmailService;
  * tributario. Lo que no se reintenta es lo que no va a cambiar: una dirección que el servidor rechaza o un
  * mensaje mal formado.
  *
- * <p>V49: los correos de una orden salen por el servicio de la tienda ({@link StoreMailer}); los de acceso, por el SMTP
+ * <p>V56: los correos de una orden salen por el servicio de la tienda ({@link StoreMailer}); los de acceso, por el SMTP
  * de la plataforma ({@link EmailService}). Cada subclase elige con su constructor.
  */
 abstract class EmailOutboxHandler implements OutboxHandler {
@@ -37,7 +37,7 @@ abstract class EmailOutboxHandler implements OutboxHandler {
         };
     }
 
-    /** Por el servicio de correo de la tienda de la fila (V49): los correos a los compradores. */
+    /** Por el servicio de correo de la tienda de la fila (V56): los correos a los compradores. */
     protected EmailOutboxHandler(StoreMailer storeMailer) {
         this.transport = (message, draft) -> {
             StoreMailer.Result result = storeMailer.deliver(message.getStore().getId(), draft);

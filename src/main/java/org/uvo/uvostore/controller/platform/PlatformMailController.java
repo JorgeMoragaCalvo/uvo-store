@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * V49. El servicio de correo de la plataforma: los planes (precio y cuota mensual, configurables), lo contratado por
+ * V56. El servicio de correo de la plataforma: los planes (precio y cuota mensual, configurables), lo contratado por
  * las tiendas para cobrarlo, y el dominio con que firma por cada tienda, que fija el panel de dominios.
  */
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Correo (plataforma)", description = "Planes del servicio de correo, suscripciones para cobrar y dominio de envío por tienda; header X-Platform-Key, solo desde la red privada")

@@ -7,6 +7,7 @@ import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.entity.catalog.ProductImage;
 import org.uvo.uvostore.entity.catalog.enums.ImageType;
 import org.uvo.uvostore.repository.ProductImageRepository;
+import org.uvo.uvostore.repository.ProductVariationRepository;
 import org.uvo.uvostore.security.TenantContext;
 
 import java.util.Comparator;
@@ -18,10 +19,13 @@ public class ProductImageServiceImpl implements ProductImageService {
 
     private final ProductImageRepository productImageRepository;
     private final FileStorageService fileStorageService;
+    private final ProductVariationRepository variationRepository;
 
-    public ProductImageServiceImpl(ProductImageRepository productImageRepository, FileStorageService fileStorageService) {
+    public ProductImageServiceImpl(ProductImageRepository productImageRepository, FileStorageService fileStorageService,
+                                   ProductVariationRepository variationRepository) {
         this.productImageRepository = productImageRepository;
         this.fileStorageService = fileStorageService;
+        this.variationRepository = variationRepository;
     }
 
     // Ports Product::addImage() (app/Models/Product.php:302-316): when the new image is featured,
@@ -76,6 +80,11 @@ public class ProductImageServiceImpl implements ProductImageService {
         fileStorageService.delete(image.getImagePath());
         product.getProductImages().removeIf(i -> i.getId().equals(imageId));
         productImageRepository.delete(image);
+        // Etapa 1 por rubro: una variante elige una foto de la galería y guarda su misma ruta. El archivo ya no existe:
+        // sin esto la ficha mostraría una imagen rota al elegir esa variante.
+        variationRepository.findByProductId(productId).stream()
+                .filter(variation -> image.getImagePath().equals(variation.getImage()))
+                .forEach(variation -> variation.setImage(null));
 
         // Without this the product keeps a gallery but loses its thumbnail: the admin listing
         // renders ProductDto.featuredImage, which is derived from whichever image is flagged

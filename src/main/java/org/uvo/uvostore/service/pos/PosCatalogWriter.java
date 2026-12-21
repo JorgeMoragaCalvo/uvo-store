@@ -200,15 +200,14 @@ public class PosCatalogWriter {
     }
 
     /**
-     * El padre de un producto con variantes resume sus variaciones: el stock es la suma de todas, con la misma regla
-     * que {@code ProductRepository.recalculateStockFromVariations}, y el precio es el de la variante activa más barata,
-     * que es el "desde" de la tienda. Corre con el padre bloqueado, así que ninguna variación cambia mientras tanto.
+     * El padre de un producto con variantes resume sus variaciones activas: el stock es la suma, con la misma regla que
+     * {@code ProductRepository.recalculateStockFromVariations}, y el precio es el de la más barata, que es el "desde" de
+     * la tienda. Corre con el padre bloqueado, así que ninguna variación cambia mientras tanto.
      */
     private void recalculateParent(Product product) {
-        List<ProductVariation> variations = variationRepository.findByProductId(product.getId());
+        List<ProductVariation> variations = variationRepository.findByProductIdAndActiveTrue(product.getId());
         product.setStock(variations.stream().mapToInt(ProductVariation::getStock).sum());
         variations.stream()
-                .filter(ProductVariation::isActive)
                 .map(ProductVariation::getPrice)
                 .min(BigDecimal::compareTo)
                 .ifPresent(product::setPrice);

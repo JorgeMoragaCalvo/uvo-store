@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * <ul>
  *   <li><b>Cambios del POS que no llegaron.</b> Lee {@code products/changes} y {@code categories/changes} desde la última
- *   versión que aplicó (V56) y pasa cada estado por el mismo camino que un {@code product.state}/{@code category.state}.
+ *   versión que aplicó (V63) y pasa cada estado por el mismo camino que un {@code product.state}/{@code category.state}.
  *   La primera lectura (cursor null) recorre todo pero solo aplica a lo ya vinculado: no crea de golpe cada producto
  *   publicado del POS.</li>
  *   <li><b>Comandos de la tienda sin respuesta.</b> Un comando que sigue pendiente aquí cuya fila del outbox se rindió

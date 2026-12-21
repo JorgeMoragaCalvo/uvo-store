@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import { useAdminShippingZonesStore } from '@/admin/stores/useAdminShippingZonesStore'
 import type { ShippingZoneDto } from '@/admin/types/admin'
 
@@ -25,15 +26,18 @@ export default function ZonesList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const zones = useAdminShippingZonesStore((state) => state.zones)
   const loading = useAdminShippingZonesStore((state) => state.loading)
+  const failed = useAdminShippingZonesStore((state) => state.failed)
   const fetch = useAdminShippingZonesStore((state) => state.fetch)
   const remove = useAdminShippingZonesStore((state) => state.remove)
   const toggleStatus = useAdminShippingZonesStore((state) => state.toggleStatus)
 
   const [search, setSearch] = useState('')
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     fetch(search || undefined).catch(() => toast.error('No se pudieron cargar las zonas'))
-  }, [fetch, search])
+  }, [fetch, search, attempt])
 
   async function handleDelete(zone: ShippingZoneDto) {
     try {
@@ -92,7 +96,10 @@ export default function ZonesList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && zones.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={5} message="No se pudieron cargar las zonas." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && zones.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   No hay zonas de envío.

@@ -5,6 +5,8 @@ import type { GeneralSettingsDto, GeneralSettingsUpdateRequest } from '@/admin/t
 interface AdminGeneralSettingsState {
   settings: GeneralSettingsDto | null
   loading: boolean
+  // No cargó: la página lo dice en vez de mostrarse vacía.
+  failed: boolean
   fetch: () => Promise<void>
   update: (settings: GeneralSettingsUpdateRequest) => Promise<GeneralSettingsDto>
 }
@@ -12,13 +14,14 @@ interface AdminGeneralSettingsState {
 export const useAdminGeneralSettingsStore = create<AdminGeneralSettingsState>((set) => ({
   settings: null,
   loading: false,
+  failed: false,
   fetch: async () => {
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const settings = await adminApi.generalSettings.get()
       set({ settings, loading: false })
     } catch (err) {
-      set({ loading: false })
+      set({ loading: false, failed: true })
       throw err
     }
   },

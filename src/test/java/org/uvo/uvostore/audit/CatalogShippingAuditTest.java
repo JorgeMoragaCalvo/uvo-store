@@ -5,8 +5,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.uvo.uvostore.entity.catalog.Attribute;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.catalog.enums.AttributeType;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.support.AuditRows;
@@ -107,10 +109,14 @@ class CatalogShippingAuditTest extends IntegrationTestSupport {
     @DisplayName("El precio de una variante: un cambio deja fila, lo demás no")
     void variationPriceChangesAreRecorded() throws Exception {
         Category category = createCategory(store, "Cat");
-        Product product = createProduct(store, category, "Zapatilla", new BigDecimal("20000"));
+        // Etapa 1 por rubro: la variante es de un producto con variantes y se crea con un valor.
+        Product product = createVariableProduct(store, category, "Zapatilla");
+        Attribute talla = createAttribute(store, "Talla", AttributeType.BUTTON, "40");
         String firstSku = "V-AUD-" + nextSeq();
         // La respuesta es el producto, no la variante: el id se busca por el SKU.
-        json(post("/api/admin/products/" + product.getId() + "/variations"), variation(firstSku, 20000, 3));
+        json(post("/api/admin/products/" + product.getId() + "/variations"),
+                "{\"attributeValueIdsByAttributeId\":{\"" + talla.getId() + "\":" + valueOf(talla, "40").getId()
+                        + "},\"price\":20000,\"stock\":3,\"sku\":\"" + firstSku + "\"}");
         long variationId = jdbcTemplate.queryForObject("SELECT id FROM product_variations WHERE sku = ?", Long.class,
                 firstSku);
         String sku = "V-AUD-" + nextSeq();

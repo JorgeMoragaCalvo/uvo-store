@@ -1,5 +1,5 @@
 -- F4 (S4, S6): los demas comandos de la tienda al POS. Crear un producto o una categoria (contrato v2 6.2 y 6.5) y
--- ajustar stock (seccion 7) van por la misma tabla y la misma fila del outbox que la edicion (V52).
+-- ajustar stock (seccion 7) van por la misma tabla y la misma fila del outbox que la edicion (V59).
 --
 -- Un comando de categoria cuelga de la categoria, no de un producto; y uno de creacion no tiene todavia Producto del
 -- POS: external_id lo escribe la respuesta.

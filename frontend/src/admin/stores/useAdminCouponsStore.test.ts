@@ -87,4 +87,40 @@ describe('useAdminCouponsStore', () => {
 
     expect(useAdminCouponsStore.getState().data?.content[0].active).toBe(false)
   })
+
+  // Cada letra del buscador pide la lista de nuevo, y las respuestas pueden llegar en otro orden.
+  it('keeps the last search even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCouponsStore } = await import('./useAdminCouponsStore')
+    let answerOld!: (data: Page<CouponDto>) => void
+    vi.mocked(adminApi.coupons.list)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce(page([coupon({ id: 2 })]))
+
+    const old = useAdminCouponsStore.getState().fetchList({ page: 1 })
+    await useAdminCouponsStore.getState().fetchList({ search: 'verano', page: 1 })
+    answerOld(page([coupon({ id: 1 }), coupon({ id: 2 })]))
+    await old
+
+    expect(useAdminCouponsStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older request and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminCouponsStore } = await import('./useAdminCouponsStore')
+    let answerLast!: (data: Page<CouponDto>) => void
+    vi.mocked(adminApi.coupons.list)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminCouponsStore.getState().fetchList({ page: 1 })
+    const last = useAdminCouponsStore.getState().fetchList({ search: 'verano', page: 1 })
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminCouponsStore.getState().loading).toBe(true)
+
+    answerLast(page([coupon({ id: 2 })]))
+    await last
+    expect(useAdminCouponsStore.getState().loading).toBe(false)
+    expect(useAdminCouponsStore.getState().data?.content.map((item) => item.id)).toEqual([2])
+  })
 })

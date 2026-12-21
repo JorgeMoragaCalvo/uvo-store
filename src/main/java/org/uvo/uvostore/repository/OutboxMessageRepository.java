@@ -51,7 +51,7 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
      * <p>{@code FAILED} cuenta igual: es una venta que el POS no tiene y que espera revisión manual (V25).
      * {@code SENT} y {@code SKIPPED} no: la primera ya está en el POS, y la segunda no se va a enviar.
      *
-     * <p>F6 (V57): tampoco una venta que el POS <b>rechazó</b> ({@link OutboxMessage#isRejectedByPos}, misma regla
+     * <p>F6 (V64): tampoco una venta que el POS <b>rechazó</b> ({@link OutboxMessage#isRejectedByPos}, misma regla
      * aquí). No la registró ni la va a registrar sola, así que sus unidades nunca salieron de su bodega: el stock del
      * POS es el real, y congelarlo dejaba la tienda ofreciendo unidades que no existen hasta que alguien la resolviera.
      */
@@ -144,7 +144,7 @@ public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, Lo
     @Query("update OutboxMessage m set m.payload = :payload where m.id = :id and m.payload is null")
     int fixPayload(@Param("id") Long id, @Param("payload") String payload);
 
-    /** F6 (V57). El código con que el POS rechazó la venta. */
+    /** F6 (V64). El código con que el POS rechazó la venta. */
     @Modifying
     @Query("update OutboxMessage m set m.posRejectionCode = :code where m.id = :id")
     int recordPosRejection(@Param("id") Long id, @Param("code") String code);

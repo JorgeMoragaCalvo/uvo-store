@@ -551,6 +551,31 @@ there would leave a dead row here, which `StoreOnboardingTest` catches by readin
 endpoints. The "UvoStore Admin" title in `AdminLayout.tsx` is the platform's own branding for the panel,
 not a store name, and is deliberately untouched.
 
+**Etapa 5 por rubro — a category's size guide is inherited when read, never copied.** `categories.size_guide_image` and
+`size_guide_text` (V44; a CHECK forbids text without an image) hold only the category's own guide. `SizeGuides.of` walks up the
+parents to the closest one that has an image and returns that guide whole, whether or not that parent is active.
+`ProductDto.sizeGuide` is filled **only** by `ProductQueryServiceImpl.getBySlug`: listings leave it null, because the walk costs
+queries per product. On the multipart `PUT`, an absent `sizeGuideText` keeps the stored one and a blank one clears it.
+
+**Etapa 4 por rubro — a store has a business type, and its template only ever suggests.** `stores.business_type`
+(V43, `BusinessType`, `OTHER` by default) picks one of `src/main/resources/rubros/<type>.json`: attributes with
+values, spec names, filters and home benefits. `BusinessTemplates` loads and validates them at startup, so a broken
+file stops the boot. The plan and the user's decisions are in `docs/plan-tienda-por-rubro.md` §5.3.1.
+- **`BusinessTemplateService.applyTo(Store)` adds what's missing and nothing else:** no renames, deletes or type
+  changes. It matches by slug or current name, so a renamed "Talla" isn't created twice. Missing values go in template
+  order (S, M, L gets XS first and XL after L) unless the store reordered its own; then they go last. It takes the
+  store explicitly, because onboarding has no `TenantContext` yet.
+- **Two callers:** onboarding (next to `seedStoreName`, same transaction; a POS retry writes nothing, even with another
+  type) and `POST /api/admin/business-type/suggestions` (`products.manage`), which locks the store row so two clicks
+  don't collide on the `UNIQUE`s. `PUT /api/admin/business-type` (`settings.manage`) changes only the type.
+- **Spec names and benefits aren't stored.** The product form reads the names from
+  `GET /api/admin/products/spec-suggestions`, so fixing a template reaches every store. Benefits only fill the empty
+  slots of the settings form and are published on save: they're promises to the buyer, so onboarding sets none.
+  Categories aren't suggested either, because an active category shows in the menu even when empty.
+- **To add a type:** the enum value, its JSON, a migration widening the `stores_business_type_valid` CHECK, and the name
+  in `frontend/src/utils/businessTypes.ts`. `BusinessTemplatesTest` fails if the JSON, the enum, the frontend names or
+  the benefit icons disagree; `AuditCatalogConsistencyTest` compares the CHECK with the enum.
+
 **GAP-18 — the legal pages (`frontend/src/pages/legal/*`) carry no store data of their own.** They used to
 hard-code shipping rates, a free-shipping threshold, cookies and data the site never collects, a 3-month
 warranty and no seller identity, identical for every store. Now whatever varies comes from configuration:
@@ -591,6 +616,8 @@ are still pending. What they turned up:
     (`utils/contrast.ts`): primary, secondary and dark against white; accent against dark.
   - New text on a brand color needs the same check. That is why the «Destacado» badge and the tracking status pill
     use `text-dark`, not white or primary on a primary tint.
+  - The panel's red (`--destructive`) is darker than shadcn's because buttons and badges draw it on a tint of itself. Keep that
+    tint at 15 % or less: at 20 % it falls under 4.5:1.
 - **Focus.**
   - Keyboard focus is a two-tone ring (`:focus-visible` in `index.css`, `--color-dark` outline plus a white band).
     Components that draw their own ring (`outline-none` + `ring-*`) override it.
@@ -600,7 +627,8 @@ are still pending. What they turned up:
   - It fails on `serious`/`critical` violations and attaches the full result as `axe-<page>.json`.
   - Its setup is a `beforeAll` that skips if the store exists, so one page's violations don't stop the others
     (soft assertions).
-  - A new buyer page should get a scan there.
+  - A new buyer page should get a scan there. `expectAccessible` lives in `e2e/support/axe.ts`; `envio.spec.ts` uses it for the
+    screens that need shipping on.
 
 **A payment is only accepted if the amount matches** (M4). `OrderStatusService.markPaid` takes the
 amount the gateway says arrived and compares it against `order.getTotal()` before anything is marked
@@ -848,7 +876,7 @@ active connection). The resync covers mapped products only — the user's call; 
   in flight if a `POS_ORDER` outbox row of that company is `PENDING`/`IN_FLIGHT`/`FAILED` for an order with it,
   **or** a `PAID` order with `stock_applied = false` contains it. The second case: the POS may already have the
   sale while our decrement is still pending, and correcting first would let `StockRecoveryJob` deduct it twice.
-  **Except a sale the POS rejected** (F6, V57 `outbox_messages.pos_rejection_code`, written by
+  **Except a sale the POS rejected** (F6, V64 `outbox_messages.pos_rejection_code`, written by
   `PosSaleOutboxHandler` before the row goes `FAILED`; `OutboxMessage.isRejectedByPos`): the POS doesn't have it and
   won't on its own, so its units never left the POS shelf and the POS stock is the real one. Freezing it left the store
   selling units that didn't exist (found in the F6 load test after the stock ran out: 68 sales rejected with
@@ -1347,7 +1375,7 @@ proposed** (POS-1 is still open; `uvopos-app` has none of this), like POS-4/POS-
 **Contract v2 §3.3 — AlfozAPI manages the POS link through the platform API** (A10 of
 `docs/plan-sincronizacion-alfozapi.md`; AlfozAPI's `EcommercePlataformaSincronizador` is the caller). Three routes next
 to the onboarding, same `PlatformApiKeyAuthFilter`, bodies in snake_case like the contract examples
-(`controller/platform/PlatformPosLinkController`, `service/platform/PosLinkPlatformServiceImpl`, V41):
+(`controller/platform/PlatformPosLinkController`, `service/platform/PosLinkPlatformServiceImpl`, V48):
 - **`PUT /api/platform/stores/{id}/pos-connection`** `{seq, state, contract, scopes, changed_at}`. `pos_connections` got
   `link_state` (`PosLinkState`: `VINCULANDO`/`ACTIVA`/`PAUSADA`/`REVOCADA`; NULL = a v1 connection), `state_seq`,
   `contract`, `scopes` (comma-separated) and `state_changed_at`. A `seq` equal to or below the stored one answers 200
@@ -1385,7 +1413,7 @@ all in `controller/pos/PosCatalogV2Controller`:
   `/api/sync/product` if published, ignored otherwise; with a `client_ref` of this store it is linked to that product
   instead. `SERVICE` products don't manage stock. A conflict (a variable product, a taken SKU) is a 400, so AlfozAPI
   puts it in review.
-- **`POST /api/webhooks/pos/category-state`**: V50 `pos_category_mapping` (S5; company + POS id ↔ store category,
+- **`POST /api/webhooks/pos/category-state`**: V57 `pos_category_mapping` (S5; company + POS id ↔ store category,
   cascades from the category, no `store_id`). The first active state finds the category by name or slug, or creates it
   at the root; later ones rename it and show/hide it, by version. A discontinued category is never reactivated.
 - **`POST /api/sync/v2/catalog`** (`PosInitialLoadService.catalogPage`): one page of the store's catalog for FrontPOS's
@@ -1399,7 +1427,7 @@ all in `controller/pos/PosCatalogV2Controller`:
   through `PosVariantLinkService`, simple products take the same `LINK_LOCK_CLASS` advisory lock.
 - Tests: `pos/PosCatalogV2Test` (5).
 
-**F4 (S2, S3, S11) — the panel edits the POS catalog through commands** (contract v2 §6, plan §3.2; V52). POS-2 used to
+**F4 (S2, S3, S11) — the panel edits the POS catalog through commands** (contract v2 §6, plan §3.2; V59). POS-2 used to
 reject any change to a field the POS owns. Now, for a simple product linked to a POS Product, with a v2 connection that is
 `ACTIVA`, has the `catalog:write` scope and a `catalog_version`, and for a person with the new `pos_catalog.manage`
 permission, **name, SKU and price** are edited in the panel and travel to AlfozAPI as `PATCH products/{id}`:
@@ -1429,9 +1457,9 @@ permission, **name, SKU and price** are edited in the panel and travel to AlfozA
   fields with a hint, and `PosCommandStatus` shows pending, rejected (with «Descartar») and the conflict dialog («Tu
   cambio» / «Cambio del POS» per field; nothing is chosen in silence). `POST …/pos-commands/{id}/resolve|discard`
   (`products.manage` + `pos_catalog.manage`).
-- **S11.** V52 adds `pos_catalog.manage` and `pos_stock.manage` and grants them to every «Administrador» role. Without
+- **S11.** V59 adds `pos_catalog.manage` and `pos_stock.manage` and grants them to every «Administrador» role. Without
   the permission (or with a v1 connection), POS-2 is unchanged.
-- **S6, stock adjustments** (V53, kind `STOCK_ADJUST`): `POST /api/admin/products/{id}/pos-stock-adjustments`
+- **S6, stock adjustments** (V60, kind `STOCK_ADJUST`): `POST /api/admin/products/{id}/pos-stock-adjustments`
   `{delta, reason, note}` (`products.manage` + `pos_stock.manage`; the connection needs `stock:adjust` and the mapping
   `sync_stock`). A movement, never a balance: the local stock moves only when the returned state arrives. `RECUENTO`
   carries `base_version`; a `VERSION_CONFLICT` on it ends `REJECTED` («vuelve a contar») after applying the current
@@ -1447,7 +1475,7 @@ permission, **name, SKU and price** are edited in the panel and travel to AlfozA
   creating (`GET /api/admin/products/pos-capabilities`).
 - **The link's connection is found by company**, not by `product_sync_mapping.connection_id`: nothing writes that column
   (the v1 sync, the linking wizard and the variant links leave it null).
-- **Linked categories** (V54, kind `CATEGORY_EDIT`, `PATCH categories/{id}`): with a versioned `pos_category_mapping`,
+- **Linked categories** (V61, kind `CATEGORY_EDIT`, `PATCH categories/{id}`): with a versioned `pos_category_mapping`,
   `pos_catalog.manage` and a `catalog:write` connection, `CategoryServiceImpl.updateCategory` sends a changed name or
   `active` to the POS and keeps the current ones (description, image, parent and order stay local). «Eliminar» on such
   a category never deletes it — the next `category.state` would recreate it — it discontinues it here and sends
@@ -1455,7 +1483,7 @@ permission, **name, SKU and price** are edited in the panel and travel to AlfozA
   merge. A category linked without a version (`CATEGORY_EXISTS`) is still edited locally until its first state arrives.
 - **List badge:** `GET /api/admin/products/pos-sync-status?ids=` (`products.view`, ≤ 200 ids) → «UvoPOS», «Pendiente en
   UvoPOS», «Conflicto con UvoPOS» or «Rechazado por UvoPOS» next to the name in `ProductsList`.
-- **Discontinue and reactivate** (V55, kinds `PRODUCT_DISCONTINUE` / `PRODUCT_REACTIVATE`): «Eliminar» and «Restaurar»
+- **Discontinue and reactivate** (V62, kinds `PRODUCT_DISCONTINUE` / `PRODUCT_REACTIVATE`): «Eliminar» and «Restaurar»
   of a linked simple product still discontinue/restore it here and also send `POST products/{id}/discontinue|reactivate`
   (`ProductServiceImpl` → `requestStatusChange`, only with the permission and a v2 connection). After a reactivation
   the POS's `published` decides visibility, so a restored product may come back active rather than inactive.
@@ -1467,13 +1495,13 @@ permission, **name, SKU and price** are edited in the panel and travel to AlfozA
   toggle wrote only here: FrontPOS stayed «No publicado» and the reconciliation hid the product again without a word.
   The command HTTP client is created on the first command (`PosClient.commandClient()`), not at startup: building
   `java.net.http.HttpClient` opens a selector, and a store with the POS off never needs it.
-- **Linked variants** (V55 `pos_catalog_commands.variation_id`; `product_id` is the parent, `external_id` the variant's
+- **Linked variants** (V62 `pos_catalog_commands.variation_id`; `product_id` is the parent, `external_id` the variant's
   POS Product): `POST /api/admin/products/{p}/variations/{v}/pos-edit {sku, price}` (`PATCH products/{id}` on
   `product_variation_sync_mapping.pos_version`) and `…/pos-stock-adjustments`; `GET …/variations/pos-commands` tells the
   panel which variants allow each. The variant needs a `pos_version` (its first state must have arrived). A
   `VERSION_CONFLICT` applies the POS state and ends `REJECTED`, no merge. Panel: «Editar en UvoPOS» and «Ajustar stock»
   per linked variant in `PosVariantLinks`. The old `PUT …/variations/{v}` still rejects POS-owned fields (POS-2).
-- **S9, reconciliation over v2** (V56 `pos_connections.products_changes_after` / `categories_changes_after`): for a
+- **S9, reconciliation over v2** (V63 `pos_connections.products_changes_after` / `categories_changes_after`): for a
   connection with `contract >= 2`, `PosClient.readCatalog` reads `integraciones/ecommerce/products/snapshot` with
   `X-Uvo-Contract: 2` (v1 keeps its path), and the snapshot's `active`/`published` now correct visibility too (never
   showing a discontinued product again). Before comparing, `PosV2CatchUp` (only with the `catalog:read` scope) reads
@@ -1501,8 +1529,8 @@ AlfozAPI signs a "right of use" token (JWS, `alg: EdDSA`, `kid` in the header) w
   `POS_ENTITLEMENT_PUBLIC_KEYS`, `kid=base64,…`; a malformed value fails startup, an empty one rejects every token and
   `ProductionConfigurationRules` warns), the `store_id`, a company that is an active connection of the store, not
   expired, and the `seq`: equal only renews `exp` (`already_applied`), lower is `stale`. Anything invalid is a 400
-  with a fixed message. A state change is audited as `STORE_BILLING_UPDATE` (V51).
-- **Stored** in `stores.billing_*` (V51), mapped `insertable = false, updatable = false` on `Store` so a full-row save
+  with a fixed message. A state change is audited as `STORE_BILLING_UPDATE` (V58).
+- **Stored** in `stores.billing_*` (V58), mapped `insertable = false, updatable = false` on `Store` so a full-row save
   of the store can't write them back: only the service's native UPDATE writes them.
 - **AlfozAPI down:** `StoreEntitlementService.effective` makes it at least `RESTRINGIDA` once the last token is 72 h past
   its `exp` (`stale`, one Sentry warning per store), **never** `SUSPENDIDA`. A store that never got a token is `ACTIVA`.
@@ -1540,14 +1568,14 @@ at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, 
   `NOT_FOUND` (AlfozAPI puts it in review), so a company can't attach a document to an order it wasn't sold, nor to
   another store's. A malformed document (type outside 999/39/41, issued without folio, unknown status…) ⇒ 400
   `VALIDATION`. Both leave a `FAILED` row in `sync_webhook_logs`.
-- **Order of notices.** `order_pos_documents` (V42, one row per order and company, no `store_id`: inherited through the
+- **Order of notices.** `order_pos_documents` (V49, one row per order and company, no `store_id`: inherited through the
   order, cascades with it) is written by one conditional native upsert (`OrderPosDocumentRepository.upsertIfNewer`,
   `WHERE document_version < EXCLUDED.document_version`); an equal or older version ⇒ 200 `ignored` + `DISCARDED`. The
   entity is `@Immutable` on purpose: nothing writes it through JPA.
 - **A DTE cancelled before it was issued** (a total reversal, contract v2 §9) arrives as `ANULADO` with no type or
-  folio, only `tipo_previsto`. V45 replaced V42's CHECK, which rejected it with a 500; such a document has no PDF
+  folio, only `tipo_previsto`. V52 replaced V49's CHECK, which rejected it with a 500; such a document has no PDF
   (`PosSaleDocumentService.hasPdf` needs a folio).
-- **Credit notes** (§9, V47). The credit notes (type 61) of the sale's reversals come in the same notice as
+- **Credit notes** (§9, V54). The credit notes (type 61) of the sale's reversals come in the same notice as
   `credit_notes[]`, always the full list: when the notice applies, `PosSaleDocumentService` replaces the document's
   `order_pos_credit_notes` rows with them. Each one must belong to this sale (`<sale key>:R<n>`, `reversal_seq` = n,
   the same as `order_reversals.seq`), once, type 61, `PENDIENTE`/`EMITIDO`/`ERROR`, and issued with a folio; otherwise
@@ -1558,7 +1586,7 @@ at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, 
   repeats the whole list, `OutboxService.enqueueCreditNotePdf` checks the key first: a second INSERT would abort the
   notice's transaction. `PosCreditNotePdfHandler` calls `PosClient.fetchCreditNoteDocument`
   (`GET orders/external/{sale}/reversal/{reversal}/document`, v2) and `PosCreditNotePdfStore` (plain SQL) keeps it in
-  `order_pos_credit_note_pdfs` (V48), keyed by document and reversal number, not by the note's row id, which each
+  `order_pos_credit_note_pdfs` (V55), keyed by document and reversal number, not by the note's row id, which each
   notice replaces. The panel serves it at `GET /api/admin/orders/{id}/pos-documents/{documentId}/credit-notes/{n}/pdf`
   (`orders.view`, `no-store`) and shows «Descargar PDF» once `pdfAvailable`. Tracking doesn't offer it, for the
   sale PDF's reason.
@@ -1567,7 +1595,7 @@ at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, 
   `PENDIENTE` with no folio, and the company and reason never leave.
 - **The buyer's RUT** (§8.1). The checkout's contact step has an optional «RUT para la boleta»
   (`CheckoutCustomerRequest.taxId`, checked in the browser by `utils/rut.ts` `isValidRut`). `CheckoutServiceImpl.buyerTaxId`
-  normalizes it with `ChileanRut` into `orders.buyer_tax_id` (V43, with the V35-style `CHECK`); an invalid one is a 400
+  normalizes it with `ChileanRut` into `orders.buyer_tax_id` (V50, with the V35-style `CHECK`); an invalid one is a 400
   with a **fixed** message, because `ChileanRut`'s own message echoes the input and this is personal data. A F15 retry
   takes the RUT of the new attempt (the sale hasn't gone to the POS yet). `PosOrderPayloadMapper.buyer` adds
   `buyer: {name, rut}` to the sale **only with a RUT** — a name alone identifies nobody to the SII, so without one
@@ -1585,7 +1613,7 @@ at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, 
   - It is a read, so it never returns `UNCERTAIN`, and an orphan in flight is retried. 409 `DOCUMENT_NOT_ISSUED`, 408,
     429, 5xx, a bare 404 (AlfozAPI hides itself that way) and network errors are retried. 404 `NOT_PROCESSED`, 401, 403,
     400, a body that isn't `%PDF-` or one over 10 MB end `FAILED`.
-  - Stored in `order_pos_document_pdfs` (V44, `bytea`, one row per document; the upsert won't replace a newer version).
+  - Stored in `order_pos_document_pdfs` (V51, `bytea`, one row per document; the upsert won't replace a newer version).
     It lives in the database, not in `FileStorageService`, because `/uploads` and the bucket are publicly readable and
     the PDF carries the buyer's name and RUT.
   - Served only by the panel: `GET /api/admin/orders/{id}/pos-documents/{documentId}/pdf` (`orders.view`, `no-store`,
@@ -1596,7 +1624,7 @@ at `POST /api/webhooks/pos/sale-document` (`PosWebhookController.saleDocument`, 
   (4), the buyer case in `PosOrderPayloadMapperTest`, `OrderDetail.test.tsx`, `TrackOrder.test.tsx`, `Checkout.test.tsx`,
   `utils/posDocument.test.ts`, `utils/rut.test.ts`.
 
-**V49 — each store sends its own e-mail to its buyers.** Until V49 every e-mail left through the platform's single
+**V56 — each store sends its own e-mail to its buyers.** Until V56 every e-mail left through the platform's single
 SMTP (`spring.mail.*`). Now the e-mails a store sends to its buyers (order placed, payment confirmed, customer invitation
 and the sale document) go through the service the store picks in **«Correo»** (`/admin/settings/mail`,
 `AdminStoreMailController`, `settings.view`/`settings.manage`):
@@ -1642,7 +1670,7 @@ and the sale document) go through the service the store picks in **«Correo»** 
   `OrderEmailHandlersTest`, `MailSettings.test.tsx`. The E2E configures each store's own SMTP to the double
   (`configureOwnMail` in `e2e/support/panel.ts`), since without it the order e-mails it waits for never leave.
 
-**S7 — the reversal of a web sale** (contract v2 §9; V46). A refund that returns goods, a full refund and the
+**S7 — the reversal of a web sale** (contract v2 §9; V53). A refund that returns goods, a full refund and the
 cancellation of a paid order undo part of the sale; the store records what, moves its own stock and tells the POS:
 - **What was undone is per line.** `order_reversals` (one per refund-with-goods, full refund or paid cancellation; `seq`
   is the `n` of the key `{order}:{company}:R{n}`) and `order_reversal_lines` (units and amount per order line).
@@ -1854,6 +1882,7 @@ UNION ALL SELECT featured_image FROM products WHERE store_id IN (SELECT id FROM 
 UNION ALL SELECT images::text FROM products WHERE store_id IN (SELECT id FROM purge_store) AND images IS NOT NULL
 UNION ALL SELECT image FROM product_variations WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
+UNION ALL SELECT size_guide_image FROM categories WHERE store_id IN (SELECT id FROM purge_store) AND size_guide_image IS NOT NULL
 UNION ALL SELECT image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND image IS NOT NULL
 UNION ALL SELECT mobile_image FROM home_banners WHERE store_id IN (SELECT id FROM purge_store) AND mobile_image IS NOT NULL
 UNION ALL SELECT store_logo FROM store_settings WHERE store_id IN (SELECT id FROM purge_store) AND store_logo IS NOT NULL
@@ -1867,9 +1896,12 @@ UPDATE stores SET owner_user_id = NULL WHERE id IN (SELECT id FROM purge_store);
 -- Before products (order_items.product_id is RESTRICT) and before users (order_status_history.user_id).
 DELETE FROM orders WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from products: product_images, product_variations, product_variation_attributes, product_sync_mapping,
--- product_variation_sync_mapping.
+-- product_variation_sync_mapping, product_specs.
 DELETE FROM products WHERE store_id IN (SELECT id FROM purge_store);
--- Cascades from categories: pos_category_mapping (V50).
+-- After products: products.brand_id has no cascade (V41).
+DELETE FROM brands WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM spec_filters WHERE store_id IN (SELECT id FROM purge_store);
+-- Cascades from categories: pos_category_mapping (V57).
 DELETE FROM categories WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from attributes: attribute_values.
 DELETE FROM attributes WHERE store_id IN (SELECT id FROM purge_store);
@@ -1879,12 +1911,13 @@ DELETE FROM coupons WHERE store_id IN (SELECT id FROM purge_store);
 -- Cascades from methods and zones: shipping_rates.
 DELETE FROM shipping_methods WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM shipping_zones WHERE store_id IN (SELECT id FROM purge_store);
+DELETE FROM delivery_closed_dates WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM home_banners WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_settings WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM payment_gateway_configs WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM bank_transfer_settings WHERE store_id IN (SELECT id FROM purge_store);
--- V49: el correo de la tienda. Las suscripciones y el consumo se exportan antes si la plataforma aún no los cobró.
+-- V56: el correo de la tienda. Las suscripciones y el consumo se exportan antes si la plataforma aún no los cobró.
 DELETE FROM store_mail_usage WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_mail_subscriptions WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_mail_settings WHERE store_id IN (SELECT id FROM purge_store);
@@ -1952,7 +1985,7 @@ and `order_items.discount_amount` (GAP-05: IVA is computed after the coupon, and
 spread across the lines so they add up to the order; with tax-inclusive prices the order keeps the gross subtotal and
 the IVA is contained, not added), V36 the access e-mails in the outbox (IMP-06: `outbox_messages.store_id`,
 nullable `order_id`, `user_id` + `token_hash`, the "order XOR user" CHECK), V37 `bank_transfer_settings` (IMP-07: the
-manual payment as a bank transfer, plus `BANK_TRANSFER_UPDATE` in the audit CHECK). V49 the store mail service (`mail_plans`, `store_mail_settings`, `store_mail_subscriptions`,
+manual payment as a bank transfer, plus `BANK_TRANSFER_UPDATE` in the audit CHECK). V56 the store mail service (`mail_plans`, `store_mail_settings`, `store_mail_subscriptions`,
 `store_mail_usage`, the `SALE_DOCUMENT_EMAIL` outbox type and four audit actions). Migration comments must stay WIN1252-encodable (no `−` or `Σ`): the local
 database's client encoding rejects them and Flyway fails.
 `spring.jpa.hibernate.ddl-auto=validate`, so any entity change must be paired with a new Flyway
@@ -2070,10 +2103,23 @@ pinned by tag, not by commit SHA.
 
 ### Public storefront API (`/api/v1/**`, no auth)
 Mirrors what the React `frontend/` consumes: `products` (search/filter incl. `featured`,
-`in_stock`, `is_new`, `on_sale`), `products/{slug}`, `products/{slug}/related`, `categories`,
+`in_stock`, `is_new`, `on_sale`, `brand`, `attr`, `spec`), `products/facets`, `products/{slug}`, `products/{slug}/related`, `categories`,
 `attributes`, `cart/validate`, `cart/calculate`, `checkout`, `checkout/config`,
 `create-checkout-session` + `verify-payment` (Stripe), `webpay/create` + `webpay/return`,
 `mercadopago/create-preference`, `store-settings`, `home-banners`, `orders/track`.
+
+`brand=nike`, `attr=talla:m` and `spec=material:algodon` repeat for several options (never comma-separated: a value may
+carry a comma). Options of one filter are OR-ed, different filters AND-ed, and one active variation must meet every `attr`,
+plus `in_stock` and `on_sale`. `products/facets` takes the same parameters and counts the products per option. Both go through
+`StorefrontProductFilter`: a new storefront filter is added there, never in only one of them, or the counts stop matching
+the list. Its subqueries on variations and specs name no store on purpose (the product already does): with it, PostgreSQL
+picked a plan that took seconds on freshly loaded tables. `SpecKeys` builds the spec keys, V42 backfilled them in SQL with the
+same rule, and `frontend/src/utils/shopFilters.ts` reads the URL with it: change the three together.
+
+`is_new=true` (the home's «Productos nuevos») means **created in the last `store_settings.new_products_days` days**
+(30 without saved settings; 0 or less = none), not the `products.is_new` column: the panel's product form always
+saved it false and UvoPOS never sets it, so the section never showed. `is_new`/`new_until` are now unused, with no
+migration (`NewProductsWindowTest`).
 
 Response DTOs are camelCase (Jackson serializes Java records as-is) — notably
 `Product.productType` serializes **lowercase** (`"simple"`/`"variable"`, from
@@ -2138,6 +2184,32 @@ but not there, which is not the same as free) and `couponApplied`; `CheckoutServ
 tests: a store with no zones can't ship, so any test that checks out without caring about delivery
 calls `IntegrationTestSupport.disableShipping(store)`. `default_shipping_cost` is still read only by
 `/checkout/config` and has no effect on pricing.
+
+**Etapa 5 por rubro — the buyer chooses how to receive the order; the default is the cheapest delivery, never a free pickup.**
+Pricing used to apply the cheapest option without naming it, so a store with a paid delivery and a free pickup in the same zone
+shipped every order as a pickup. `ShippingChoice` is the one place that decides, and these rules are easy to undo by accident:
+- `getAvailableOptions` returns one option per method, deliveries before pickups, then by cost. **The first one is the
+  default**; the store-wide free shipping applies only to it.
+- A product with `pickup_only` (V45) leaves only pickups, for the whole order.
+- `/cart/calculate` is lenient: an unavailable `shippingMethodId` falls back to the default. `/checkout` is strict and answers 409
+  (`ShippingUnavailableException.chosenOptionGone`). The total can be the same either way, so `expectedTotal` doesn't catch it.
+- `shipping_enabled=false` quotes nothing. It used to add the zone's rate to a total that didn't show it.
+- In the SPA, `useCartStore.shippingMethodId` is what the buyer picked (null = untouched) and `totals.shippingMethodId` is what is
+  priced. Checkout sends the second one, and the confirm button stays off while they differ.
+
+**A retried checkout reuses the pending order with the current contact, address and notes** (`CheckoutServiceImpl.refreshBuyerDetails`),
+only for the same commune and method; otherwise it makes a new order. It locks and re-reads the row first, because saving an order
+writes every column: without the lock, a payment confirmed in between went back to `PENDING` (`CheckoutRetryRaceTest` fails if the
+lock is removed). The SPA puts those same fields in the signature of the saved payment, or the correction never reaches the server.
+
+**Another payment method is another order; never rewrite `payment_method` on an existing one.** That column decides which gateway
+the reconciliation asks, where a refund goes, when the order expires and what the "recibimos tu pedido" email says. Reusing the order
+kept the first method: a buyer who came back from Webpay and paid by transfer never got the bank details, and the order was
+cancelled at 24 h. Changing the method in place is worse, because an open Webpay session could still charge an order the
+reconciliation skips as `MANUAL`. So a retry reuses only the pending order of its own method. The other one is cancelled only if its
+payment was never opened; a transfer is never cancelled, because the buyer already has the bank details. If it stays alive, the new
+order is priced without the per-customer coupon limit (`customerId` null), or the buyer's own first attempt would take their
+discount away. Tests: `CheckoutRetryTest`, `pasarelas.spec.ts` 3b.
 
 ### Frontend (`frontend/`)
 Vite + React 19 + TypeScript + Tailwind v4 (`@tailwindcss/vite`, CSS custom properties for the runtime-configurable theme colors from `store-settings`) + React Router + Zustand + axios + shadcn/ui (admin panel only).
@@ -2297,6 +2369,9 @@ stores; steps 8 onward use `tienda-pos`.
     - **Catalogue:** neither store's catalogue shows the other's product.
 12. **Direct reload** of `/admin/orders/:id`, `/admin/settings/general`, `/product/:slug` and
     `/track-order?order=`.
+
+**`envio.spec.ts` is the only spec with shipping on.** Every other one calls `disableShipping`, so rates, methods, the delivery
+choice and pickup-only products are covered there and nowhere else in the browser.
 
 **Conventions.**
 - **Selectors** use role, label, placeholder or text; the app has no `data-testid`.

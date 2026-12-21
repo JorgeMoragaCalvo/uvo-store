@@ -9,7 +9,7 @@ import org.uvo.uvostore.entity.order.OrderPosCreditNote;
 import java.util.Collection;
 import java.util.List;
 
-/** Contrato v2 §9. Las notas de crédito de los documentos del POS de una orden (V47). */
+/** Contrato v2 §9. Las notas de crédito de los documentos del POS de una orden (V54). */
 public interface OrderPosCreditNoteRepository extends JpaRepository<OrderPosCreditNote, Long> {
 
     List<OrderPosCreditNote> findByDocumentIdInOrderByReversalSeqAsc(Collection<Long> documentIds);

@@ -18,6 +18,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.uvo.uvostore.entity.tenant.enums.BillingState;
+import org.uvo.uvostore.entity.tenant.enums.BusinessType;
 import org.uvo.uvostore.entity.tenant.enums.StoreStatus;
 
 // The tenant root — every other tenant-scoped table carries a store_id FK to this table
@@ -71,6 +72,13 @@ public class Store {
     @Column(name = "status_changed_at")
     private Instant statusChangedAt;
 
+    // V43, Etapa 4 por rubro. Lo elige el alta y lo cambia el comerciante en «Config. de tienda»; solo decide qué se le
+    // sugiere (BusinessTemplateService).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "business_type", nullable = false, length = 30)
+    @Builder.Default
+    private BusinessType businessType = BusinessType.OTHER;
+
     public boolean isActive() {
         return status == StoreStatus.ACTIVE;
     }
@@ -83,7 +91,7 @@ public class Store {
         return status == StoreStatus.CLOSED;
     }
 
-    // F3 (V51): el derecho de uso por cobro, que llega firmado desde AlfozAPI. Solo lectura aquí: lo escribe
+    // F3 (V58): el derecho de uso por cobro, que llega firmado desde AlfozAPI. Solo lectura aquí: lo escribe
     // StoreEntitlementService con un UPDATE condicional por seq, así ningún save() de la tienda (dominio, estado)
     // puede volver a ponerle un valor viejo encima.
     @Enumerated(EnumType.STRING)

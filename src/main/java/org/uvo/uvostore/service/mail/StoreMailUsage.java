@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * V49. Los correos enviados por el servicio de la plataforma, por tienda y mes. Se reservan antes de enviar con un
+ * V56. Los correos enviados por el servicio de la plataforma, por tienda y mes. Se reservan antes de enviar con un
  * UPDATE condicionado a la cuota (C5: el número de filas afectadas es la única respuesta fiable), así dos envíos a la
  * vez no pasan los dos el último cupo. Quien envía (el despachador, la prueba del panel) no está en una transacción,
  * así que cada operación se confirma sola.

@@ -99,7 +99,7 @@ class ShippingSelectionTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("Con dos métodos activos se cobra el más barato, y la orden guarda ESE")
+    @DisplayName("Con dos despachos y sin elegir se cobra el más barato, y la orden guarda ESE")
     void theCheapestIsChargedAndRecorded() throws Exception {
         Store store = createStore("ship-cheapest");
         Zone cheap = seedZone(store, "Económico", BigDecimal.valueOf(2990), true);

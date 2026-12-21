@@ -81,6 +81,14 @@ public class AdminCategoryController {
         return categoryQueryService.getById(id);
     }
 
+    // V44. La guía de tallas propia. Después, la categoría vuelve a usar la de su categoría padre, si tiene.
+    @DeleteMapping("/{id}/size-guide")
+    @PreAuthorize("hasAuthority('categories.manage')")
+    public CategoryDto removeSizeGuide(@PathVariable Long id) {
+        categoryService.removeSizeGuide(id);
+        return categoryQueryService.getById(id);
+    }
+
     // V40. 200 con lo que pasó, en vez de 204: una categoría con solo productos descontinuados se descontinúa.
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('categories.manage')")
@@ -98,7 +106,8 @@ public class AdminCategoryController {
     }
 
     private CategoryCommand toCommand(CategoryRequest r) {
-        return new CategoryCommand(r.name(), r.description(), r.parentId(), r.active(), r.sortOrder(), r.isFeatured(), r.icon(), r.image());
+        return new CategoryCommand(r.name(), r.description(), r.parentId(), r.active(), r.sortOrder(), r.isFeatured(), r.icon(), r.image(),
+                r.sizeGuideImage(), r.sizeGuideText());
     }
 
     @GetMapping("/{id}/pos-link")

@@ -23,6 +23,7 @@ vi.mock('@/admin/services/adminApi', () => ({
       create: vi.fn(),
       update: vi.fn(),
       removeImage: vi.fn(),
+      removeSizeGuide: vi.fn(),
       posLink: vi.fn(() => Promise.resolve({ linked: false, canPublish: false, status: null, error: null })),
       publishToPos: vi.fn(),
     },
@@ -44,6 +45,8 @@ function category(id: number, name: string, parentId: number | null = null): Cat
     sortOrder: 0,
     parent: null,
     children: [],
+    sizeGuideImage: null,
+    sizeGuideText: null,
     productsCount: 0,
   }
 }
@@ -155,5 +158,76 @@ describe('CategoryForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ayuda: Imagen de la categoría' }))
     expect(await screen.findByText(/círculo pequeño en la portada/)).toBeInTheDocument()
+  })
+
+  // Etapa 5 por rubro.
+  describe('guía de tallas', () => {
+    const GUIA = 'http://demo.localhost/uploads/size-guides/a.png'
+    const archivo = () => new File(['png'], 'tallas.png', { type: 'image/png' })
+
+    it('se sube con sus indicaciones, que se habilitan al elegir la imagen', async () => {
+      vi.mocked(adminApi.categories.create).mockResolvedValue(PADRE)
+      const user = userEvent.setup()
+      renderForm('/admin/categories/new')
+
+      const indicaciones = screen.getByLabelText('Indicaciones (opcional)')
+      expect(indicaciones).toBeDisabled()
+      expect(indicaciones).toHaveAccessibleDescription('Primero elige la imagen de la guía.')
+
+      const imagen = archivo()
+      await user.upload(screen.getByLabelText('Imagen de la guía'), imagen)
+      await user.type(indicaciones, 'Elige la mayor.')
+      await user.type(screen.getByLabelText('Nombre'), 'Mujer')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+      const [data] = vi.mocked(adminApi.categories.create).mock.calls[0]
+      expect(data.get('sizeGuideImage')).toBe(imagen)
+      expect(data.get('sizeGuideText')).toBe('Elige la mayor.')
+      // La guía no es la imagen de la categoría.
+      expect(data.has('image')).toBe(false)
+    })
+
+    it('al editar muestra la guardada, y guardar sin tocarla manda sus indicaciones sin archivo', async () => {
+      vi.mocked(adminApi.categories.getById).mockResolvedValue({ ...PADRE, sizeGuideImage: GUIA, sizeGuideText: 'Elige la mayor.' })
+      vi.mocked(adminApi.categories.update).mockResolvedValue(PADRE)
+      const user = userEvent.setup()
+      renderForm('/admin/categories/1/edit')
+
+      expect(await screen.findByRole('img', { name: 'Guía de tallas actual' })).toHaveAttribute('src', GUIA)
+      expect(screen.getByLabelText('Indicaciones (opcional)')).toHaveValue('Elige la mayor.')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+      const [, data] = vi.mocked(adminApi.categories.update).mock.calls[0]
+      expect(data.has('sizeGuideImage')).toBe(false)
+      expect(data.get('sizeGuideText')).toBe('Elige la mayor.')
+    })
+
+    it('«Quitar guía» borra la imagen y las indicaciones', async () => {
+      vi.mocked(adminApi.categories.getById).mockResolvedValue({ ...PADRE, sizeGuideImage: GUIA, sizeGuideText: 'Elige la mayor.' })
+      vi.mocked(adminApi.categories.removeSizeGuide).mockResolvedValue(PADRE)
+      const user = userEvent.setup()
+      renderForm('/admin/categories/1/edit')
+
+      await user.click(await screen.findByRole('button', { name: 'Quitar guía' }))
+
+      expect(adminApi.categories.removeSizeGuide).toHaveBeenCalledWith(1)
+      expect(screen.queryByRole('img', { name: 'Guía de tallas actual' })).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Indicaciones (opcional)')).toHaveValue('')
+    })
+
+    it('sin guía propia dice de qué categoría la hereda: la más cercana que tenga', async () => {
+      vi.mocked(adminApi.categories.list).mockResolvedValue([{ ...PADRE, sizeGuideImage: GUIA }, HIJA, NIETA, OTRA])
+      vi.mocked(adminApi.categories.getById).mockResolvedValue(NIETA)
+      const user = userEvent.setup()
+      renderForm('/admin/categories/3/edit')
+
+      // Nieta ← Hija (sin guía) ← Padre (con guía).
+      const heredada = 'Usa la guía de «Padre». Si subes una aquí, la reemplaza en esta categoría.'
+      expect(await screen.findByText(heredada)).toBeInTheDocument()
+
+      const listbox = await openParentSelect(user)
+      await user.click(within(listbox).getByRole('option', { name: 'Otra' }))
+      expect(screen.queryByText(heredada)).not.toBeInTheDocument()
+    })
   })
 })

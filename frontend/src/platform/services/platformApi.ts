@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { BusinessType } from '@/utils/businessTypes'
 
 // POS-6. Sin contraseña: el dueño recibe una invitación por correo y la elige él.
 export interface StoreOnboardingRequest {
@@ -7,6 +8,8 @@ export interface StoreOnboardingRequest {
   storeName: string
   adminName: string
   adminEmail: string
+  // Etapa 4 por rubro. Opcional en la API (sin él, OTHER), pero el formulario siempre lo manda.
+  businessType: BusinessType
 }
 
 export interface StoreOnboardingResponse {
@@ -24,6 +27,7 @@ export interface StoreOnboardingResponse {
   adminUrl: string
   // POS-6. false cuando UvoPOS reintenta un alta que ya existía. Desde este formulario siempre es true.
   created: boolean
+  businessType: BusinessType
 }
 
 const client = axios.create({

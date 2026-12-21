@@ -20,7 +20,7 @@ import java.time.Instant;
 
 /**
  * Contrato v2 §9. Una nota de crédito (tipo 61) que el POS emitió, o va a emitir, por una reversa de la venta web
- * (V47). Cuelga del documento de la venta; la escribe {@code PosSaleDocumentService} con cada aviso aplicado.
+ * (V54). Cuelga del documento de la venta; la escribe {@code PosSaleDocumentService} con cada aviso aplicado.
  */
 @Entity
 @Table(name = "order_pos_credit_notes")

@@ -79,7 +79,7 @@ public class AuditTrail {
         if (entry.storeId() != null) {
             return entry.storeId();
         }
-        // V49. Un plan de correo es de la plataforma, no de una tienda: su fila no lleva tienda.
+        // V56. Un plan de correo es de la plataforma, no de una tienda: su fila no lleva tienda.
         if (entry.targetType() == AuditTargetType.MAIL_PLAN) {
             return null;
         }

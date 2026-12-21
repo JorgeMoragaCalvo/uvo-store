@@ -42,7 +42,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * V49. Por dónde sale un correo de la tienda: por su SMTP, por el de la plataforma con cuota, o por ninguno. Los dos
+ * V56. Por dónde sale un correo de la tienda: por su SMTP, por el de la plataforma con cuota, o por ninguno. Los dos
  * SMTP son dobles: el de la plataforma reemplaza el bean, el de la tienda sale de la fábrica.
  */
 @SpringBootTest(properties = "spring.mail.host=smtp.plataforma.test")

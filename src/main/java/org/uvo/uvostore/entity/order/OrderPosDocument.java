@@ -19,7 +19,7 @@ import java.time.Instant;
 
 /**
  * S12, contrato v2 §8.3. El documento tributario (999, 39 o 41) que el POS emitió por la venta web de una orden, uno
- * por empresa (V42). Solo se lee desde JPA: lo escribe {@code OrderPosDocumentRepository.upsertIfNewer}, una sola
+ * por empresa (V49). Solo se lee desde JPA: lo escribe {@code OrderPosDocumentRepository.upsertIfNewer}, una sola
  * sentencia condicionada a la versión, para que dos avisos simultáneos no se pisen ni uno viejo pise a uno nuevo.
  */
 @Entity

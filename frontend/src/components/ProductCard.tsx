@@ -46,6 +46,8 @@ export default function ProductCard({ product }: { product: Product }) {
 
       <div className="flex flex-1 flex-col gap-1 p-3">
         {product.category && <span className="text-xs text-secondary">{product.category.name}</span>}
+        {/* Sin enlace: en una grilla sumaría una parada de teclado por tarjeta. El enlace a la marca está en la ficha. */}
+        {product.brand && <span className="truncate text-xs font-medium text-dark">{product.brand.name}</span>}
         <Link to={`/product/${product.slug}`} className="line-clamp-2 text-sm font-medium text-dark hover:text-primary">
           {product.name}
         </Link>

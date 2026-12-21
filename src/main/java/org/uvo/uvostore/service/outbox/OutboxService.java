@@ -125,7 +125,7 @@ public class OutboxService {
     }
 
     /**
-     * S12, V49. El correo de la boleta al comprador, cuando el POS la emite con {@code folio}. Una vez por folio: cada
+     * S12, V56. El correo de la boleta al comprador, cuando el POS la emite con {@code folio}. Una vez por folio: cada
      * aviso repite el estado del documento. Si la tienda lo envía o no se decide al enviarlo, no aquí.
      */
     @Transactional(propagation = Propagation.MANDATORY)

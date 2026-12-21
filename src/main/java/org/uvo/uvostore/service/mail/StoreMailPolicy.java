@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * V49. Las propiedades del correo por tienda, leídas en un solo lugar. {@code allow-local-relay} es solo para
+ * V56. Las propiedades del correo por tienda, leídas en un solo lugar. {@code allow-local-relay} es solo para
  * desarrollo y E2E; {@code ProductionConfigurationRules} no deja arrancar staging ni producción con él encendido.
  */
 @Component

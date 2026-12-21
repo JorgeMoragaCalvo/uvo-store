@@ -8,7 +8,7 @@ import org.uvo.uvostore.entity.order.OrderReversal;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** S7. Las reversas de una orden (V46). Todo por el id de la orden, que ya está dentro de una tienda. */
+/** S7. Las reversas de una orden (V53). Todo por el id de la orden, que ya está dentro de una tienda. */
 public interface OrderReversalRepository extends JpaRepository<OrderReversal, Long> {
 
     List<OrderReversal> findByOrderIdOrderBySeqAsc(Long orderId);

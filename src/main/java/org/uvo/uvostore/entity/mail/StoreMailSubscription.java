@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * V49. Un plan de correo contratado por una tienda. Precio y cuota se copian al contratar: si el operador cambia el
+ * V56. Un plan de correo contratado por una tienda. Precio y cuota se copian al contratar: si el operador cambia el
  * plan después, lo ya contratado no cambia. Cancelada, sigue vigente hasta {@code endsAt}.
  */
 @Entity

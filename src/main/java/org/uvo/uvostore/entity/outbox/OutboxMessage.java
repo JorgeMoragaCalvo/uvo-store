@@ -139,7 +139,7 @@ public class OutboxMessage {
     private Long posSaleId;
 
     /**
-     * F6 (V57). El código con que el POS rechazó esta venta ({@code OUT_OF_STOCK}, {@code VALIDATION}…), o
+     * F6 (V64). El código con que el POS rechazó esta venta ({@code OUT_OF_STOCK}, {@code VALIDATION}…), o
      * {@link #NO_REJECTION_CODE}. Null si no fue rechazada. Se borra al reintentarla desde el panel.
      */
     @Column(name = "pos_rejection_code", length = 64)

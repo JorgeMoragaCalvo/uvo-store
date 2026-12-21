@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Contrato v2 §9. Los PDF de las notas de crédito de una venta web (V48), con las dos transacciones cortas a cada lado
+ * Contrato v2 §9. Los PDF de las notas de crédito de una venta web (V55), con las dos transacciones cortas a cada lado
  * de la llamada al POS, como {@link PosSaleDocumentPdfStore}. Por SQL y no por una entidad: la tabla solo se escribe
  * con un upsert y se lee en tres consultas, y el PDF es la única columna pesada.
  */

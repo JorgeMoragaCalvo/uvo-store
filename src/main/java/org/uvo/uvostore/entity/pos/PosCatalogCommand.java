@@ -84,7 +84,7 @@ public class PosCatalogCommand {
     @JoinColumn(name = "category_id")
     private org.uvo.uvostore.entity.catalog.Category category;
 
-    /** V55. La variante de una edición o un ajuste de stock; {@code product} es su producto padre. */
+    /** V62. La variante de una edición o un ajuste de stock; {@code product} es su producto padre. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "variation_id")
     private org.uvo.uvostore.entity.catalog.ProductVariation variation;

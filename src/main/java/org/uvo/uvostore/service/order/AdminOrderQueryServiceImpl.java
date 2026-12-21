@@ -172,6 +172,10 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
             specs.add((root, query, cb) -> cb.equal(root.get("paymentStatus"), status));
         }
 
+        if (criteria.deliveryDate() != null) {
+            specs.add((root, query, cb) -> cb.equal(root.get("deliveryDate"), criteria.deliveryDate()));
+        }
+
         return specs.stream().reduce(Specification::and).orElse(null);
     }
 
@@ -180,7 +184,7 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
                 order.getId(), order.getOrderNumber(), order.getCustomerEmail(), order.getCustomerFirstName(),
                 order.getCustomerLastName(), order.getStatus().name(), order.getPaymentStatus().name(),
                 order.getFulfillmentStatus().name(), order.getTotal(), order.getItems().size(), order.getCreatedAt(),
-                order.isStockShortage()
+                order.isStockShortage(), order.getDeliveryDate()
         );
     }
 
@@ -206,7 +210,7 @@ public class AdminOrderQueryServiceImpl implements AdminOrderQueryService {
                 order.getCustomerNotes(), order.getNotes(), items,
                 order.getCreatedAt(), order.getShippedAt(), order.getDeliveredAt(),
                 refundRepository.totalRefunded(order.getId()), refunds, order.isStockShortage(),
-                order.isTaxIncluded(),
+                order.isTaxIncluded(), order.getShippingMethod(), order.isPickup(), order.getDeliveryDate(),
                 posDocuments(order.getId()),
                 reversals.remainingShipping(order)
         );

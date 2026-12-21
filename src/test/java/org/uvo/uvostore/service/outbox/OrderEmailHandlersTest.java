@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailParseException;
 import org.springframework.mail.MailSendException;
+import org.uvo.uvostore.entity.common.Address;
 import org.uvo.uvostore.entity.customer.Customer;
 import org.uvo.uvostore.entity.customer.enums.AccountStatus;
 import org.uvo.uvostore.entity.order.Order;
@@ -13,6 +14,8 @@ import org.uvo.uvostore.entity.order.enums.OrderStatus;
 import org.uvo.uvostore.entity.order.enums.PaymentStatus;
 import org.uvo.uvostore.entity.outbox.OutboxMessage;
 import org.uvo.uvostore.entity.outbox.enums.OutboxType;
+import org.uvo.uvostore.entity.shipping.ShippingMethod;
+import org.uvo.uvostore.entity.shipping.enums.ShippingMethodType;
 import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.repository.OrderRepository;
 import org.uvo.uvostore.service.customer.CustomerAccountsPolicy;
@@ -54,7 +57,7 @@ class OrderEmailHandlersTest {
         OutboxResult result = placedHandler(true).handle(row(order, OutboxType.ORDER_PLACED_EMAIL));
 
         assertThat(result.outcome()).isEqualTo(OutboxResult.Outcome.DELIVERED);
-        // V49: por el servicio de correo de la tienda de la orden, no por el SMTP de la plataforma.
+        // V56: por el servicio de correo de la tienda de la orden, no por el SMTP de la plataforma.
         verify(storeMailer).deliver(eq(1L), argThat(d -> d.to().equals("comprador@test.local")
                 && d.subject().equals("Recibimos tu pedido ORD-MAIL")));
     }
@@ -85,7 +88,7 @@ class OrderEmailHandlersTest {
     }
 
     @Test
-    @DisplayName("V49: una tienda sin servicio de correo omite el correo, con el motivo")
+    @DisplayName("V56: una tienda sin servicio de correo omite el correo, con el motivo")
     void withoutAStoreMailServiceTheEmailIsSkipped() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
         when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.skipped(StoreMailer.NOT_CONFIGURED));
@@ -97,7 +100,7 @@ class OrderEmailHandlersTest {
     }
 
     @Test
-    @DisplayName("V49: si la tienda eligió enviar y su servicio no lo permite (sin plan, sin cuota), queda fallido")
+    @DisplayName("V56: si la tienda eligió enviar y su servicio no lo permite (sin plan, sin cuota), queda fallido")
     void anUnavailableStoreServiceFailsTheEmail() {
         Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
         when(storeMailer.deliver(any(), any())).thenReturn(StoreMailer.Result.unavailable("Se agotó la cuota"));
@@ -160,6 +163,75 @@ class OrderEmailHandlersTest {
         verifyNoInteractions(storeMailer);
         verifyNoInteractions(publicUrls);
         verifyNoInteractions(orderRepository);
+    }
+
+    @Test
+    @DisplayName("Etapa 5 por rubro: los dos correos dicen cómo se entrega; un retiro, dónde, y no habla de despacho")
+    void bothEmailsSayHowTheOrderIsDelivered() {
+        Order delivery = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        delivery.setShippingMethod("Despacho a domicilio");
+        delivery.setShippingMethodRef(method(ShippingMethodType.COURIER, "Entregamos de lunes a viernes"));
+        Address address = new Address();
+        address.setAddressLine1("Los Aromos 123");
+        address.setAddressLine2("");
+        delivery.setShippingAddress(address);
+        delivery.setShippingCommune("Santiago");
+        delivery.setShippingRegion("Metropolitana de Santiago");
+        String deliveryBlock = "Entrega: Despacho a domicilio\nDirección: Los Aromos 123, Santiago, Metropolitana de Santiago\n\n";
+
+        assertThat(composer(true).placedBody(delivery)).contains(deliveryBlock);
+        assertThat(composer(true).confirmationBody(delivery)).contains(deliveryBlock)
+                .endsWith("Te avisaremos cuando tu pedido sea despachado.");
+
+        Order pickup = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        pickup.setShippingMethod("Retiro en tienda");
+        pickup.setShippingMethodRef(method(ShippingMethodType.PICKUP, "Av. Matta 123, de 10 a 18"));
+        pickup.setShippingAddress(address);
+        String pickupBlock = "Entrega: Retiro en tienda\nAv. Matta 123, de 10 a 18\n\n";
+
+        assertThat(composer(true).placedBody(pickup)).contains(pickupBlock).doesNotContain("Los Aromos");
+        assertThat(composer(true).confirmationBody(pickup)).contains(pickupBlock)
+                .endsWith("Este pedido se retira en la tienda: no se despacha a tu dirección.")
+                .doesNotContain("Los Aromos").doesNotContain("sea despachado");
+    }
+
+    @Test
+    @DisplayName("V47: los dos correos dicen el día elegido, de entrega o de retiro, con el año")
+    void bothEmailsSayTheChosenDay() {
+        Order delivery = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        delivery.setShippingMethod("Despacho a domicilio");
+        delivery.setShippingMethodRef(method(ShippingMethodType.COURIER, null));
+        delivery.setDeliveryDate(java.time.LocalDate.of(2027, 2, 13));
+
+        assertThat(composer(true).placedBody(delivery))
+                .contains("Entrega: Despacho a domicilio\nDía de entrega: sábado 13 de febrero de 2027\n");
+        assertThat(composer(true).confirmationBody(delivery)).contains("Día de entrega: sábado 13 de febrero de 2027\n");
+
+        Order pickup = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+        pickup.setShippingMethod("Retiro en tienda");
+        pickup.setShippingMethodRef(method(ShippingMethodType.PICKUP, "Av. Matta 123"));
+        pickup.setDeliveryDate(java.time.LocalDate.of(2027, 2, 13));
+
+        assertThat(composer(true).placedBody(pickup))
+                .contains("Entrega: Retiro en tienda\nDía de retiro: sábado 13 de febrero de 2027\nAv. Matta 123\n")
+                .doesNotContain("Día de entrega");
+    }
+
+    @Test
+    @DisplayName("Etapa 5 por rubro: sin envío configurado, los correos no hablan de la entrega")
+    void theEmailsOmitTheDeliveryWithoutAMethod() {
+        Order order = order(PaymentStatus.PENDING, OrderStatus.PENDING);
+
+        assertThat(composer(true).placedBody(order)).doesNotContain("Entrega:");
+        assertThat(composer(true).confirmationBody(order)).doesNotContain("Entrega:")
+                .endsWith("Te avisaremos cuando tu pedido sea despachado.");
+    }
+
+    private static ShippingMethod method(ShippingMethodType type, String description) {
+        ShippingMethod method = new ShippingMethod();
+        method.setType(type);
+        method.setDescription(description);
+        return method;
     }
 
     private OrderPlacedEmailHandler placedHandler(boolean accountsEnabled) {

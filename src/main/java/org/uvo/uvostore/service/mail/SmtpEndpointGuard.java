@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * V49. Qué SMTP puede configurar una tienda. Lo escribe el panel de la tienda y se conecta desde el servidor, así que
+ * V56. Qué SMTP puede configurar una tienda. Lo escribe el panel de la tienda y se conecta desde el servidor, así que
  * sin límites sería una forma de hacer que el backend abra conexiones a la red interna. Se exige:
  * <ul>
  *   <li>un puerto de correo (25, 465, 587, 2525);</li>

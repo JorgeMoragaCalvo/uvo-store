@@ -3,6 +3,7 @@ package org.uvo.uvostore.service.catalog;
 import org.uvo.uvostore.service.BusinessException;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
 import org.uvo.uvostore.repository.CategoryRepository;
@@ -18,6 +19,9 @@ import java.util.Set;
 
 @Service
 public class CategoryServiceImpl implements CategoryService{
+
+    /** El ancho de categories.size_guide_text (V44). */
+    static final int MAX_SIZE_GUIDE_TEXT = 1000;
 
     private final CategoryRepository categoryRepository;
     private final FileStorageService fileStorageService;
@@ -36,10 +40,12 @@ public class CategoryServiceImpl implements CategoryService{
     public Category createCategory(CategoryCommand command) {
         Category category = new Category();
         category.setStore(TenantContext.requireCurrent());
+        String sizeGuideText = checkedSizeGuideText(category, command);
         applyCommonFields(category, command);
         if (command.image() != null && !command.image().isEmpty()) {
             category.setImage(fileStorageService.store(command.image(), "categories"));
         }
+        applySizeGuide(category, command, sizeGuideText);
         return categoryRepository.save(category);
     }
 
@@ -52,6 +58,7 @@ public class CategoryServiceImpl implements CategoryService{
         if (category.isDiscontinued()) {
             throw new BusinessException("Esta categoría está descontinuada: restáurala para editarla.");
         }
+        String sizeGuideText = checkedSizeGuideText(category, command);
         // F4. En una categoría vinculada a UvoPOS, el nombre y la visibilidad son del POS: se piden por comando y se
         // conservan los de ahora hasta que llegue su respuesta. Lo demás (descripción, imagen, padre, orden) es local.
         var posTarget = posCatalogCommands.categoryCommandTarget(category);
@@ -72,7 +79,46 @@ public class CategoryServiceImpl implements CategoryService{
             }
             category.setImage(fileStorageService.store(command.image(), "categories"));
         }
+        applySizeGuide(category, command, sizeGuideText);
         return categoryRepository.save(category);
+    }
+
+    /**
+     * V44. El texto con que queda la guía, validado antes de tocar la categoría: un rechazo la deja como estaba. La guía es
+     * la imagen y el texto la acompaña, así que un texto sin imagen (ni guardada ni en este envío) se rechaza.
+     */
+    private static String checkedSizeGuideText(Category category, CategoryCommand command) {
+        if (command.sizeGuideText() == null) {
+            return category.getSizeGuideText();
+        }
+        // Un multipart manda los saltos de línea como CRLF: contados así, un texto que el formulario aceptó se pasaría.
+        String text = command.sizeGuideText().replace("\r\n", "\n").strip();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (category.getSizeGuideImage() == null && !hasFile(command.sizeGuideImage())) {
+            throw new BusinessException("Las indicaciones de la guía de tallas acompañan a una imagen: sube la imagen o "
+                    + "deja las indicaciones vacías.");
+        }
+        if (text.length() > MAX_SIZE_GUIDE_TEXT) {
+            throw new BusinessException("Las indicaciones de la guía de tallas pueden tener hasta "
+                    + MAX_SIZE_GUIDE_TEXT + " caracteres.");
+        }
+        return text;
+    }
+
+    private void applySizeGuide(Category category, CategoryCommand command, String text) {
+        if (hasFile(command.sizeGuideImage())) {
+            if (category.getSizeGuideImage() != null) {
+                fileStorageService.delete(category.getSizeGuideImage());
+            }
+            category.setSizeGuideImage(fileStorageService.store(command.sizeGuideImage(), "size-guides"));
+        }
+        category.setSizeGuideText(text);
+    }
+
+    private static boolean hasFile(MultipartFile file) {
+        return file != null && !file.isEmpty();
     }
 
     @Override
@@ -84,6 +130,20 @@ public class CategoryServiceImpl implements CategoryService{
         if (category.getImage() != null) {
             fileStorageService.delete(category.getImage());
             category.setImage(null);
+            categoryRepository.save(category);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void removeSizeGuide(Long id) {
+        Category category = categoryRepository.findById(id)
+            .filter(c -> c.getStore().getId().equals(TenantContext.requireStoreId()))
+            .orElseThrow(() -> new NoSuchElementException("Category " + id + " not found"));
+        if (category.getSizeGuideImage() != null) {
+            fileStorageService.delete(category.getSizeGuideImage());
+            category.setSizeGuideImage(null);
+            category.setSizeGuideText(null);
             categoryRepository.save(category);
         }
     }
@@ -120,6 +180,9 @@ public class CategoryServiceImpl implements CategoryService{
         if (children.isEmpty() && products.isEmpty()) {
             if (category.getImage() != null) {
                 fileStorageService.delete(category.getImage());
+            }
+            if (category.getSizeGuideImage() != null) {
+                fileStorageService.delete(category.getSizeGuideImage());
             }
             categoryRepository.deleteById(id);
             return DeletionOutcome.DELETED;

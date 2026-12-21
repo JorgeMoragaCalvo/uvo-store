@@ -75,4 +75,40 @@ describe('useAdminShippingZonesStore', () => {
     await expect(useAdminShippingZonesStore.getState().fetch()).rejects.toThrow('network error')
     expect(useAdminShippingZonesStore.getState().loading).toBe(false)
   })
+
+  // Cada letra del buscador pide la lista de nuevo, y las respuestas pueden llegar en otro orden.
+  it('keeps the last search even if an older response arrives later', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminShippingZonesStore } = await import('./useAdminShippingZonesStore')
+    let answerOld!: (data: ShippingZoneDto[]) => void
+    vi.mocked(adminApi.shippingZones.list)
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce([zone({ id: 2 })])
+
+    const old = useAdminShippingZonesStore.getState().fetch()
+    await useAdminShippingZonesStore.getState().fetch('valpo')
+    answerOld([zone({ id: 1 }), zone({ id: 2 })])
+    await old
+
+    expect(useAdminShippingZonesStore.getState().zones.map((z) => z.id)).toEqual([2])
+  })
+
+  it('ignores the failure of an older request and keeps waiting for the last one', async () => {
+    const adminApi = (await import('@/admin/services/adminApi')).default
+    const { useAdminShippingZonesStore } = await import('./useAdminShippingZonesStore')
+    let answerLast!: (data: ShippingZoneDto[]) => void
+    vi.mocked(adminApi.shippingZones.list)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockReturnValueOnce(new Promise((resolve) => (answerLast = resolve)))
+
+    const old = useAdminShippingZonesStore.getState().fetch()
+    const last = useAdminShippingZonesStore.getState().fetch('valpo')
+    await expect(old).resolves.toBeUndefined()
+    expect(useAdminShippingZonesStore.getState().loading).toBe(true)
+
+    answerLast([zone({ id: 2 })])
+    await last
+    expect(useAdminShippingZonesStore.getState().loading).toBe(false)
+    expect(useAdminShippingZonesStore.getState().zones.map((z) => z.id)).toEqual([2])
+  })
 })

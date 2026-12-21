@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { downloadBlob } from '@/admin/lib/downloadCsv'
 import { hasPermission, useAdminAuthStore } from '@/admin/stores/useAdminAuthStore'
@@ -21,6 +22,7 @@ import type {
   AdminOrderRefund,
   RefundGoods,
 } from '@/admin/types/admin'
+import { formatDeliveryDate } from '@/utils/deliveryDate'
 import { CREDIT_NOTE_TYPE, documentTitle, documentTypeLabel } from '@/utils/posDocument'
 import { formatRut } from '@/utils/rut'
 
@@ -57,14 +59,30 @@ export default function OrderDetail() {
   const navigate = useNavigate()
   const order = useAdminOrdersStore((state) => state.detail)
   const loading = useAdminOrdersStore((state) => state.detailLoading)
+  const failedId = useAdminOrdersStore((state) => state.failedDetailId)
   const fetchDetail = useAdminOrdersStore((state) => state.fetchDetail)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!id) return
     fetchDetail(Number(id)).catch(() => toast.error('No se pudo cargar la orden'))
-  }, [id, fetchDetail])
+  }, [id, fetchDetail, attempt])
 
-  if (loading || !order) {
+  if (failedId === Number(id)) {
+    return (
+      <LoadFailedPage
+        message="No se pudo cargar la orden."
+        backLabel="Volver a las órdenes"
+        onBack={() => navigate('/admin/orders')}
+        onRetry={() => setAttempt((count) => count + 1)}
+      />
+    )
+  }
+
+  // La orden del store puede ser todavía la anterior (recién se entra, o esta no cargó): con ella a la vista, «Cancelar» o
+  // «Reembolsar» se aplicarían a la que no es.
+  if (loading || !order || order.id !== Number(id)) {
     return <p className="text-muted-foreground">Cargando…</p>
   }
 
@@ -217,22 +235,40 @@ function OrderDetailContent({ order, onBack }: { order: AdminOrderDetail; onBack
             </CardContent>
           </Card>
 
-          {order.shippingAddress && (
+          {(order.shippingAddress || order.shippingMethod) && (
             <Card>
               <CardHeader>
-                <CardTitle>Dirección de envío</CardTitle>
+                <CardTitle>Entrega</CardTitle>
               </CardHeader>
               <CardContent className="text-sm text-muted-foreground">
-                <p>
-                  {order.shippingAddress.firstName} {order.shippingAddress.lastName}
-                </p>
-                <p>{order.shippingAddress.addressLine1}</p>
-                {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
-                <p>
-                  {order.shippingAddress.city}, {order.shippingAddress.state}
-                </p>
-                {order.shippingAddress.postalCode && <p>{order.shippingAddress.postalCode}</p>}
-                <p>{order.shippingAddress.phone}</p>
+                {order.shippingMethod && (
+                  <p className="font-medium text-foreground">{order.shippingMethod}</p>
+                )}
+                {order.pickup && <p>El comprador lo retira en la tienda: no lo despaches a su dirección.</p>}
+                {/* V47. El día que eligió el comprador, si su envío lo pedía. */}
+                {order.deliveryDate && (
+                  <p className="mt-2">
+                    <span className="font-medium text-foreground">{order.pickup ? 'Día de retiro' : 'Día de entrega'}:</span>{' '}
+                    {formatDeliveryDate(order.deliveryDate, true)}
+                  </p>
+                )}
+                {order.shippingAddress && (
+                  <div className={order.shippingMethod ? 'mt-3' : undefined}>
+                    <p className="font-medium text-foreground">
+                      {order.pickup ? 'Dirección del comprador' : 'Dirección de envío'}
+                    </p>
+                    <p>
+                      {order.shippingAddress.firstName} {order.shippingAddress.lastName}
+                    </p>
+                    <p>{order.shippingAddress.addressLine1}</p>
+                    {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
+                    <p>
+                      {order.shippingAddress.city}, {order.shippingAddress.state}
+                    </p>
+                    {order.shippingAddress.postalCode && <p>{order.shippingAddress.postalCode}</p>}
+                    <p>{order.shippingAddress.phone}</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

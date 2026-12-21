@@ -99,6 +99,21 @@ describe('BankTransferCard: banco o institución', () => {
     expect(screen.getByLabelText('Nombre del banco o institución')).toHaveValue('Caja Ejemplo')
   })
 
+  // La tarjeta desaparecía: parecía que la tienda no tenía el pago manual.
+  it('stays in place and lets the store retry when it does not load', async () => {
+    vi.mocked(adminApi.bankTransfer.get).mockReset().mockRejectedValueOnce(new Error('500')).mockResolvedValue(transfer('BancoEstado'))
+    render(<BankTransferCard />)
+
+    expect(await screen.findByText('No se pudo cargar la transferencia bancaria.')).toBeInTheDocument()
+    expect(screen.getByText('Transferencia bancaria')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByLabelText('Banco o institución')).toHaveValue('BancoEstado')
+  })
+
   it('falls back to a text field when the list does not load', async () => {
     vi.mocked(adminApi.bankTransfer.institutions).mockRejectedValue(new Error('500'))
     vi.mocked(adminApi.bankTransfer.get).mockResolvedValue(transfer('BancoEstado'))

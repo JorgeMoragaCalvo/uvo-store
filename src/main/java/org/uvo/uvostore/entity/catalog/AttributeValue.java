@@ -17,16 +17,19 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.uvo.uvostore.entity.tenant.Store;
 
+// Etapa 1 por rubro: la ficha y el listado leen el valor de cada vínculo de variante. Sin esto, uno por consulta.
 @Entity
 @Table(
         name = "attribute_values",
         uniqueConstraints = @UniqueConstraint(columnNames = {"attribute_id", "slug"}))
+@BatchSize(size = 100)
 @Getter
 @Setter
 @NoArgsConstructor

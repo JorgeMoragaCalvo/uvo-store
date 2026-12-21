@@ -14,34 +14,68 @@ function formatCurrency(value: number) {
   return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(value)
 }
 
+// Una tabla que no cargó se vacía y lo dice: dejaba las filas del período anterior bajo las fechas nuevas, y «Sin datos»
+// parecería que no hubo ventas.
+const LOAD_FAILED = 'No se pudo cargar. Cambia las fechas o recarga la página.'
+
 export default function SalesReportTab({ dateRange }: { dateRange: ReportDateRangeParams }) {
   const [summary, setSummary] = useState<SalesSummaryDto | null>(null)
-  const [byDay, setByDay] = useState<SalesByDayDto[]>([])
-  const [topProducts, setTopProducts] = useState<TopProductDto[]>([])
-  const [byPaymentMethod, setByPaymentMethod] = useState<PaymentMethodRevenueDto[]>([])
+  // null: no se pudo cargar.
+  const [byDay, setByDay] = useState<SalesByDayDto[] | null>([])
+  const [topProducts, setTopProducts] = useState<TopProductDto[] | null>([])
+  const [byPaymentMethod, setByPaymentMethod] = useState<PaymentMethodRevenueDto[] | null>([])
   const [exporting, setExporting] = useState(false)
   const [summaryFailed, setSummaryFailed] = useState(false)
 
+  // Al cambiar el período salen varias consultas seguidas y pueden responder en otro orden. Solo cuenta la última: la
+  // respuesta, o el error, de una anterior se descarta.
   useEffect(() => {
+    let cancelled = false
     adminApi.reports.sales
       .summary(dateRange)
       .then((result) => {
+        if (cancelled) return
         setSummary(result)
         setSummaryFailed(false)
       })
       .catch(() => {
+        if (cancelled) return
         setSummary(null)
         setSummaryFailed(true)
       })
-    adminApi.reports.sales.byDay(dateRange).then(setByDay).catch(() => toast.error('No se pudo cargar la serie de ventas'))
+    adminApi.reports.sales
+      .byDay(dateRange)
+      .then((result) => {
+        if (!cancelled) setByDay(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setByDay(null)
+        toast.error('No se pudo cargar la serie de ventas')
+      })
     adminApi.reports.sales
       .topProducts(dateRange)
-      .then(setTopProducts)
-      .catch(() => toast.error('No se pudieron cargar los productos más vendidos'))
+      .then((result) => {
+        if (!cancelled) setTopProducts(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setTopProducts(null)
+        toast.error('No se pudieron cargar los productos más vendidos')
+      })
     adminApi.reports.sales
       .byPaymentMethod(dateRange)
-      .then(setByPaymentMethod)
-      .catch(() => toast.error('No se pudo cargar el desglose por método de pago'))
+      .then((result) => {
+        if (!cancelled) setByPaymentMethod(result)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setByPaymentMethod(null)
+        toast.error('No se pudo cargar el desglose por método de pago')
+      })
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange.startDate, dateRange.endDate])
 
@@ -113,44 +147,50 @@ export default function SalesReportTab({ dateRange }: { dateRange: ReportDateRan
         <CardContent>
           {/* PROD-24b. El gráfico es solo una imagen para un lector de pantalla: el resumen va en el
               aria-label y los valores, en una tabla oculta. */}
-          <div
-            className="h-72 w-full"
-            role="img"
-            aria-label={
-              byDay.length === 0
-                ? 'Ventas por día: sin datos en el período'
-                : `Ventas por día, ${byDay.length} días: total ${formatCurrency(byDay.reduce((sum, day) => sum + day.revenue, 0))}`
-            }
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={byDay}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip formatter={(value) => formatCurrency(Number(value))} />
-                <Area type="monotone" dataKey="revenue" stroke="var(--color-primary, #2563eb)" fill="var(--color-primary, #2563eb)" fillOpacity={0.2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-          <table className="sr-only">
-            <caption>Ventas por día</caption>
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Ingresos</th>
-                <th scope="col">Órdenes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {byDay.map((day) => (
-                <tr key={day.date}>
-                  <td>{day.date}</td>
-                  <td>{formatCurrency(day.revenue)}</td>
-                  <td>{day.ordersCount}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {byDay === null ? (
+            <p className="py-6 text-center text-muted-foreground">{LOAD_FAILED}</p>
+          ) : (
+            <>
+              <div
+                className="h-72 w-full"
+                role="img"
+                aria-label={
+                  byDay.length === 0
+                    ? 'Ventas por día: sin datos en el período'
+                    : `Ventas por día, ${byDay.length} días: total ${formatCurrency(byDay.reduce((sum, day) => sum + day.revenue, 0))}`
+                }
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={byDay}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} />
+                    <Tooltip formatter={(value) => formatCurrency(Number(value))} />
+                    <Area type="monotone" dataKey="revenue" stroke="var(--color-primary, #2563eb)" fill="var(--color-primary, #2563eb)" fillOpacity={0.2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <table className="sr-only">
+                <caption>Ventas por día</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Ingresos</th>
+                    <th scope="col">Órdenes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byDay.map((day) => (
+                    <tr key={day.date}>
+                      <td>{day.date}</td>
+                      <td>{formatCurrency(day.revenue)}</td>
+                      <td>{day.ordersCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -169,14 +209,14 @@ export default function SalesReportTab({ dateRange }: { dateRange: ReportDateRan
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {topProducts.length === 0 && (
+                {!topProducts?.length && (
                   <TableRow>
                     <TableCell colSpan={3} className="py-6 text-center text-muted-foreground">
-                      Sin datos.
+                      {topProducts === null ? LOAD_FAILED : 'Sin datos.'}
                     </TableCell>
                   </TableRow>
                 )}
-                {topProducts.map((product) => (
+                {topProducts?.map((product) => (
                   <TableRow key={product.id}>
                     <TableCell className="font-medium">{product.name}</TableCell>
                     <TableCell>{product.totalQuantity}</TableCell>
@@ -202,14 +242,14 @@ export default function SalesReportTab({ dateRange }: { dateRange: ReportDateRan
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {byPaymentMethod.length === 0 && (
+                {!byPaymentMethod?.length && (
                   <TableRow>
                     <TableCell colSpan={3} className="py-6 text-center text-muted-foreground">
-                      Sin datos.
+                      {byPaymentMethod === null ? LOAD_FAILED : 'Sin datos.'}
                     </TableCell>
                   </TableRow>
                 )}
-                {byPaymentMethod.map((row) => (
+                {byPaymentMethod?.map((row) => (
                   <TableRow key={row.paymentMethod}>
                     <TableCell className="font-medium">{row.paymentMethod}</TableCell>
                     <TableCell>{row.ordersCount}</TableCell>

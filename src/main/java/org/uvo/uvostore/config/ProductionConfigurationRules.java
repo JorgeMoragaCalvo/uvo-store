@@ -309,7 +309,7 @@ public final class ProductionConfigurationRules {
     }
 
     /**
-     * V49. El relay local deja que el panel de una tienda apunte su SMTP a la red interna, a cualquier puerto y sin TLS:
+     * V56. El relay local deja que el panel de una tienda apunte su SMTP a la red interna, a cualquier puerto y sin TLS:
      * es para el doble SMTP del E2E, no para un servidor con tiendas reales.
      */
     private static void storeSmtpRelay(PropertyResolver properties, List<String> errors) {

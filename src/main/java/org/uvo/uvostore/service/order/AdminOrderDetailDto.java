@@ -2,6 +2,7 @@ package org.uvo.uvostore.service.order;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public record AdminOrderDetailDto(
@@ -46,6 +47,12 @@ public record AdminOrderDetailDto(
         // GAP-05. Con precios con IVA incluido el subtotal y el descuento van con IVA y taxAmount está contenido:
         // el panel lo muestra como «IVA incluido» y no como un sumando.
         boolean taxIncluded,
+        // Etapa 5 por rubro. Cómo eligió recibirlo el comprador; null si la tienda no cobraba envío. Con pickup lo retira en la
+        // tienda: la dirección es solo la suya, y nadie debe despachar ahí.
+        String shippingMethod,
+        boolean pickup,
+        // V47. El día de entrega o de retiro que eligió el comprador; null si su método no lo pedía.
+        LocalDate deliveryDate,
         // S12. El documento tributario que emitió el POS por la venta web, uno por empresa. Vacío si la orden no se
         // vendió a ningún POS o si el POS todavía no lo avisa.
         List<OrderPosDocumentDto> posDocuments,

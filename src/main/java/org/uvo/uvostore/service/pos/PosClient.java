@@ -335,7 +335,7 @@ public class PosClient {
     /** F4. La base de los comandos de catálogo v2, después de {@code /api/v1/}. */
     static final String V2_CATALOG_PATH = "integraciones/ecommerce/";
 
-    /** S9. Una conexión que habla el contrato 2 (V41 {@code contract}). */
+    /** S9. Una conexión que habla el contrato 2 (V48 {@code contract}). */
     public static boolean isV2(PosConnection connection) {
         return connection.getContract() != null && connection.getContract() >= 2;
     }

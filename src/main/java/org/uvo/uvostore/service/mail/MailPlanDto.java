@@ -4,7 +4,7 @@ import org.uvo.uvostore.entity.mail.MailPlan;
 
 import java.math.BigDecimal;
 
-/** V49. Un plan del servicio de correo de la plataforma. */
+/** V56. Un plan del servicio de correo de la plataforma. */
 public record MailPlanDto(Long id, String code, String name, int monthlyQuota, BigDecimal monthlyPrice,
                           boolean active) {
 

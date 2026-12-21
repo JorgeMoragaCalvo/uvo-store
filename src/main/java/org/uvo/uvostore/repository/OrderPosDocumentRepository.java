@@ -10,12 +10,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/** S12. Los documentos del POS de una orden (V42). */
+/** S12. Los documentos del POS de una orden (V49). */
 public interface OrderPosDocumentRepository extends JpaRepository<OrderPosDocument, Long> {
 
     List<OrderPosDocument> findByOrderIdOrderByCompanyIdAsc(Long orderId);
 
-    /** El documento de la venta de una orden a una empresa: hay uno como máximo (UNIQUE en V42). */
+    /** El documento de la venta de una orden a una empresa: hay uno como máximo (UNIQUE en V49). */
     Optional<OrderPosDocument> findByOrderIdAndCompanyId(Long orderId, Long companyId);
 
     /** Un documento de esa orden: el panel lo pide por id, y la orden dice de qué tienda es. */

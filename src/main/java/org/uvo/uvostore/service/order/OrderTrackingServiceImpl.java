@@ -50,6 +50,10 @@ public class OrderTrackingServiceImpl implements OrderTrackingService {
                 order.getCreatedAt(),
                 order.getShippedAt(),
                 order.getDeliveredAt(),
+                order.getShippingMethod(),
+                order.isPickup(),
+                order.isPickup() ? order.getShippingMethodRef().getDescription() : null,
+                order.getDeliveryDate(),
                 documents(order.getId())
         );
     }

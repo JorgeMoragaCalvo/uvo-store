@@ -110,6 +110,29 @@ class PosBulkCatalogPushTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("V41. Una carga del POS no toca la marca ni las características: son de la tienda")
+    void theBrandAndTheSpecsSurviveAPosUpdate() throws Exception {
+        String sku = "TALADRO-" + nextSeq();
+        long externalId = nextSeq();
+        long id = posSyncService.syncProduct(connection, command(externalId, sku, "Taladro", 1)).productId();
+        Product taladro = productRepository.findById(id).orElseThrow();
+        assertThat(taladro.getBrand()).isNull();
+        taladro.setBrand(createBrand(taladro.getStore(), "Bosch"));
+        addSpec(taladro, "Voltaje", "220 V");
+
+        posSyncService.syncProduct(connection, new SyncProductCommand(externalId, sku, "Taladro", null,
+                new BigDecimal("24990"), 9, null, null, true, 2L, null));
+
+        Product updated = productRepository.findById(id).orElseThrow();
+        assertThat(updated.getPrice()).isEqualByComparingTo("24990");
+        assertThat(updated.getBrand().getName()).isEqualTo("Bosch");
+        assertThat(updated.getSpecs()).singleElement().satisfies(spec -> {
+            assertThat(spec.getName()).isEqualTo("Voltaje");
+            assertThat(spec.getValue()).isEqualTo("220 V");
+        });
+    }
+
+    @Test
     @DisplayName("Dos categorías que solo cambian en mayúsculas son la misma")
     void categoriesThatDifferOnlyInCaseAreTheSame() throws Exception {
         long first = push("Agua", "AGUA-" + nextSeq(), "Bebidas");

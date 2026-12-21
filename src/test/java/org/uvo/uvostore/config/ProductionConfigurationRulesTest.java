@@ -69,7 +69,7 @@ class ProductionConfigurationRulesTest {
                 row("MAIL_HOST", "spring.mail.host", ""),
                 row("SWAGGER_ENABLED", "app.swagger.enabled", "true"),
                 row("SWAGGER_ENABLED", "app.swagger.enabled", "on"),
-                // V49: el relay local del SMTP de las tiendas es solo para el E2E.
+                // V56: el relay local del SMTP de las tiendas es solo para el E2E.
                 row("MAIL_STORE_SMTP_ALLOW_LOCAL_RELAY", "app.mail.store-smtp.allow-local-relay", "true"),
                 row("APP_ENCRYPTION_KEY", "app.encryption-key", RequiredSecret.LEGACY_ENCRYPTION_KEY),
                 row("FLYWAY_USER", "app.flyway.user", ""),

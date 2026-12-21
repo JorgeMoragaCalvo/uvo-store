@@ -14,7 +14,7 @@ import org.uvo.uvostore.service.mail.StoreMailCommand;
 import org.uvo.uvostore.service.mail.StoreMailDto;
 import org.uvo.uvostore.service.mail.StoreMailService;
 
-/** V49. «Correo» en el panel: el servicio con que la tienda escribe a sus compradores y el plan de la plataforma. */
+/** V56. «Correo» en el panel: el servicio con que la tienda escribe a sus compradores y el plan de la plataforma. */
 @io.swagger.v3.oas.annotations.tags.Tag(name = "Correo de la tienda (admin)", description = "Servicio de correo de la tienda: SMTP propio o plan de la plataforma, JWT bearer con rol ADMIN")
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
 @RestController

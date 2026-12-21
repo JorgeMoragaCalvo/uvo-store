@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * V49. Un plan del servicio de correo de la plataforma: cuántos correos al mes y cuánto cuesta (CLP, sin decimales).
+ * V56. Un plan del servicio de correo de la plataforma: cuántos correos al mes y cuánto cuesta (CLP, sin decimales).
  * Lo define el operador por la API de plataforma y no es de ninguna tienda. No se borra: se desactiva.
  */
 @Entity

@@ -27,7 +27,7 @@ import java.util.NoSuchElementException;
 import java.util.regex.Pattern;
 
 /**
- * V49. El lado de la plataforma del servicio de correo: los planes que ofrece (precio y cuota mensual), lo contratado
+ * V56. El lado de la plataforma del servicio de correo: los planes que ofrece (precio y cuota mensual), lo contratado
  * por las tiendas para cobrarlo, y el dominio con que firma por cada tienda, que fija el panel de dominios (Cloudflare
  * for SaaS) cuando el dominio ya tiene SPF/DKIM del servicio.
  */

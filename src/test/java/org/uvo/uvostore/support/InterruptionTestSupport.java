@@ -126,7 +126,7 @@ public abstract class InterruptionTestSupport {
     protected PosClient posClient;
     @MockitoBean
     protected EmailService emailService;
-    /** V49. Los correos de la tienda a sus compradores (pedido, confirmación) salen por aquí, no por {@code emailService}. */
+    /** V56. Los correos de la tienda a sus compradores (pedido, confirmación) salen por aquí, no por {@code emailService}. */
     @MockitoBean
     protected StoreMailer storeMailer;
 

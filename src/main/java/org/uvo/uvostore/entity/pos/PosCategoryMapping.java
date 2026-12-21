@@ -18,7 +18,7 @@ import org.uvo.uvostore.entity.catalog.Category;
 
 import java.time.Instant;
 
-/** V50, contrato v2 §5.2: una categoría del POS y su par en la tienda. */
+/** V57, contrato v2 §5.2: una categoría del POS y su par en la tienda. */
 @Getter
 @Setter
 @NoArgsConstructor

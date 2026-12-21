@@ -12,7 +12,7 @@ import org.hibernate.annotations.Immutable;
 import java.time.Instant;
 
 /**
- * S12, contrato v2 §6.7. El PDF de un documento del POS ({@link OrderPosDocument}), traído por la tienda (V44). Vive en
+ * S12, contrato v2 §6.7. El PDF de un documento del POS ({@link OrderPosDocument}), traído por la tienda (V51). Vive en
  * la base y no en el almacenamiento de imágenes porque lleva el nombre y el RUT del comprador, y {@code /uploads} y el
  * bucket son de lectura pública.
  *

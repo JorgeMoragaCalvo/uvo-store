@@ -6,7 +6,7 @@ import org.uvo.uvostore.entity.mail.enums.StoreMailMode;
 import java.util.List;
 
 /**
- * V49. Lo que muestra «Correo» en el panel. Nunca lleva la contraseña del SMTP: solo si hay una guardada.
+ * V56. Lo que muestra «Correo» en el panel. Nunca lleva la contraseña del SMTP: solo si hay una guardada.
  *
  * @param usedThisMonth correos enviados este mes por el servicio de la plataforma
  * @param senderDomain  el dominio con que firma el servicio de la plataforma, si el panel de dominios ya lo verificó

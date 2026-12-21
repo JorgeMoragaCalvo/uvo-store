@@ -7,7 +7,7 @@ import org.uvo.uvostore.entity.mail.enums.SmtpSecurity;
 import org.uvo.uvostore.entity.mail.enums.StoreMailMode;
 
 /**
- * V49. Lo que guarda el panel. La contraseña vacía o ausente conserva la guardada (el panel nunca la rellena); sin
+ * V56. Lo que guarda el panel. La contraseña vacía o ausente conserva la guardada (el panel nunca la rellena); sin
  * usuario, el servidor se usa sin autenticación y la contraseña se borra.
  *
  * <p>{@code sendSaleDocument} es {@code Boolean} por la misma razón que en GAP-18: un cliente que no lo manda deja el

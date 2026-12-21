@@ -8,7 +8,7 @@ import org.uvo.uvostore.entity.mail.StoreMailSubscription;
 import java.time.Instant;
 import java.util.List;
 
-/** V49. */
+/** V56. */
 public interface StoreMailSubscriptionRepository extends JpaRepository<StoreMailSubscription, Long> {
 
     /** La última contratada primero: es la que manda si hay una cancelada aún vigente y otra activa. */

@@ -4,8 +4,12 @@ import org.uvo.uvostore.entity.catalog.ProductVariation;
 
 public interface ProductVariationService {
     ProductVariation addVariation(Long productId, VariationCommand command);
-    ProductVariation updateVariation(Long variationId, VariationCommand command);
-    void deleteVariation(Long variationId);
+
+    /** {@code productId} es el de la ruta: una variante de otro producto es un 404. */
+    ProductVariation updateVariation(Long productId, Long variationId, VariationCommand command);
+
+    /** {@code productId} es el de la ruta: una variante de otro producto es un 404. */
+    void deleteVariation(Long productId, Long variationId);
 
     // Exposed so StockDecrementListener (service.order.event) can recompute the parent's
     // aggregate stock/price after a payment-confirmed stock decrement on one of its variations —

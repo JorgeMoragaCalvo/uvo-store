@@ -5,7 +5,7 @@ import org.uvo.uvostore.entity.outbox.OutboxMessage;
 import org.uvo.uvostore.entity.outbox.enums.OutboxType;
 import org.uvo.uvostore.service.mail.StoreMailer;
 
-/** S12. La boleta al comprador, por el servicio de correo de la tienda (V49). */
+/** S12. La boleta al comprador, por el servicio de correo de la tienda (V56). */
 @Component
 public class SaleDocumentEmailHandler extends EmailOutboxHandler {
 

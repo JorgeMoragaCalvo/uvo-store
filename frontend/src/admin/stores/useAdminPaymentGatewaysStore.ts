@@ -6,6 +6,8 @@ interface AdminPaymentGatewaysState {
   configs: PaymentGatewayConfigDto[]
   availability: PaymentGatewayAvailability[]
   loading: boolean
+  // No cargó: la página lo dice en vez de mostrarse vacía.
+  failed: boolean
   fetch: () => Promise<void>
   update: (gateway: PaymentGateway, enabled: boolean, credentials: Record<string, string>) => Promise<void>
 }
@@ -14,8 +16,9 @@ export const useAdminPaymentGatewaysStore = create<AdminPaymentGatewaysState>((s
   configs: [],
   availability: [],
   loading: false,
+  failed: false,
   fetch: async () => {
-    set({ loading: true })
+    set({ loading: true, failed: false })
     try {
       const [configs, availability] = await Promise.all([
         adminApi.paymentGateways.list(),
@@ -23,7 +26,7 @@ export const useAdminPaymentGatewaysStore = create<AdminPaymentGatewaysState>((s
       ])
       set({ configs, availability, loading: false })
     } catch (err) {
-      set({ loading: false })
+      set({ loading: false, failed: true })
       throw err
     }
   },

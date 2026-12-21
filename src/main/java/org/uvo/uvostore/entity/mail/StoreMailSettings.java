@@ -20,7 +20,7 @@ import org.uvo.uvostore.entity.payment.EncryptedStringConverter;
 import java.time.Instant;
 
 /**
- * V49. El servicio de correo de una tienda: el suyo ({@code OWN_SMTP}), el de la plataforma ({@code PLATFORM}) o
+ * V56. El servicio de correo de una tienda: el suyo ({@code OWN_SMTP}), el de la plataforma ({@code PLATFORM}) o
  * ninguno. Sin fila es {@code NONE}. La clave es la tienda: una fila por tienda.
  *
  * <p>La contraseña del SMTP va cifrada como las credenciales de las pasarelas y nunca sale hacia el panel.

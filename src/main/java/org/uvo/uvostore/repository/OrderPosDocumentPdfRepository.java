@@ -10,7 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-/** S12. Los PDF de los documentos del POS (V44). */
+/** S12. Los PDF de los documentos del POS (V51). */
 public interface OrderPosDocumentPdfRepository extends JpaRepository<OrderPosDocumentPdf, Long> {
 
     /** Qué documentos ya tienen PDF, sin leer los bytes: para el detalle de la orden. */

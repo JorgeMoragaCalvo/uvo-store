@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 
-/** V49. La cuota es por mes calendario de Chile (la zona de los informes, {@link ReportZone}). */
+/** V56. La cuota es por mes calendario de Chile (la zona de los informes, {@link ReportZone}). */
 @Component
 public class MailPeriods {
 

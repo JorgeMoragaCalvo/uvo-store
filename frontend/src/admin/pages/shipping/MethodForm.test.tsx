@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import MethodForm from './MethodForm'
 import adminApi from '@/admin/services/adminApi'
@@ -70,5 +71,73 @@ describe('MethodForm: transportistas', () => {
     await waitFor(() => {
       expect(screen.getByRole('switch', { name: /cotizar automáticamente/i })).toBeDisabled()
     })
+  })
+})
+
+// Etapa 5 por rubro. La descripción de un retiro es lo único que le dice al comprador dónde y cuándo ir.
+describe('MethodForm: descripción', () => {
+  beforeAll(() => {
+    // jsdom no implementa la captura de puntero que usa el Select de Radix.
+    Element.prototype.hasPointerCapture = vi.fn(() => false)
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('con «Retiro en tienda» pide la dirección y el horario', async () => {
+    vi.mocked(adminApi.shippingCarriers.available).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderForm()
+    expect(screen.getByLabelText('Descripción')).toHaveAccessibleDescription(/la ve el comprador en el checkout/i)
+
+    await user.click(screen.getByRole('combobox', { name: 'Tipo' }))
+    await user.click(await screen.findByRole('option', { name: 'Retiro en tienda' }))
+
+    expect(screen.getByLabelText('Descripción')).toHaveAccessibleDescription(/la dirección y el horario de retiro/i)
+  })
+})
+
+// V47.
+describe('MethodForm: día de entrega', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(adminApi.shippingCarriers.available).mockResolvedValue([])
+  })
+
+  it('viene apagado, y apagado no muestra el calendario', async () => {
+    renderForm()
+
+    expect(await screen.findByRole('switch', { name: /elige el día en que lo recibe/i })).not.toBeChecked()
+    expect(screen.queryByLabelText('Días de preparación')).not.toBeInTheDocument()
+  })
+
+  it('guarda los días de la semana, la preparación, la hora de corte y los días adelante', async () => {
+    vi.mocked(adminApi.shippingMethods.create).mockResolvedValue({} as never)
+    const user = userEvent.setup()
+    renderForm()
+    await user.type(screen.getByLabelText('Nombre'), 'Despacho de tortas')
+    await user.type(screen.getByLabelText('Código'), 'tortas')
+
+    await user.click(screen.getByRole('switch', { name: /elige el día en que lo recibe/i }))
+    const days = screen.getByRole('group', { name: 'Días en que entregas' })
+    // De lunes a sábado vienen marcados: se quita el lunes y se suma el domingo.
+    await user.click(within(days).getByRole('checkbox', { name: 'Lunes' }))
+    await user.click(within(days).getByRole('checkbox', { name: 'Domingo' }))
+    await user.clear(screen.getByLabelText('Días de preparación'))
+    await user.type(screen.getByLabelText('Días de preparación'), '2')
+    await user.type(screen.getByLabelText('Hora de corte (opcional)'), '14:00')
+    await user.clear(screen.getByLabelText('Días adelante'))
+    await user.type(screen.getByLabelText('Días adelante'), '14')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+    await waitFor(() =>
+      expect(adminApi.shippingMethods.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deliveryDateEnabled: true,
+          deliveryWeekdays: ['TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+          deliveryLeadDays: 2,
+          deliveryCutoffTime: '14:00',
+          deliveryWindowDays: 14,
+        }),
+      ),
+    )
   })
 })

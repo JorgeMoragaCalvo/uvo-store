@@ -1,6 +1,6 @@
 package org.uvo.uvostore.entity.mail.enums;
 
-/** V49. Por dónde salen los correos de una tienda a sus compradores. */
+/** V56. Por dónde salen los correos de una tienda a sus compradores. */
 public enum StoreMailMode {
     /** Sin servicio: esos correos no se envían. Es el valor de partida de toda tienda. */
     NONE,

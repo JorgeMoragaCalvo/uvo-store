@@ -18,15 +18,16 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { LoadFailedRow } from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import { useAdminShippingRatesStore } from '@/admin/stores/useAdminShippingRatesStore'
 import type { ShippingMethodDto, ShippingRateDto, ShippingZoneDto } from '@/admin/types/admin'
 
 const RATE_TYPE_LABEL: Record<string, string> = {
-  FLAT: 'Monto fijo',
-  WEIGHT_BASED: 'Por peso',
-  PRICE_BASED: 'Monto fijo',
-  FREE: 'Gratis',
+  flat: 'Monto fijo',
+  weight_based: 'Por peso',
+  price_based: 'Monto fijo',
+  free: 'Gratis',
 }
 
 function formatCurrency(value: number) {
@@ -34,8 +35,8 @@ function formatCurrency(value: number) {
 }
 
 function formatValue(rate: ShippingRateDto) {
-  if (rate.rateType === 'FREE') return 'Gratis'
-  if (rate.rateType === 'WEIGHT_BASED') {
+  if (rate.rateType === 'free') return 'Gratis'
+  if (rate.rateType === 'weight_based') {
     return `${formatCurrency(rate.baseWeightRate ?? 0)} + ${formatCurrency(rate.weightRatePerKg ?? 0)}/kg`
   }
   return formatCurrency(rate.flatRate ?? 0)
@@ -45,6 +46,7 @@ export default function RatesList() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const rates = useAdminShippingRatesStore((state) => state.rates)
   const loading = useAdminShippingRatesStore((state) => state.loading)
+  const failed = useAdminShippingRatesStore((state) => state.failed)
   const fetch = useAdminShippingRatesStore((state) => state.fetch)
   const remove = useAdminShippingRatesStore((state) => state.remove)
   const toggleStatus = useAdminShippingRatesStore((state) => state.toggleStatus)
@@ -53,6 +55,8 @@ export default function RatesList() {
   const [zones, setZones] = useState<ShippingZoneDto[]>([])
   const [methodId, setMethodId] = useState<string>('')
   const [zoneId, setZoneId] = useState<string>('')
+  // Sube con «Reintentar»: repite la misma consulta.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     adminApi.shippingMethods.list().then(setMethods).catch(() => toast.error('No se pudieron cargar los métodos'))
@@ -63,7 +67,7 @@ export default function RatesList() {
     fetch({ methodId: methodId ? Number(methodId) : undefined, zoneId: zoneId ? Number(zoneId) : undefined }).catch(() =>
       toast.error('No se pudieron cargar las tarifas'),
     )
-  }, [fetch, methodId, zoneId])
+  }, [fetch, methodId, zoneId, attempt])
 
   async function handleDelete(rate: ShippingRateDto) {
     try {
@@ -148,7 +152,10 @@ export default function RatesList() {
                 </TableCell>
               </TableRow>
             )}
-            {!loading && rates.length === 0 && (
+            {failed && (
+              <LoadFailedRow colSpan={7} message="No se pudieron cargar las tarifas." onRetry={() => setAttempt((count) => count + 1)} />
+            )}
+            {!loading && !failed && rates.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                   No hay tarifas.

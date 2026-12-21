@@ -13,6 +13,6 @@ public enum AuditTargetType {
     COUPON,
     PRODUCT,
     PRODUCT_VARIATION,
-    /** Un plan del servicio de correo de la plataforma (V49); no es de ninguna tienda. */
+    /** Un plan del servicio de correo de la plataforma (V56); no es de ninguna tienda. */
     MAIL_PLAN
 }

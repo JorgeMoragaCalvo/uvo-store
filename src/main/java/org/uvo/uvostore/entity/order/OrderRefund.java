@@ -56,7 +56,7 @@ public class OrderRefund {
     private BigDecimal amount;
 
     /**
-     * S7 (V46). Las líneas que el panel pidió devolver, guardadas con la intención para crear la reversa cuando el
+     * S7 (V53). Las líneas que el panel pidió devolver, guardadas con la intención para crear la reversa cuando el
      * reembolso se confirme. Nulo en un reembolso solo por monto.
      */
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)

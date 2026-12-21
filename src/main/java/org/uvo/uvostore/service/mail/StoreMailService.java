@@ -29,7 +29,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * V49. «Correo» en el panel de la tienda: con qué servicio salen sus correos a los compradores, y el plan del servicio
+ * V56. «Correo» en el panel de la tienda: con qué servicio salen sus correos a los compradores, y el plan del servicio
  * de la plataforma si lo contrata. Toda tienda parte sin servicio ({@code NONE}).
  */
 @Service
@@ -174,7 +174,7 @@ public class StoreMailService {
                     }
                     s.setEndsAt(now);
                 });
-        // El índice parcial de V49 exige que la anterior deje de estar ACTIVE antes de insertar la nueva.
+        // El índice parcial de V56 exige que la anterior deje de estar ACTIVE antes de insertar la nueva.
         subscriptionRepository.flush();
 
         StoreMailSubscription subscription = new StoreMailSubscription();

@@ -3,10 +3,15 @@ package org.uvo.uvostore.platform;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.test.web.servlet.ResultActions;
+import org.uvo.uvostore.entity.catalog.Attribute;
+import org.uvo.uvostore.entity.catalog.SpecFilter;
 import org.uvo.uvostore.entity.security.Role;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.tenant.Store;
+import org.uvo.uvostore.repository.SpecFilterRepository;
 import org.uvo.uvostore.repository.StoreSettingsRepository;
+import org.uvo.uvostore.support.AuditRows;
 import org.uvo.uvostore.support.IntegrationTestSupport;
 
 import java.util.List;
@@ -32,6 +37,8 @@ class StoreOnboardingTest extends IntegrationTestSupport {
 
     @Autowired
     private StoreSettingsRepository storeSettingsRepository;
+    @Autowired
+    private SpecFilterRepository specFilterRepository;
 
     @Test
     void creatingAStoreRequiresTheCorrectPlatformKey() throws Exception {
@@ -420,6 +427,63 @@ class StoreOnboardingTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("POS_ENABLED")));
 
         assertThat(storeRepository.existsBySlug(slug)).isFalse();
+    }
+
+    // --- Etapa 4 por rubro: la tienda nace con los atributos y filtros de su rubro ---------------------------
+
+    @Test
+    void aStoreWithABusinessTypeStartsWithItsTemplate() throws Exception {
+        String slug = "onboard-rubro-" + nextSeq();
+        String response = onboardWithType(slug, "APPAREL")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.businessType").value("APPAREL"))
+                .andReturn().getResponse().getContentAsString();
+        long storeId = objectMapper.readTree(response).get("storeId").asLong();
+
+        assertThat(attributeRepository.findByStoreIdOrderByNameAsc(storeId)).extracting(Attribute::getName)
+                .containsExactly("Color", "Talla");
+        assertThat(attributeRepository.findByStoreIdAndSlug(storeId, "talla").orElseThrow().getValues()).hasSize(6);
+        assertThat(specFilterRepository.findByStoreIdOrderBySortOrderAsc(storeId)).extracting(SpecFilter::getName)
+                .containsExactly("Material");
+        assertThat(AuditRows.single(jdbcTemplate, storeId, "STORE_CREATE").json().path("businessType").asText())
+                .isEqualTo("APPAREL");
+
+        // Los beneficios son promesas al comprador: no los publica el alta.
+        assertThat(storeSettingsRepository.findByStoreId(storeId))
+                .hasValueSatisfying(s -> assertThat(s.getBenefit1Title()).isNull());
+    }
+
+    @Test
+    void aStoreWithoutABusinessTypeStartsEmpty() throws Exception {
+        // Como la da de alta un cliente de la API anterior a este campo.
+        String slug = "onboard-sin-rubro-" + nextSeq();
+        String response = mockMvc.perform(post("/api/platform/stores")
+                        .header("X-Platform-Key", platformKey)
+                        .contentType("application/json")
+                        .content(onboardingBody(slug, "", "Tienda sin rubro")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.businessType").value("OTHER"))
+                .andReturn().getResponse().getContentAsString();
+        long storeId = objectMapper.readTree(response).get("storeId").asLong();
+
+        assertThat(attributeRepository.findByStoreIdOrderByNameAsc(storeId)).isEmpty();
+        assertThat(specFilterRepository.findByStoreIdOrderBySortOrderAsc(storeId)).isEmpty();
+    }
+
+    @Test
+    void anUnknownBusinessTypeCreatesNothing() throws Exception {
+        String slug = "onboard-mal-rubro-" + nextSeq();
+        onboardWithType(slug, "PANADERIA").andExpect(status().isBadRequest());
+
+        assertThat(storeRepository.existsBySlug(slug)).isFalse();
+    }
+
+    private ResultActions onboardWithType(String slug, String businessType) throws Exception {
+        return mockMvc.perform(post("/api/platform/stores")
+                .header("X-Platform-Key", platformKey)
+                .contentType("application/json")
+                .content(onboardingBody(slug, "", "Tienda con rubro").replace("\"adminName\"",
+                        "\"businessType\": \"" + businessType + "\", \"adminName\"")));
     }
 
     /** El dueño de la tienda con ese nick. */

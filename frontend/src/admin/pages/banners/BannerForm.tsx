@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import adminApi from '@/admin/services/adminApi'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import { LoadFailedPage } from '@/admin/components/LoadFailed'
 
 interface FormState {
   title: string
@@ -58,6 +59,9 @@ export default function BannerForm() {
   const [currentImage, setCurrentImage] = useState<string | null>(null)
   const [currentMobileImage, setCurrentMobileImage] = useState<string | null>(null)
   const [loading, setLoading] = useState(isEdit)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -84,9 +88,18 @@ export default function BannerForm() {
         setCurrentImage(banner.image)
         setCurrentMobileImage(banner.mobileImage)
       })
-      .catch(() => toast.error('No se pudo cargar el banner'))
+      .catch(() => {
+        setLoadFailed(true)
+        toast.error('No se pudo cargar el banner')
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, attempt])
+
+  function retryLoad() {
+    setLoadFailed(false)
+    setLoading(true)
+    setAttempt((count) => count + 1)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -134,6 +147,18 @@ export default function BannerForm() {
 
   if (loading) {
     return <p className="text-muted-foreground">Cargando…</p>
+  }
+
+  if (loadFailed) {
+    return (
+      <LoadFailedPage
+        title="Editar banner"
+        message="No se pudo cargar el banner."
+        backLabel="Volver a los banners"
+        onBack={() => navigate('/admin/banners')}
+        onRetry={retryLoad}
+      />
+    )
   }
 
   return (

@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * V49. «Correo» en el panel de la tienda y su lado de plataforma: toda tienda parte sin servicio, el SMTP propio se
+ * V56. «Correo» en el panel de la tienda y su lado de plataforma: toda tienda parte sin servicio, el SMTP propio se
  * valida y su contraseña no sale, los planes los define la plataforma y una tienda los contrata.
  */
 class StoreMailApiTest extends IntegrationTestSupport {

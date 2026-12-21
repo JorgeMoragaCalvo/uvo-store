@@ -37,10 +37,12 @@ const talla: ProductVariationDto = {
   createdAt: '2026-12-01T10:00:00Z',
 }
 
+// Los vínculos los carga el editor de variantes y llegan por props (Etapa 1 por rubro).
+const linked = { 11: 901 }
+
 describe('PosVariantLinks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(adminApi.pos.variantLinks).mockResolvedValue([{ variationId: 11, posProductId: 901 }])
   })
 
   it('F4: edita el SKU y el precio de una variante vinculada en UvoPOS', async () => {
@@ -48,7 +50,7 @@ describe('PosVariantLinks', () => {
     vi.mocked(adminApi.pos.editVariant).mockResolvedValue({ lockedFields: [] })
     const onCommand = vi.fn()
     const user = userEvent.setup()
-    render(<PosVariantLinks productId={3} variations={[talla]} onCommand={onCommand} />)
+    render(<PosVariantLinks productId={3} variations={[talla]} links={linked} onLinksChange={vi.fn()} onCommand={onCommand} />)
 
     expect(await screen.findByRole('button', { name: /ajustar stock/i })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /editar en uvopos/i }))
@@ -63,7 +65,7 @@ describe('PosVariantLinks', () => {
 
   it('sin conexión v2 o sin permiso no ofrece editar ni ajustar', async () => {
     vi.mocked(adminApi.pos.variantCommands).mockResolvedValue([{ variationId: 11, canEdit: false, canAdjustStock: false }])
-    render(<PosVariantLinks productId={3} variations={[talla]} />)
+    render(<PosVariantLinks productId={3} variations={[talla]} links={linked} onLinksChange={vi.fn()} />)
 
     expect(await screen.findByRole('button', { name: /desvincular/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /editar en uvopos/i })).not.toBeInTheDocument()

@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * S7 (V46). La parte de una venta que se deshizo: un reembolso que devuelve productos o envío, o la cancelación de una
+ * S7 (V53). La parte de una venta que se deshizo: un reembolso que devuelve productos o envío, o la cancelación de una
  * orden cobrada. Es la fuente de «lo que queda por devolver» de cada línea, y de la reversa que se le manda al POS
  * (contrato v2 §9).
  */

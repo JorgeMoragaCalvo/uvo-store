@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import LoadFailed from '@/admin/components/LoadFailed'
 import adminApi from '@/admin/services/adminApi'
 import type { BankTransferUpdate, TransferInstitutionGroup } from '@/admin/types/admin'
 import type { BankAccountType, BankTransfer } from '@/types/api'
@@ -49,6 +50,9 @@ function choiceFor(bankName: string, groups: TransferInstitutionGroup[]): string
  */
 export default function BankTransferCard() {
   const [form, setForm] = useState<BankTransferUpdate | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Sube con «Reintentar».
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // null: la lista no cargó y el banco se escribe como antes.
   const [groups, setGroups] = useState<TransferInstitutionGroup[] | null>(null)
@@ -73,10 +77,33 @@ export default function BankTransferCard() {
         setGroups(list)
         apply(dto, list)
       })
-      .catch(() => toast.error('No se pudo cargar la transferencia bancaria'))
-  }, [])
+      .catch(() => {
+        toast.error('No se pudo cargar la transferencia bancaria')
+        setFailed(true)
+      })
+  }, [attempt])
 
-  if (!form) return null
+  function retry() {
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
+
+  if (!form) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Transferencia bancaria</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {failed ? (
+            <LoadFailed message="No se pudo cargar la transferencia bancaria." onRetry={retry} />
+          ) : (
+            <p className="text-muted-foreground">Cargando…</p>
+          )}
+        </CardContent>
+      </Card>
+    )
+  }
 
   function set<K extends keyof BankTransferUpdate>(key: K, value: BankTransferUpdate[K]) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev))
