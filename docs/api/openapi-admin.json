@@ -3502,6 +3502,9 @@
       },
       "StoreMailDto" : {
         "properties" : {
+          "freeService" : {
+            "$ref" : "#/components/schemas/StoreStatus"
+          },
           "fromEmail" : {
             "type" : "string"
           },
@@ -3887,6 +3890,31 @@
           },
           "withdrawalRightExcluded" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "StoreStatus" : {
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "excluded" : {
+            "type" : "boolean"
+          },
+          "limitReached" : {
+            "type" : "boolean"
+          },
+          "monthlyLimit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "usedThisMonth" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"

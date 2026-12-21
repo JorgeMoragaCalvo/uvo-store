@@ -14,6 +14,15 @@ vi.mock('@/admin/services/adminApi', () => ({
   },
 }))
 
+const FREE_OFF = {
+  enabled: false,
+  available: false,
+  excluded: false,
+  monthlyLimit: 300,
+  usedThisMonth: 0,
+  limitReached: false,
+}
+
 const PLAN = { id: 4, code: 'basico', name: 'Básico', monthlyQuota: 500, monthlyPrice: 4990, active: true }
 
 function mail(overrides: Partial<StoreMail> = {}): StoreMail {
@@ -35,6 +44,7 @@ function mail(overrides: Partial<StoreMail> = {}): StoreMail {
     plans: [PLAN],
     platformAvailable: true,
     localRelayAllowed: false,
+    freeService: FREE_OFF,
     ...overrides,
   }
 }
@@ -58,6 +68,37 @@ describe('MailSettings', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('no tiene servicio de correo')
     expect(screen.getByRole('button', { name: 'Enviarme un correo de prueba' })).toBeDisabled()
+  })
+
+  it('con el correo gratuito encendido, la tienda sin servicio lo usa y puede probarlo', async () => {
+    vi.mocked(adminApi.mail.get).mockResolvedValue(
+      mail({ freeService: { ...FREE_OFF, enabled: true, available: true, usedThisMonth: 12 } }),
+    )
+    render(<MailSettings />)
+
+    expect(await screen.findByLabelText(/Servicio gratuito de la plataforma/)).toBeChecked()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/12 de 300 correos/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviarme un correo de prueba' })).toBeEnabled()
+  })
+
+  it('avisa cuando la tienda llegó al límite gratuito del mes', async () => {
+    vi.mocked(adminApi.mail.get).mockResolvedValue(
+      mail({ freeService: { ...FREE_OFF, enabled: true, available: true, usedThisMonth: 300, limitReached: true } }),
+    )
+    render(<MailSettings />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Llegaste al límite de 300 correos gratuitos')
+  })
+
+  it('avisa cuando la plataforma excluyó a la tienda del correo gratuito', async () => {
+    vi.mocked(adminApi.mail.get).mockResolvedValue(
+      mail({ freeService: { ...FREE_OFF, enabled: true, excluded: true } }),
+    )
+    render(<MailSettings />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('desactivó el servicio de correo gratuito')
+    expect(screen.getByLabelText(/Sin servicio de correo/)).toBeChecked()
   })
 
   it('guarda el SMTP propio sin rellenar la contraseña guardada', async () => {

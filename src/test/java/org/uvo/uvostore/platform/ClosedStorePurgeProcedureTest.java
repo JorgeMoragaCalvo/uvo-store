@@ -351,6 +351,8 @@ class ClosedStorePurgeProcedureTest {
         jdbc.update("INSERT INTO store_mail_subscriptions (store_id, plan_id, plan_name, monthly_quota, monthly_price, "
                 + "status, started_at) VALUES (?, ?, 'Purga', 10, 0, 'ACTIVE', now())", id, planId);
         jdbc.update("INSERT INTO store_mail_usage (store_id, period, sent_count) VALUES (?, '2026-12', 3)", id);
+        // V65. Excluida del correo gratuito de la plataforma.
+        jdbc.update("INSERT INTO store_mail_free_exclusions (store_id, excluded_at, reason) VALUES (?, now(), 'Purga')", id);
 
         // La auditoría la escriben la suspensión y el cierre, después.
         assertThat(storeTables()).filteredOn(table -> !table.equals("audit_events")).allSatisfy(table -> assertThat(

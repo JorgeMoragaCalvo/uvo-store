@@ -14,5 +14,7 @@ public enum AuditTargetType {
     PRODUCT,
     PRODUCT_VARIATION,
     /** Un plan del servicio de correo de la plataforma (V56); no es de ninguna tienda. */
-    MAIL_PLAN
+    MAIL_PLAN,
+    /** V65. La configuración del correo gratuito de la plataforma; tampoco es de una tienda. */
+    MAIL_FREE_SERVICE
 }

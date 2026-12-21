@@ -1653,6 +1653,30 @@ and the sale document) go through the service the store picks in **«Correo»** 
   `{domain, verified}` (it publishes SPF/DKIM; this app doesn't check DNS). Only the store's own domain or a subdomain
   is accepted, so a typo can't make a store sign as another. Otherwise it signs with `MAIL_FROM` and the store's name,
   with Reply-To the store's address.
+- **V65 — the platform's free mail.** A third way to send, besides the store's own SMTP and a paid plan. ROOT turns it
+  on and off for **every** store from FrontPOS (Configuración Global → «Correo gratuito de tiendas web»), which calls
+  AlfozAPI's `/api/v1/ecommerce-plataforma/correo-gratuito`, which calls this platform API. There's no end date: it
+  lasts until ROOT turns it off. All its state lives here (`FreeMailService`, plain SQL), AlfozAPI keeps none.
+  - **Who uses it:** a store whose mode is `NONE` (or with no `store_mail_settings` row). Own SMTP and a plan always win,
+    so the mode enum didn't change: `NONE` now means "no service of its own". Off, or with the store excluded, `NONE`
+    behaves as before (`SKIPPED`, `NOT_CONFIGURED`).
+  - **Monthly cut-off per store:** `platform_mail_free_service.monthly_limit` (one row, default 300), counted in
+    `store_mail_usage.free_sent_count`, apart from a plan's `sent_count`, with the same conditional UPDATE (`claimFree`,
+    `releaseFree` on a failed send). At the limit the e-mail is `UNAVAILABLE`, so it ends `FAILED` in «Envíos fallidos»
+    and can be retried; next month the count starts over.
+  - **Exclusion:** `store_mail_free_exclusions` (store id, who, reason) takes a store out until ROOT includes it again.
+  - **Sent as** the platform address (or the verified sender domain), with the store's name. Reply-To is the store's
+    «Correo» reply-to or from, else `store_settings.contact_email`.
+  - **Platform API:** `GET /api/platform/mail/free-service[?period=]` (config plus every open store with its mode,
+    exclusion and free sends that month), `PUT /api/platform/mail/free-service` `{enabled, monthlyLimit}` (absent =
+    unchanged, a repeat is a no-op), `PUT|DELETE /api/platform/stores/{id}/mail-free-exclusion` `{reason}`.
+    Audit: `MAIL_FREE_SERVICE_UPDATE` (target `MAIL_FREE_SERVICE`, no store, like `MAIL_PLAN`) and
+    `MAIL_FREE_EXCLUSION_UPDATE` (target `STORE`).
+  - **Panel:** `StoreMailDto.freeService` (`enabled`, `available`, `excluded`, `monthlyLimit`, `usedThisMonth`,
+    `limitReached`). With it available, «Correo» shows the `NONE` option as «Servicio gratuito de la plataforma» and the
+    month's count, warns at the limit, and allows the test e-mail.
+  - Tests: `mail/FreeMailTest`, the free cases in `MailSettings.test.tsx`; in AlfozAPI
+    `EcommerceCorreoGratuitoServiceTest` and the GET/DELETE case of `HttpEcommercePlataformaTransporteTest`.
 - **Access e-mails don't change:** admin invitations and password resets still go through `EmailService` and the platform
   SMTP — they belong to the platform and the owner of a new store needs them before configuring anything.
 - **The sale document e-mail** (contract open point 5, resolved: the store sends it). `PosSaleDocumentService` enqueues a
@@ -1921,6 +1945,8 @@ DELETE FROM bank_transfer_settings WHERE store_id IN (SELECT id FROM purge_store
 DELETE FROM store_mail_usage WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_mail_subscriptions WHERE store_id IN (SELECT id FROM purge_store);
 DELETE FROM store_mail_settings WHERE store_id IN (SELECT id FROM purge_store);
+-- V65: la exclusión del correo gratuito de la plataforma.
+DELETE FROM store_mail_free_exclusions WHERE store_id IN (SELECT id FROM purge_store);
 -- IMP-08 (V38): the POS nonces are keyed by key_id, so they go before the connection; deleting the connection
 -- cascades pos_connection_keys.
 DELETE FROM pos_webhook_receipts WHERE key_id IN (
@@ -1986,7 +2012,7 @@ spread across the lines so they add up to the order; with tax-inclusive prices t
 the IVA is contained, not added), V36 the access e-mails in the outbox (IMP-06: `outbox_messages.store_id`,
 nullable `order_id`, `user_id` + `token_hash`, the "order XOR user" CHECK), V37 `bank_transfer_settings` (IMP-07: the
 manual payment as a bank transfer, plus `BANK_TRANSFER_UPDATE` in the audit CHECK). V56 the store mail service (`mail_plans`, `store_mail_settings`, `store_mail_subscriptions`,
-`store_mail_usage`, the `SALE_DOCUMENT_EMAIL` outbox type and four audit actions). Migration comments must stay WIN1252-encodable (no `−` or `Σ`): the local
+`store_mail_usage`, the `SALE_DOCUMENT_EMAIL` outbox type and four audit actions). V65 the platform's free mail (`platform_mail_free_service`, `store_mail_free_exclusions`, `store_mail_usage.free_sent_count`, two audit actions). Migration comments must stay WIN1252-encodable (no `−` or `Σ`): the local
 database's client encoding rejects them and Flyway fails.
 `spring.jpa.hibernate.ddl-auto=validate`, so any entity change must be paired with a new Flyway
 migration — **never edit an already-applied one**, add the next number (`V24__...sql`).

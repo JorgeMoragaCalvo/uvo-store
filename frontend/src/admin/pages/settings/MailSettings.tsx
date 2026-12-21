@@ -159,6 +159,21 @@ export default function MailSettings() {
     ? [...SECURITY, { value: 'NONE', label: 'Sin cifrar (solo pruebas)' }]
     : SECURITY
   const savedMode = mail.mode
+  // V65. Sin servicio propio, la tienda usa el correo gratuito de la plataforma si está disponible para ella.
+  const free = mail.freeService
+  const freeAvailable = free?.available === true
+  const count = (value: number) => value.toLocaleString('es-CL')
+  const modes = MODES.map((mode) =>
+    mode.value === 'NONE' && freeAvailable
+      ? {
+          ...mode,
+          label: 'Servicio gratuito de la plataforma',
+          description:
+            `Sin costo mientras la plataforma lo ofrezca: hasta ${count(free.monthlyLimit)} correos al mes. ` +
+            'Responden al correo de contacto de tu tienda.',
+        }
+      : mode,
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -169,10 +184,28 @@ export default function MailSettings() {
         </p>
       </div>
 
-      {savedMode === 'NONE' && (
+      {savedMode === 'NONE' && !freeAvailable && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          Tu tienda no tiene servicio de correo: tus compradores no reciben el aviso del pedido, la confirmación del
-          pago ni la boleta. Configura tu propio servidor o contrata un plan de la plataforma.
+          {free?.excluded
+            ? 'La plataforma desactivó el servicio de correo gratuito para tu tienda. '
+            : 'Tu tienda no tiene servicio de correo. '}
+          Tus compradores no reciben el aviso del pedido, la confirmación del pago ni la boleta. Configura tu propio
+          servidor o contrata un plan de la plataforma.
+        </div>
+      )}
+
+      {savedMode === 'NONE' && freeAvailable && free.limitReached && (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          Llegaste al límite de {count(free.monthlyLimit)} correos gratuitos de este mes: los correos que siguen
+          quedan en «Envíos fallidos» hasta el mes siguiente. Para no esperar, configura tu propio servidor o contrata
+          un plan.
+        </div>
+      )}
+
+      {savedMode === 'NONE' && freeAvailable && !free.limitReached && (
+        <div className="rounded-lg border bg-muted/40 p-4 text-sm">
+          Tus correos salen por el servicio gratuito de la plataforma. Este mes ({mail.period}):{' '}
+          {count(free.usedThisMonth)} de {count(free.monthlyLimit)} correos.
         </div>
       )}
 
@@ -184,7 +217,7 @@ export default function MailSettings() {
         <CardContent className="flex flex-col gap-6">
           <fieldset className="flex flex-col gap-3" disabled={!canManage}>
             <legend className="sr-only">Servicio de correo</legend>
-            {MODES.map((mode) => (
+            {modes.map((mode) => (
               <label key={mode.value} className="flex items-start gap-3 rounded-lg border p-3">
                 <input
                   type="radio"
@@ -270,7 +303,7 @@ export default function MailSettings() {
               <Button onClick={handleSave} disabled={saving}>
                 {saving ? 'Guardando…' : 'Guardar'}
               </Button>
-              <Button variant="outline" onClick={handleTest} disabled={testing || savedMode === 'NONE'}>
+              <Button variant="outline" onClick={handleTest} disabled={testing || (savedMode === 'NONE' && !freeAvailable)}>
                 {testing ? 'Enviando…' : 'Enviarme un correo de prueba'}
               </Button>
             </div>
