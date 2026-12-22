@@ -18,6 +18,7 @@ import org.uvo.uvostore.entity.tenant.Store;
 import org.uvo.uvostore.repository.OutboxMessageRepository;
 import org.uvo.uvostore.repository.StoreRepository;
 import org.uvo.uvostore.repository.UserRepository;
+import org.uvo.uvostore.service.BusinessException;
 import org.uvo.uvostore.service.platform.StoreOnboardingCommand;
 import org.uvo.uvostore.service.platform.StoreOnboardingResponse;
 import org.uvo.uvostore.service.platform.StoreOnboardingService;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -204,6 +206,106 @@ class StoreOnboardingCommitTest {
             releaseA.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("Adopción: dos empresas a la vez sobre la misma tienda, la segunda espera la fila y no la conecta")
+    void twoCompaniesAdoptingTheSameStoreConnectOnlyOne() throws Exception {
+        // El cerrojo del alta es por empresa, así que dos empresas distintas no se esperarían entre sí: sin el bloqueo
+        // de la fila de la tienda, las dos verían «sin conexión» y la tienda quedaría con dos.
+        StoreOnboardingResponse existing = onboarding.createStore(operatorAlta());
+        StoreOnboardingCommand adoptA = adoption(existing);
+        StoreOnboardingCommand adoptB = adoption(existing);
+        CountDownLatch adoptedInA = new CountDownLatch(1);
+        CountDownLatch releaseA = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<StoreOnboardingResponse> first = executor.submit(() ->
+                    new TransactionTemplate(transactionManager).execute(status -> {
+                        StoreOnboardingResponse response = onboarding.createStore(adoptA);
+                        adoptedInA.countDown();
+                        awaitQuietly(releaseA);
+                        return response;
+                    }));
+            assertThat(adoptedInA.await(30, TimeUnit.SECONDS)).isTrue();
+
+            Future<StoreOnboardingResponse> second = executor.submit(() -> onboarding.createStore(adoptB));
+            boolean secondWaitedForTheRow = eventually(Duration.ofSeconds(10), () -> jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')",
+                    Integer.class) > 0);
+
+            releaseA.countDown();
+            StoreOnboardingResponse a = first.get(30, TimeUnit.SECONDS);
+            ExecutionException rejected = org.junit.jupiter.api.Assertions.assertThrows(ExecutionException.class,
+                    () -> second.get(30, TimeUnit.SECONDS));
+
+            assertThat(secondWaitedForTheRow).isTrue();
+            assertThat(a.created()).isFalse();
+            assertThat(a.storeId()).isEqualTo(existing.storeId());
+            assertThat(rejected.getCause()).isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("ya está conectada a otra empresa");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pos_connections WHERE store_id = ?", Integer.class,
+                    existing.storeId())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT company_id FROM pos_connections WHERE store_id = ?", Long.class,
+                    existing.storeId())).isEqualTo(adoptA.pos().companyId());
+        } finally {
+            releaseA.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Adopción: si falla a mitad (un key_id ya usado), no queda conexión, ni ajuste, ni auditoría")
+    void aFailedAdoptionLeavesNothingBehind() {
+        // Las comprobaciones de adopt van antes de escribir, pero la instalación de una llave puede fallar después de
+        // guardar la conexión: la transacción entera tiene que deshacerse.
+        StoreOnboardingResponse other = onboarding.createStore(alta());
+        StoreOnboardingResponse existing = onboarding.createStore(operatorAlta());
+        StoreOnboardingCommand clash = adoption(existing);
+        String usedKeyId = jdbc.queryForObject("SELECT k.key_id FROM pos_connection_keys k JOIN pos_connections c "
+                + "ON c.id = k.connection_id WHERE c.store_id = ? AND k.direction = 'OUTBOUND'", String.class,
+                other.storeId());
+        StoreOnboardingCommand.PosLink pos = clash.pos();
+        StoreOnboardingCommand withUsedKey = new StoreOnboardingCommand(clash.slug(), clash.domain(), clash.storeName(),
+                clash.adminName(), clash.adminEmail(), null,
+                new StoreOnboardingCommand.PosLink(pos.companyId(), pos.companyName(), pos.apiUrl(), usedKeyId,
+                        pos.outboundSecret(), pos.inboundKeyId(), pos.inboundSecret()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> onboarding.createStore(withUsedKey))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("ya se usó");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pos_connections WHERE store_id = ?", Integer.class,
+                existing.storeId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pos_connections WHERE company_id = ?", Integer.class,
+                pos.companyId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM settings WHERE store_id = ? "
+                + "AND key IN ('pos_sync_enabled', 'pos_api_url')", Integer.class, existing.storeId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE store_id = ? "
+                + "AND details->>'origin' = 'POS_ADOPT'", Integer.class, existing.storeId())).isZero();
+        // Y la llave de la otra tienda sigue siendo suya.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pos_connection_keys k JOIN pos_connections c "
+                + "ON c.id = k.connection_id WHERE k.key_id = ? AND c.store_id = ?", Integer.class, usedKeyId,
+                other.storeId())).isEqualTo(1);
+    }
+
+    /** El alta del panel de dominios: sin bloque {@code pos}, con dueño invitado. */
+    private StoreOnboardingCommand operatorAlta() {
+        long seq = System.nanoTime();
+        String slug = "adopt-commit-" + seq;
+        slugs.add(slug);
+        return new StoreOnboardingCommand(slug, null, "Tienda del panel", "Dueño", "dueno-" + seq + "@test.local",
+                null, null);
+    }
+
+    /** La adopción de {@code existing} por una empresa nueva, con el correo de su dueño. */
+    private StoreOnboardingCommand adoption(StoreOnboardingResponse existing) {
+        long seq = System.nanoTime();
+        long companyId = 760_000_000_000L + seq % 1_000_000_000L;
+        return new StoreOnboardingCommand(existing.slug(), null, "Nombre del POS", "Dueño", existing.adminEmail(), null,
+                new StoreOnboardingCommand.PosLink(companyId, "Empresa adoptante", "http://pos.internal/api",
+                        "out-" + companyId, org.uvo.uvostore.support.PosSigning.secret("out-" + companyId),
+                        "in-" + companyId, org.uvo.uvostore.support.PosSigning.secret("in-" + companyId)));
     }
 
     private StoreOnboardingCommand alta() {

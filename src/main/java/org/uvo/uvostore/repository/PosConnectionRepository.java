@@ -25,6 +25,13 @@ public interface PosConnectionRepository extends JpaRepository<PosConnection, Lo
     boolean existsActiveForStore(@Param("storeId") Long storeId);
 
     /**
+     * Si la tienda tiene alguna conexión, activa o no, de cualquier empresa. La adopción del alta con {@code pos} solo
+     * conecta una tienda que no tiene ninguna: una existente se maneja por su estado y sus llaves, nunca se reemplaza.
+     */
+    @Query("select count(c) > 0 from PosConnection c where c.store.id = :storeId")
+    boolean existsByStoreId(@Param("storeId") Long storeId);
+
+    /**
      * POS-4. Las conexiones activas de todas las tiendas, para la conciliación programada. Con la tienda, porque
      * el job la necesita fuera de toda sesión para preguntar si la integración está encendida.
      *

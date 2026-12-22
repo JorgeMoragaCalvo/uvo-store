@@ -1,5 +1,7 @@
 package org.uvo.uvostore.service.platform;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,10 @@ import java.util.Set;
 // POS-6: the UvoPOS backend calls this too, when a company activates the e-commerce module, with the
 // `pos` block — and then the same step creates the PosConnection with the secrets the POS generated.
 // In both cases the owner is invited: nobody chooses someone else's password anymore.
+//
+// Adoption: with the `pos` block, a nick that belongs to an existing store with no POS connection is
+// connected instead of rejected, provided adminEmail is its owner's — see adopt(). Without `pos`, a
+// taken nick is still "Ese nick ya está en uso".
 @Service
 public class StoreOnboardingServiceImpl implements StoreOnboardingService {
 
@@ -61,6 +67,11 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
      * ({@code AdvisoryLock}), así que no puede chocar con ellos.
      */
     static final int ONBOARDING_LOCK_CLASS = 7312;
+
+    /** El {@code origin} de la fila {@code STORE_CREATE} de una adopción, junto a {@code OPERATOR} y {@code POS}. */
+    static final String ORIGIN_POS_ADOPT = "POS_ADOPT";
+
+    private static final Logger log = LoggerFactory.getLogger(StoreOnboardingServiceImpl.class);
 
     private final StoreRepository storeRepository;
     private final UserRepository userRepository;
@@ -117,6 +128,13 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
             Optional<PosConnection> existing = posConnectionRepository.findByCompanyId(pos.companyId());
             if (existing.isPresent()) {
                 return replay(existing.get(), slug, command);
+            }
+            // Adopción: el nick es de una tienda que ya existe (creada desde el panel de dominios, sin POS). Solo por
+            // el id, sin cargar la entidad: adopt la lee con su fila bloqueada, y una instancia ya cargada en la
+            // sesión volvería de esa consulta sin refrescar (la trampa de F03).
+            Optional<Long> taken = storeRepository.findIdBySlug(slug);
+            if (taken.isPresent()) {
+                return adopt(taken.get(), command);
             }
         }
 
@@ -261,9 +279,128 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
     }
 
     /**
+     * Conecta al POS una tienda que ya existía sin él: la que se creó desde el panel de dominios y cuya empresa activa
+     * después la tienda web desde UvoPOS. El alta con {@code pos} llega con el nick de esa tienda, y en vez de
+     * rechazarlo («Ese nick ya está en uso») la conecta, si quien la pide demuestra tener derecho sobre ella.
+     *
+     * <p><b>La prueba es el correo del dueño</b> ({@code stores.owner_user_id}): el {@code adminEmail} del alta tiene
+     * que ser el suyo, sin distinguir mayúsculas. Es una decisión del responsable de la plataforma; no se relaja. Se
+     * comprueba <b>antes</b> de decir nada más de la tienda, para que una empresa sin derecho sobre ella no se entere
+     * de si ya está conectada a otra. El dueño además tiene que estar activo y ser de esta tienda: una cuenta
+     * desactivada no prueba nada (puede ser justo la que se quiso dejar fuera), y su acceso se recupera aparte
+     * ({@code POST /api/platform/stores/{id}/owner/access-recovery}).
+     *
+     * <p>Las condiciones, en orden: la tienda no está cerrada; el correo es el del dueño activo; la tienda no tiene
+     * ninguna conexión con el POS (activa o no, de cualquier empresa: una conexión que ya existe se maneja por
+     * {@code PUT …/pos-connection} y {@code POST …/pos-keys}, nunca reemplazándola aquí); y el dominio del alta viene
+     * vacío o es el de la tienda. Una tienda suspendida se conecta igual y sigue suspendida: la respuesta lo dice, como
+     * en {@link #replay}, y reactivarla es otra llamada.
+     *
+     * <p><b>Solo conecta.</b> No toca el nombre, el dominio ni su verificación, el dueño ni su contraseña, la plantilla
+     * de negocio ni el catálogo, y no emite invitación: el dueño ya tiene su cuenta. Con el catálogo que la tienda ya
+     * tenga, el POS empareja por el asistente de vinculación ({@code /api/sync/v2/catalog} y {@code /links}).
+     *
+     * <p><b>Concurrencia.</b> El cerrojo de {@link #createStore} es por empresa: dos empresas distintas adoptando la
+     * misma tienda a la vez no se esperarían, verían las dos «sin conexión» y la tienda quedaría con dos
+     * ({@code pos_connections.store_id} no es único). Por eso la tienda se lee con su fila bloqueada
+     * ({@link StoreRepository#findLockedById}): la segunda espera a la primera y ve su conexión. El orden de los
+     * cerrojos es siempre empresa → tienda, y nada toma el de una empresa teniendo el de una tienda.
+     *
+     * <p>Un reintento de AlfozAPI después de adoptar entra por {@link #replay}: la empresa ya tiene conexión, y se
+     * compara el nick, el correo del dueño y las llaves. No escribe nada ni deja otra fila de auditoría.
+     */
+    private StoreOnboardingResponse adopt(Long storeId, StoreOnboardingCommand command) {
+        StoreOnboardingCommand.PosLink pos = command.pos();
+        Store store = storeRepository.findLockedById(storeId)
+                // Solo si se purgó entre las dos lecturas: el nick deja de existir, y el POS reintenta.
+                .orElseThrow(() -> new BusinessException("La tienda " + command.slug().trim() + " ya no existe."));
+        String slug = store.getSlug();
+
+        if (store.isClosed()) {
+            // El mismo mensaje que las demás operaciones de plataforma sobre una tienda cerrada.
+            rejectAdoption(store, pos, "CLOSED");
+            requireNotClosed(store);
+        }
+        User owner = ownerOf(store);
+        String requested = command.adminEmail() == null ? "" : command.adminEmail().trim();
+        if (owner == null || owner.getEmail() == null || !owner.getEmail().trim().equalsIgnoreCase(requested)) {
+            // El mensaje no repite ningún correo: ni el que llegó ni, sobre todo, el del dueño.
+            throw rejectAdoption(store, pos, owner == null ? "NO_OWNER" : "OWNER_EMAIL_MISMATCH",
+                    "El correo del administrador no es el del dueño de la tienda " + slug + ".");
+        }
+        if (!owner.isActive()) {
+            throw rejectAdoption(store, pos, "OWNER_INACTIVE",
+                    "El dueño de la tienda " + slug + " está desactivado: recupera su acceso antes de conectarla.");
+        }
+        if (posConnectionRepository.existsByStoreId(store.getId())) {
+            throw rejectAdoption(store, pos, "ALREADY_CONNECTED",
+                    "La tienda " + slug + " ya está conectada a otra empresa del POS.");
+        }
+        String domain = normalizeDomain(command.domain());
+        if (domain != null && !domain.equals(normalizeDomain(store.getDomain()))) {
+            throw rejectAdoption(store, pos, "DOMAIN_MISMATCH",
+                    "La tienda " + slug + " usa otro dominio; deja el dominio vacío para conectarla.");
+        }
+
+        String previousSync = settingRepository
+                .findByStoreIdAndSettingKey(store.getId(), PosIntegrationPolicy.STORE_SETTING_KEY)
+                .map(Setting::getValue).orElse(null);
+        connect(store, pos);
+
+        // PROD-18. La misma acción que el alta (STORE_CREATE no necesita migración: su CHECK ya la admite), con el
+        // origen que la distingue. Del bloque pos, la empresa y el contrato: ni llaves, ni secretos, ni la URL.
+        auditTrail.record(AuditEntry.of(AuditAction.STORE_CREATE, AuditTargetType.STORE, store.getId())
+                .forStore(store.getId())
+                .details(AuditDiff.create()
+                        .with("slug", slug)
+                        .with("origin", ORIGIN_POS_ADOPT)
+                        .with("ownerUserId", owner.getId())
+                        .with("storeStatus", store.getStatus())
+                        .with("posCompanyId", pos.companyId())
+                        .with("posContract", pos.contract())
+                        .value("posSyncEnabled", previousSync, "true")));
+        log.info("Tienda {} (id {}) conectada a la empresa {} del POS por adopción; estado {}",
+                slug, store.getId(), pos.companyId(), store.getStatus());
+        return toResponse(store, owner, false);
+    }
+
+    /**
+     * El dueño de la tienda, solo si es una cuenta de esa misma tienda. {@code owner_user_id} no tiene clave foránea
+     * que lo ate a la tienda, así que se comprueba en vez de suponerlo.
+     */
+    private User ownerOf(Store store) {
+        if (store.getOwnerUserId() == null) {
+            return null;
+        }
+        return userRepository.findById(store.getOwnerUserId())
+                .filter(user -> user.getStore() != null && store.getId().equals(user.getStore().getId()))
+                .orElse(null);
+    }
+
+    /**
+     * Un rechazo de adopción deja una línea {@code WARN} con un código fijo, sin correos ni secretos: varios
+     * {@code OWNER_EMAIL_MISMATCH} seguidos sobre una tienda son alguien probando correos. No queda en la auditoría,
+     * que va en la transacción del alta y se deshace con el rechazo.
+     */
+    private static BusinessException rejectAdoption(Store store, StoreOnboardingCommand.PosLink pos, String reason,
+                                             String message) {
+        rejectAdoption(store, pos, reason);
+        return new BusinessException(message);
+    }
+
+    private static void rejectAdoption(Store store, StoreOnboardingCommand.PosLink pos, String reason) {
+        log.warn("Adopción de la tienda {} (id {}) por la empresa {} del POS rechazada: {}",
+                store.getSlug(), store.getId(), pos.companyId(), reason);
+    }
+
+    /**
      * POS-6. La conexión con el POS, con los secretos que generó el POS (los cifra {@code EncryptedStringConverter}
      * al guardar), y los dos ajustes que la hacen operativa: {@code pos_sync_enabled}, sin el cual
      * {@code PosIntegrationPolicy} trata la tienda como apagada, y {@code pos_api_url}, que muestra el panel.
+     *
+     * <p>Los dos ajustes se crean o se actualizan, no se insertan a ciegas: una tienda adoptada ya puede tenerlos
+     * ({@code SettingsServiceImpl} los escribe en cada guardado de «Ajustes generales», con
+     * {@code pos_sync_enabled=false}), y {@code settings} es {@code UNIQUE (store_id, key)}.
      */
     private void connect(Store store, StoreOnboardingCommand.PosLink pos) {
         PosConnection connection = new PosConnection();
@@ -285,8 +422,8 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         posKeys.install(saved, PosConnectionKey.Direction.OUTBOUND, pos.outboundKeyId(), pos.outboundSecret());
         posKeys.install(saved, PosConnectionKey.Direction.INBOUND, pos.inboundKeyId(), pos.inboundSecret());
 
-        seedSetting(store, PosIntegrationPolicy.STORE_SETTING_KEY, "true");
-        seedSetting(store, POS_API_URL_KEY, pos.apiUrl());
+        putSetting(store, PosIntegrationPolicy.STORE_SETTING_KEY, "true");
+        putSetting(store, POS_API_URL_KEY, pos.apiUrl());
     }
 
     @Override
@@ -406,6 +543,18 @@ public class StoreOnboardingServiceImpl implements StoreOnboardingService {
         Setting setting = new Setting();
         setting.setStore(store);
         setting.setSettingKey(key);
+        setting.setValue(value);
+        settingRepository.save(setting);
+    }
+
+    /** Una fila de {@code settings} creada o, si la tienda ya la tenía, con el valor nuevo. */
+    private void putSetting(Store store, String key, String value) {
+        Setting setting = settingRepository.findByStoreIdAndSettingKey(store.getId(), key).orElseGet(() -> {
+            Setting created = new Setting();
+            created.setStore(store);
+            created.setSettingKey(key);
+            return created;
+        });
         setting.setValue(value);
         settingRepository.save(setting);
     }

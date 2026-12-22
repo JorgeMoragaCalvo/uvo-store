@@ -30,6 +30,23 @@ public class StoreOnboardingController {
 
     // POS-6: lo llama también el backend de UvoPOS al activar el módulo, con el bloque `pos`. Es idempotente
     // por la empresa del POS: un reintento devuelve la tienda que ya existe, con created=false.
+    @io.swagger.v3.oas.annotations.Operation(summary = "Crea una tienda, o conecta al POS una que ya existe",
+            description = """
+                    Sin el bloque `pos` (el panel de dominios), crea la tienda e invita a su dueño; un nick que ya \
+                    existe responde 400 «Ese nick ya está en uso».
+
+                    Con el bloque `pos` (UvoPOS al activar el módulo de tienda web), crea la tienda y su conexión \
+                    con el POS en el mismo paso. Es idempotente por `pos.companyId`: un reintento con el mismo nick, \
+                    el mismo correo del dueño y las mismas llaves devuelve la tienda con `created=false`, y uno con \
+                    otros datos responde 400.
+
+                    **Adopción.** Con el bloque `pos`, un nick existente cuya tienda no tiene conexión con el POS y \
+                    cuyo dueño tiene el correo `adminEmail` (sin distinguir mayúsculas) se conecta en vez de \
+                    rechazarse, y responde `created=false`. Solo instala la conexión y sus llaves y enciende \
+                    `pos_sync_enabled`: no cambia el nombre, el dominio, el dueño ni el catálogo, ni envía \
+                    invitación. Responde 400 si la tienda está cerrada, si el correo no es el de su dueño activo, si \
+                    ya tiene alguna conexión con el POS o si `domain` no viene vacío ni es el de la tienda. Una \
+                    tienda suspendida se conecta y sigue suspendida (`status`).""")
     @PostMapping
     public StoreOnboardingResponse create(@Valid @RequestBody StoreOnboardingRequest request) {
         StoreOnboardingRequest.PosLinkRequest pos = request.pos();

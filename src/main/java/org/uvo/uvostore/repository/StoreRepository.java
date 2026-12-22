@@ -31,6 +31,13 @@ public interface StoreRepository extends JpaRepository<Store, Long>, JpaSpecific
     boolean existsByDomain(String domain);
 
     /**
+     * Solo el id, sin cargar la tienda en la sesión. La adopción del alta con {@code pos} la lee después con
+     * {@link #findLockedById}, y una instancia ya cargada volvería de esa consulta sin refrescar.
+     */
+    @Query("select s.id from Store s where s.slug = :slug")
+    Optional<Long> findIdBySlug(@Param("slug") String slug);
+
+    /**
      * PROD-23. La tienda con su fila bloqueada hasta el fin de la transacción ({@code for no key update} en
      * PostgreSQL). Cada cambio de estado pasa por aquí, para que una suspensión y un cierre simultáneos no se pisen ni
      * decidan sobre un estado que ya cambió.
