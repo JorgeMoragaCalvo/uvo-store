@@ -105,6 +105,46 @@ RESTRINGIDA sola, aunque el cliente esté al día.
 Seguir el procedimiento «Closing a store: export and purge» del `CLAUDE.md` de uvo-store-e con el `store_id` del
 correo al operador, y después registrar «Purga realizada» en FrontPOS (solo ROOT).
 
+## Activar la tienda web sobre una tienda que ya existe (adopción)
+
+**Sale de:** AlfozAPI, el paso de alta (`POST /api/platform/stores`) en la bitácora de salida de la empresa, con HTTP 400.
+
+**Qué significa:** la empresa activó la tienda web con el nick de una tienda que ya existe en la plataforma, creada antes
+desde el panel de dominios sin POS. La tienda la **conecta en vez de rechazarla** si se cumplen cuatro condiciones:
+
+- no está cerrada;
+- el correo del administrador que se envía es el del dueño de la tienda, sin distinguir mayúsculas, y ese dueño está
+  activo;
+- no tiene ninguna conexión con el POS, ni activa ni desactivada;
+- el dominio que se envía está vacío o es el mismo de la tienda.
+
+Si se cumplen, responde `created: false` y no toca nada más: ni nombre, ni dominio, ni dueño, ni contraseña, ni
+catálogo, ni envía invitación. Los productos que la tienda ya tenía se emparejan con el asistente de vinculación de
+FrontPOS. Una tienda suspendida se conecta y sigue suspendida.
+
+Datos de la tienda: `GET /api/platform/stores?search=<nick>` muestra el dueño (`owner`) y sus conexiones con el POS
+(`posConnections`). Según el mensaje del 400:
+
+- **«El correo del administrador no es el del dueño de la tienda …»:** el correo de FrontPOS no es el del dueño.
+  Corregirlo en FrontPOS al correo del dueño y reintentar. Si el dueño cambió de verdad, primero se recupera su acceso
+  con el correo nuevo (`POST /api/platform/stores/{id}/owner/access-recovery` con `{"email": …}`). Eso le borra la
+  contraseña y le manda una invitación, así que se hace solo con su acuerdo.
+- **«El dueño de la tienda … está desactivado …»:** un administrador de la tienda desactivó al dueño. Recuperar su acceso
+  (mismo endpoint) antes de reintentar.
+- **«La tienda … ya está conectada a otra empresa del POS.»:** la tienda ya tiene una conexión. Si es de otra empresa,
+  es un conflicto entre clientes: no se resuelve desde aquí. Si es de la misma empresa con otras llaves, el alta habría
+  respondido «ya está conectada con otras credenciales»; las llaves se reemplazan con
+  `POST /api/platform/stores/{id}/pos-keys`.
+- **«La tienda … usa otro dominio …»:** dejar el dominio vacío en FrontPOS. El dominio propio se cambia aparte
+  (`PUT /api/platform/stores/{id}/domain`).
+- **«La tienda está cerrada»:** el nick de una tienda cerrada no se reutiliza. Usar otro nick.
+
+Cada rechazo deja en el log de la tienda una línea `WARN` «Adopción de la tienda … rechazada: `<código>`» (`CLOSED`,
+`NO_OWNER`, `OWNER_EMAIL_MISMATCH`, `OWNER_INACTIVE`, `ALREADY_CONNECTED`, `DOMAIN_MISMATCH`), sin correos ni
+secretos. Varios `OWNER_EMAIL_MISMATCH` seguidos sobre una misma tienda son alguien probando correos: revisar quién
+activó el módulo en FrontPOS. Una adopción hecha queda en la auditoría de la tienda como `STORE_CREATE` con
+`origin: POS_ADOPT` (`GET /api/platform/stores/{id}/audit-events?action=STORE_CREATE`).
+
 ## Conciliación con divergencias, fallida o detenida
 
 **Sale de:** AlfozAPI:

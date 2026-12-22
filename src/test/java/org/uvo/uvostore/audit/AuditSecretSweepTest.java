@@ -61,6 +61,7 @@ class AuditSecretSweepTest extends IntegrationTestSupport {
         gatewaysAndCarrier();
         usersAndAuth(admin);
         String posStore = platformOnboardingWithPos();
+        platformAdoptionWithPos();
         refundAndCoupon();
         platformRecoveryAndClosing(posStore);
 
@@ -79,6 +80,10 @@ class AuditSecretSweepTest extends IntegrationTestSupport {
                 "SHIPPING_METHOD_CREDENTIALS_UPDATE", "USER_CREATE", "USER_UPDATE", "AUTH_LOGIN",
                 "USER_INVITATION_ACCEPT", "USER_PASSWORD_RESET", "STORE_CREATE", "REFUND_RECORD_EXTERNAL",
                 "COUPON_CREATE", "STORE_OWNER_ACCESS_RECOVERY", "STORE_STATUS_UPDATE", "STORE_CLOSE");
+        assertThat(rows).anySatisfy(row -> {
+            assertThat(row.get("action")).isEqualTo("STORE_CREATE");
+            assertThat(String.valueOf(row.get("details"))).contains("POS_ADOPT");
+        });
         assertThat(rows).anySatisfy(row -> {
             assertThat(row.get("action")).isEqualTo("AUTH_LOGIN");
             assertThat(row.get("result")).isEqualTo("FAILURE");
@@ -209,6 +214,30 @@ class AuditSecretSweepTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("storeId").asText();
+    }
+
+    /**
+     * La adopción: una tienda que ya existía, sin POS, conectada por el alta con {@code pos} y el correo de su dueño.
+     * Sus llaves y su URL no pueden aparecer en la fila {@code STORE_CREATE} con {@code origin = POS_ADOPT}.
+     */
+    private void platformAdoptionWithPos() throws Exception {
+        Store existing = createStore("audit-sweep-adopt");
+        User owner = createAdmin(existing, "audit-sweep-adopt");
+        existing.setOwnerUserId(owner.getId());
+        storeRepository.save(existing);
+        long company = 892_000_000L + nextSeq();
+        String body = """
+                {"slug":"%s","domain":"","storeName":"Tienda del POS","adminName":"Dueno","adminEmail":"%s",
+                 "pos":{"companyId":%d,"companyName":"Empresa","apiUrl":"http://pos.internal/%s",
+                        "outboundKeyId":"out-%d","outboundSecret":"%s","inboundKeyId":"in-%d","inboundSecret":"%s"}}"""
+                .formatted(existing.getSlug(), owner.getEmail(), company, marker(), company, secretMarker(), company,
+                        secretMarker());
+        mockMvc.perform(post("/api/platform/stores")
+                        .header("X-Platform-Key", platformKey)
+                        .header("X-Platform-Operator", "op-sweep")
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isOk());
     }
 
     /**

@@ -94,7 +94,7 @@ Todo con `X-Platform-Key`, desde la red privada (POS-6) y con `X-Platform-Operat
 
 | Ruta de la tienda | Para qué | Ejemplo |
 |---|---|---|
-| `POST /api/platform/stores` | Alta de la tienda con su conexión. El bloque `pos` es el de hoy (POS-6, S1), más `scopes`, `contract` y `state`. | [`alta-tienda.request.json`](contrato-pos-ecommerce-v2/ejemplos/alta-tienda.request.json) |
+| `POST /api/platform/stores` | Alta de la tienda con su conexión. El bloque `pos` es el de hoy (POS-6, S1), más `scopes`, `contract` y `state`. Con `pos`, un nick existente sin POS y con el correo de su dueño se conecta en vez de rechazarse, con `created: false` (adopción: ver «Activar la tienda web sobre una tienda que ya existe» en `runbooks-sincronizacion.md`). | [`alta-tienda.request.json`](contrato-pos-ecommerce-v2/ejemplos/alta-tienda.request.json) |
 | `PUT /api/platform/stores/{id}/pos-connection` | Cambio de estado (`ACTIVA`, `PAUSADA`, `REVOCADA`), de permisos o de versión de contrato. Lleva `seq` creciente: la tienda ignora uno más viejo que el último aplicado. | [`estado-conexion.request.json`](contrato-pos-ecommerce-v2/ejemplos/estado-conexion.request.json) |
 | `POST /api/platform/stores/{id}/pos-keys` | Instala la llave nueva de una rotación. La anterior de esa dirección queda viva 7 días. | [`rotar-llave.request.json`](contrato-pos-ecommerce-v2/ejemplos/rotar-llave.request.json) |
 | `POST /api/platform/stores/{id}/pos-keys/{key_id}/revoke` | Revoca una llave en el acto. | |

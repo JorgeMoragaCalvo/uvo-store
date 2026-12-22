@@ -1333,6 +1333,36 @@ proposed** (POS-1 is still open; `uvopos-app` has none of this), like POS-4/POS-
   credenciales". Updating the secrets on a retry was rejected: a late retry of an older activation would put
   back secrets the POS no longer holds. The operator path (no `pos`) keeps the old semantics (duplicate slug ⇒
   400).
+- **Adoption: with `pos`, a taken nick is connected instead of rejected** (`StoreOnboardingServiceImpl.adopt`). Stores
+  created earlier by the domains panel (no `pos`) can't otherwise be linked to their company: the panel's manual
+  connection needs secrets nobody sees and has no v2 state, and `…/pos-connection` / `…/pos-keys` only act on a
+  connection that exists. AlfozAPI and FrontPOS were not changed; the response contract is the same. The rules:
+  - **The proof is the owner's e-mail** (`stores.owner_user_id`, trimmed, case-insensitive), the platform owner's
+    decision — don't relax it. The owner must also be active and an account of that store (`owner_user_id` has no FK
+    tying it to the store). Order: closed (`requireNotClosed`) → owner proof → any `PosConnection` of the store, active
+    or not (`existsByStoreId`; `findByStoreId` throws with two) → `domain` blank or equal. The proof goes before the
+    connection check so a company without it can't learn the store is linked elsewhere. Messages never echo an e-mail.
+    A suspended store is adopted and stays suspended.
+  - **It only connects**: `connect()` plus the audit row. Name, domain and verification, owner, password, business
+    template and catalog are untouched, and no invitation is issued. Existing products are matched by the POS's linking
+    wizard (`/api/sync/v2/catalog`, `/links`). `connect()` now **upserts** `pos_sync_enabled` / `pos_api_url`: every save
+    of «Ajustes generales» writes both (`pos_sync_enabled=false`), and `settings` is `UNIQUE (store_id, key)`, so the
+    old INSERT was a 500 on any store whose owner ever saved them.
+  - **Locks: company → store.** The onboarding lock is per company, so two companies adopting one store wouldn't wait
+    for each other (and `pos_connections.store_id` isn't unique). `adopt` takes the store id by slug without loading the
+    entity (`StoreRepository.findIdBySlug`) and then `findLockedById`, so the second waits and sees the first's
+    connection.
+  - **Audit**: `STORE_CREATE` with `origin = POS_ADOPT` (no migration; the action CHECK already admits it), `posCompanyId`,
+    `posContract`, `storeStatus`, `ownerUserId` and the from/to of `posSyncEnabled` — no keys, secrets or URL. So a
+    store can carry two `STORE_CREATE` rows (`OPERATOR`, then `POS_ADOPT`). Rejections are logged at `WARN` with a fixed
+    code (`CLOSED`, `NO_OWNER`, `OWNER_EMAIL_MISMATCH`, `OWNER_INACTIVE`, `ALREADY_CONNECTED`, `DOMAIN_MISMATCH`);
+    they leave no audit row, since it would roll back with them.
+  - A retry after adopting goes through `replay` (the company now has a connection), so it is idempotent with no new
+    code. Moving a store to *another* company is not covered: its connection, even revoked, blocks adoption.
+  - Runbook: «Activar la tienda web sobre una tienda que ya existe» in `docs/runbooks-sincronizacion.md`. Tests: the
+    adoption cases of `PosStoreOnboardingTest`, two committed ones in `StoreOnboardingCommitTest` (the two-company race
+    on the row lock, and a mid-way failure — a reused `key_id` — leaving nothing), and the adoption step of
+    `AuditSecretSweepTest`.
 - **The owner is always invited** (both paths; the operator form `/plataforma/nueva-tienda` lost its password
   field): password `null` plus a PROD-06 token. `service/security/AdminInvitationMailer` (`issue`, `compose`,
   package-visible `body`) came out of `UserServiceImpl` so both use it with an explicit `Store`. Since IMP-06 the
