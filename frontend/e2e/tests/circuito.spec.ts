@@ -55,7 +55,7 @@ interface StoreUnderTest {
   ownerName: string
   ownerEmail: string
   product: { name: string; sku: string; price: number; stock: number }
-  /** Lo que dice la ficha con ese stock: la cifra solo aparece con 5 unidades o menos. */
+  /** Lo que dice la ficha con ese stock: «10 disponibles», o con 5 unidades o menos «¡Últimas N unidades!». */
   shownAvailability: string
   buyer: Buyer
   /** Lo que van dejando los pasos. */
@@ -85,7 +85,7 @@ const posStore: StoreUnderTest = {
   ownerName: 'Dueña POS',
   ownerEmail: 'duena-pos@e2e.test',
   product: { name: 'Café del POS', sku: 'POS-CAFE-01', price: 8990, stock: 10 },
-  shownAvailability: 'Disponible',
+  shownAvailability: '10 disponibles',
   buyer: buyer('comprador-pos@e2e.test'),
   session: '',
   orderNumber: '',

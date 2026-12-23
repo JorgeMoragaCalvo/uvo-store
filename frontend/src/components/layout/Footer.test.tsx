@@ -33,4 +33,21 @@ describe('Footer', () => {
 
     expect(screen.queryByText(/RUT/)).not.toBeInTheDocument()
   })
+
+  // «@bocattosalad» iba tal cual al href y llevaba a https://<la tienda>/@bocattosalad.
+  it('links Instagram to the profile when the store wrote its username', () => {
+    renderFooter({ instagramUrl: '@bocattosalad' })
+
+    expect(screen.getByRole('link', { name: 'Instagram' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/bocattosalad',
+    )
+  })
+
+  it('leaves out a network whose value is neither a username nor a link', () => {
+    renderFooter({ instagramUrl: '@bocattosalad', facebookUrl: 'Bocatto and Co' })
+
+    expect(screen.getByRole('link', { name: 'Instagram' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Facebook' })).not.toBeInTheDocument()
+  })
 })

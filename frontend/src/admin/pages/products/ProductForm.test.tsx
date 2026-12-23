@@ -208,6 +208,67 @@ describe('ProductForm', () => {
     expect((formData.get('featuredImage') as File).name).toBe('portada.png')
   })
 
+  // Vista previa: el comerciante ve la foto antes de guardar y descarta la equivocada sin elegir todo de nuevo.
+  it('shows the chosen featured image before saving, and «Quitar» discards it', async () => {
+    vi.mocked(adminApi.products.create).mockResolvedValue(product())
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Producto nuevo')
+    await user.upload(screen.getByLabelText(/^imagen destacada$/i), new File(['bytes'], 'portada.png', { type: 'image/png' }))
+    expect(screen.getByRole('img', { name: 'Vista previa de portada.png' })).toBeInTheDocument()
+    expect(screen.getByText('Nueva destacada, sin guardar.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Quitar portada.png' }))
+    expect(screen.queryByRole('img', { name: 'Vista previa de portada.png' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect(formData.get('featuredImage')).toBeNull()
+  })
+
+  it('adds gallery photos chosen in two goes, and sends only the ones left', async () => {
+    vi.mocked(adminApi.products.create).mockResolvedValue(product())
+    const png = (name: string) => new File(['bytes'], name, { type: 'image/png' })
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/new')
+
+    await user.type(screen.getByLabelText(/^nombre$/i), 'Producto nuevo')
+    await user.upload(screen.getByLabelText(/^galería$/i), [png('a.png'), png('b.png')])
+    // El campo se rehace después de cada elección: se busca de nuevo.
+    await user.upload(screen.getByLabelText(/^galería$/i), png('c.png'))
+    const list = screen.getByRole('list', { name: 'Fotos nuevas de la galería' })
+    expect(within(list).getAllByRole('img').map((img) => img.getAttribute('alt'))).toEqual([
+      'Vista previa de a.png',
+      'Vista previa de b.png',
+      'Vista previa de c.png',
+    ])
+    expect(screen.getByText('3 fotos nuevas, se suben al guardar.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Quitar a.png' }))
+    expect(screen.getByText('2 fotos nuevas, se suben al guardar.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }))
+
+    const [formData] = vi.mocked(adminApi.products.create).mock.calls[0]
+    expect((formData.getAll('images') as File[]).map((file) => file.name)).toEqual(['b.png', 'c.png'])
+  })
+
+  it('says a new featured image replaces the saved one', async () => {
+    vi.mocked(adminApi.products.getById).mockResolvedValue(product())
+
+    const user = userEvent.setup()
+    renderForm('/admin/products/7/edit')
+
+    await user.upload(await screen.findByLabelText(/reemplazar destacada/i), new File(['bytes'], 'otra.png', { type: 'image/png' }))
+
+    expect(screen.getByText('Reemplaza a la destacada actual al guardar.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Vista previa de otra.png' })).toBeInTheDocument()
+    // La guardada sigue con su propio «Quitar», aparte del de la nueva.
+    expect(screen.getAllByRole('button', { name: /quitar/i })).toHaveLength(2)
+  })
+
   it('shows the recommended size under each image field and explains it with «?»', async () => {
     const user = userEvent.setup()
     renderForm('/admin/products/new')
@@ -844,7 +905,8 @@ describe('ProductForm type', () => {
     await user.click(screen.getByRole('button', { name: /^guardar$/i }))
 
     expect(toast.error).toHaveBeenCalledWith('Ya existe un producto con ese nombre')
-    expect(screen.getByLabelText(/^galería$/i)).toHaveProperty('files.length', 1)
+    // El campo de la galería se vacía después de cada elección: lo elegido es lo que muestra la vista previa.
+    expect(screen.getByRole('img', { name: 'Vista previa de detalle.png' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^guardar$/i }))
     const [retry] = vi.mocked(adminApi.products.create).mock.calls[1]
     expect(retry.getAll('images')).toHaveLength(1)

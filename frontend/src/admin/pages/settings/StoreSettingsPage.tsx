@@ -561,6 +561,8 @@ function StoreSettingsForm({
         <Card>
           <CardHeader>
             <CardTitle>Contacto y redes</CardTitle>
+            {/* El pie arma el enlace del perfil con cualquiera de los dos (utils/socialLinks). */}
+            <CardDescription>En cada red, escribe tu usuario (@tienda) o pega el enlace de tu perfil.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input placeholder="Email de contacto" aria-label="Email de contacto" value={form.contactEmail ?? ''} onChange={(e) => set('contactEmail', e.target.value)} />

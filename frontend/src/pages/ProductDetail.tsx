@@ -153,8 +153,9 @@ export default function ProductDetail() {
   const compareCandidate = isVariable ? selectedVariation?.compareAtPrice ?? null : product?.compareAtPrice ?? null
   const compareAtPrice =
     compareCandidate != null && shownPrice != null && compareCandidate > shownPrice ? compareCandidate : null
-  // Lo que se le dice al comprador. Un variable sin elegir no da cifra: su stock es la suma de todas las variantes, y
-  // «12 disponibles» engañaba si la talla que busca tiene una.
+  // Lo que se le dice al comprador: «333 disponibles», «¡Últimas 3 unidades!» o «Agotado» (utils/stock). Un variable
+  // sin elegir no da cifra: su stock es la suma de todas las variantes, y «12 disponibles» engañaba si la talla que
+  // busca tiene una.
   let shownAvailability: Availability | null = null
   if (product) {
     if (selectedVariation) shownAvailability = availability(selectedVariation.stock, true)

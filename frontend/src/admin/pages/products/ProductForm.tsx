@@ -35,6 +35,7 @@ import VariationsEditor from '@/admin/pages/products/VariationsEditor'
 import PosCommandStatus from '@/admin/pages/products/PosCommandStatus'
 import PosStockAdjustDialog from '@/admin/pages/products/PosStockAdjustDialog'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import NewImagesPreview from '@/admin/components/NewImagesPreview'
 import { LoadFailedPage } from '@/admin/components/LoadFailed'
 
 interface FormState {
@@ -137,8 +138,10 @@ export default function ProductForm() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [featuredImage, setFeaturedImage] = useState<File | null>(null)
   const [galleryImages, setGalleryImages] = useState<File[]>([])
-  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key.
-  const [fileInputsKey, setFileInputsKey] = useState(0)
+  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key. Uno por campo, porque
+  // «Quitar» en la vista previa vacía solo el suyo.
+  const [featuredInputKey, setFeaturedInputKey] = useState(0)
+  const [galleryInputKey, setGalleryInputKey] = useState(0)
   // Kept as full DTOs, not just urls: `id` is what the delete endpoint needs and `isFeatured` is
   // what tells the admin which photo the storefront and the product listing actually show.
   const [existingImages, setExistingImages] = useState<ProductImageDto[]>([])
@@ -379,7 +382,8 @@ export default function ProductForm() {
           // las subía otra vez.
           setFeaturedImage(null)
           setGalleryImages([])
-          setFileInputsKey((key) => key + 1)
+          setFeaturedInputKey((key) => key + 1)
+          setGalleryInputKey((key) => key + 1)
           // Las variantes se agregan en la edición: el producto tiene que existir antes.
           toast.success('Producto creado. Ahora agrega sus variantes')
           navigate(`/admin/products/${created.id}/edit`)
@@ -886,7 +890,7 @@ export default function ProductForm() {
                 <ImageHelp label="Imagen destacada" kind="product" />
               </div>
               <Input
-                key={`featured-${fileInputsKey}`}
+                key={`featured-${featuredInputKey}`}
                 id="featuredImage"
                 type="file"
                 accept="image/*"
@@ -894,6 +898,19 @@ export default function ProductForm() {
                 onChange={(event) => setFeaturedImage(event.target.files?.[0] ?? null)}
               />
               <ImageHint id="featuredImage-hint" kind="product" />
+              <NewImagesPreview
+                files={featuredImage ? [featuredImage] : []}
+                label="Nueva imagen destacada"
+                note={
+                  existingImages.some((image) => image.isFeatured)
+                    ? 'Reemplaza a la destacada actual al guardar.'
+                    : 'Nueva destacada, sin guardar.'
+                }
+                onRemove={() => {
+                  setFeaturedImage(null)
+                  setFeaturedInputKey((key) => key + 1)
+                }}
+              />
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-1">
@@ -901,15 +918,31 @@ export default function ProductForm() {
                 <ImageHelp label="Galería" kind="productGallery" />
               </div>
               <Input
-                key={`gallery-${fileInputsKey}`}
+                key={`gallery-${galleryInputKey}`}
                 id="images"
                 type="file"
                 accept="image/*"
                 multiple
                 aria-describedby="images-hint"
-                onChange={(event) => setGalleryImages(Array.from(event.target.files ?? []))}
+                onChange={(event) => {
+                  // Se suman a las ya elegidas, que se ven en la vista previa y se quitan de a una. El campo se vacía
+                  // para poder elegir de nuevo la misma foto: lo que se sube es lo de la vista previa.
+                  const chosen = Array.from(event.target.files ?? [])
+                  setGalleryImages((previous) => [...previous, ...chosen])
+                  setGalleryInputKey((key) => key + 1)
+                }}
               />
               <ImageHint id="images-hint" kind="productGallery" />
+              <NewImagesPreview
+                files={galleryImages}
+                label="Fotos nuevas de la galería"
+                note={
+                  galleryImages.length === 1
+                    ? '1 foto nueva, se sube al guardar.'
+                    : `${galleryImages.length} fotos nuevas, se suben al guardar.`
+                }
+                onRemove={(index) => setGalleryImages((previous) => previous.filter((_, i) => i !== index))}
+              />
             </div>
           </CardContent>
         </Card>
