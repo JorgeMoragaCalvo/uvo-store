@@ -376,11 +376,11 @@ describe('ProductDetail: disponibilidad', () => {
     expect(screen.getByText('¡Última unidad!')).toBeInTheDocument()
   })
 
-  it('con stock de sobra dice «Disponible» sin dar la cifra', async () => {
+  it('con stock de sobra dice cuántas hay', async () => {
     await show({ ...simpleProduct, stock: 20 })
 
-    expect(screen.getByText('Disponible')).toBeInTheDocument()
-    expect(screen.queryByText(/20/)).not.toBeInTheDocument()
+    expect(screen.getByText('20 disponibles')).toBeInTheDocument()
+    expect(screen.queryByText('Disponible')).not.toBeInTheDocument()
   })
 
   it('un simple agotado dice «Agotado» y no se puede comprar', async () => {
@@ -425,6 +425,16 @@ describe('ProductDetail: disponibilidad', () => {
 
     await user.click(screen.getByRole('button', { name: 'Rojo' }))
     expect(await screen.findByText('¡Últimas 5 unidades!')).toBeInTheDocument()
+  })
+
+  it('al elegir una variante con stock de sobra dice cuántas hay de esa', async () => {
+    const user = userEvent.setup()
+    await show({ ...variableProduct, stock: 20, variations: [{ ...variation, stock: 20 }] })
+
+    expect(screen.getByText('Disponible')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Rojo' }))
+    expect(await screen.findByText('20 disponibles')).toBeInTheDocument()
   })
 
   it('al cambiar a una variante con menos unidades, la cantidad baja a su tope', async () => {

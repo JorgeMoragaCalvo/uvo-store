@@ -275,8 +275,8 @@ pulsar Guardar.
    - **SKU:** tu código interno; también sirve para buscar el producto.
    - **Precio:** en pesos, sin decimales, en la misma base que definiste en «Los precios ya incluyen
      impuesto».
-   - **Stock:** el comprador no ve la cifra mientras haya de sobra. La ficha dice «Disponible»; con 5 unidades o
-     menos, «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
+   - **Stock:** el comprador ve cuántas unidades hay: la ficha dice «333 disponibles»; con 5 unidades o menos,
+     «¡Últimas N unidades!»; sin unidades, «Agotado», y no deja comprarlo.
    - **Gestionar stock:** si está encendido, la tienda descuenta las unidades vendidas y no deja comprar más de
      las que hay. Apágalo solo para productos sin inventario, como servicios o productos a pedido: la tienda los
      muestra siempre «Disponible», la lista de productos dice «Sin gestión» en la columna Stock, y no cuentan en
@@ -304,8 +304,11 @@ pulsar Guardar.
    - **Destacado:** lo muestra en la sección «Destacados» del inicio.
 7. **Imágenes:**
    - **Imagen destacada:** la que se ve en el listado y en la ficha.
-   - **Galería:** puedes elegir varias a la vez.
-   - Al editar, cada foto tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
+   - **Galería:** puedes elegir varias a la vez. Si vuelves a elegir, las nuevas se suman a las que ya elegiste.
+   - Antes de guardar ves una miniatura de cada foto elegida, cuadrada y recortada como en la tienda. Cada una tiene
+     **Quitar** para descartarla. Si una foto no es JPG, PNG, GIF ni WebP (por ejemplo, HEIC del iPhone), se avisa
+     debajo: la tienda no la acepta.
+   - Al editar, cada foto guardada tiene **Quitar**. Si quitas la destacada, otra toma su lugar.
 8. Pulsa **Guardar**. Un producto con variantes se abre de nuevo para que le agregues las variantes.
 
 **Lista de productos**

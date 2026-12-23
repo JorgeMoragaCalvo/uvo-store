@@ -12,8 +12,9 @@ describe('availability', () => {
     expect(availability(LOW_STOCK_THRESHOLD, true)).toEqual({ kind: 'low', units: LOW_STOCK_THRESHOLD })
   })
 
-  it('sobre el umbral no da la cifra', () => {
-    expect(availability(LOW_STOCK_THRESHOLD + 1, true)).toEqual({ kind: 'available' })
+  it('sobre el umbral da la cifra', () => {
+    expect(availability(LOW_STOCK_THRESHOLD + 1, true)).toEqual({ kind: 'available', units: LOW_STOCK_THRESHOLD + 1 })
+    expect(availability(333, true)).toEqual({ kind: 'available', units: 333 })
   })
 
   it('sin gestión de stock siempre está disponible, aunque el stock sea 0', () => {
@@ -28,5 +29,10 @@ describe('availabilityLabel', () => {
     expect(availabilityLabel({ kind: 'available' })).toBe('Disponible')
     expect(availabilityLabel({ kind: 'low', units: 1 })).toBe('¡Última unidad!')
     expect(availabilityLabel({ kind: 'low', units: 3 })).toBe('¡Últimas 3 unidades!')
+    expect(availabilityLabel({ kind: 'available', units: 333 })).toBe('333 disponibles')
+  })
+
+  it('separa los miles con punto', () => {
+    expect(availabilityLabel({ kind: 'available', units: 1234 })).toBe('1.234 disponibles')
   })
 })

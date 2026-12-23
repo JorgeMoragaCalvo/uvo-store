@@ -23,8 +23,8 @@ export async function openProduct(page: Page, slug: string, productName: string)
 }
 
 /**
- * La disponibilidad que dice la ficha abierta: «Disponible», «¡Últimas N unidades!» o «Agotado». La cifra solo
- * aparece con 5 unidades o menos (src/utils/stock.ts).
+ * La disponibilidad que dice la ficha abierta: «N disponibles», «¡Últimas N unidades!» (con 5 o menos) o «Agotado»
+ * (src/utils/stock.ts).
  */
 export async function expectAvailability(page: Page, text: string): Promise<void> {
   await expect(page.getByText(text, { exact: true })).toBeVisible()
