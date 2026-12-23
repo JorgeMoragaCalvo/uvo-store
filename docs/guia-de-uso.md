@@ -154,7 +154,7 @@ Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya e
     compradores: cambia o vacía los que tu tienda no cumpla antes de pulsar **Guardar cambios**. Hasta entonces no se publican.
 - **Contacto y redes:**
   - correo, teléfono y WhatsApp;
-  - Facebook, Instagram, X y TikTok.
+  - Facebook, Instagram, X y TikTok: en cada red escribe tu usuario (`@tienda`) o pega el enlace de tu perfil.
 - **Información legal:**
   - **Razón social**, **RUT** y **Domicilio** del vendedor. Se muestran en las cuatro páginas legales y en el
     pie de la tienda. **Complétalos antes de publicar:** la ley exige que el comprador pueda identificar al vendedor.

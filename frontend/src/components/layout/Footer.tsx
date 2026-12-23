@@ -1,16 +1,19 @@
 import { Link } from 'react-router-dom'
 import { useStoreSettingsStore } from '../../stores/useStoreSettingsStore'
 import { formatRut } from '../../utils/rut'
+import { socialProfileUrl } from '../../utils/socialLinks'
 
 export default function Footer() {
   const { settings, categories } = useStoreSettingsStore()
 
+  // El comerciante escribe su usuario (@tienda) o el enlace, y socialProfileUrl arma la dirección del perfil. Antes
+  // iba tal cual al href, y «@tienda» llevaba a una ruta de la propia tienda. Lo que no se reconoce no se muestra.
   const socials = [
-    { url: settings?.facebookUrl, label: 'Facebook' },
-    { url: settings?.instagramUrl, label: 'Instagram' },
-    { url: settings?.twitterUrl, label: 'Twitter' },
-    { url: settings?.tiktokUrl, label: 'TikTok' },
-  ].filter((social) => social.url)
+    { url: socialProfileUrl('facebook', settings?.facebookUrl), label: 'Facebook' },
+    { url: socialProfileUrl('instagram', settings?.instagramUrl), label: 'Instagram' },
+    { url: socialProfileUrl('twitter', settings?.twitterUrl), label: 'Twitter' },
+    { url: socialProfileUrl('tiktok', settings?.tiktokUrl), label: 'TikTok' },
+  ].flatMap(({ url, label }) => (url ? [{ url, label }] : []))
 
   const legalLine = [settings?.legalName, settings?.legalTaxId && `RUT ${formatRut(settings.legalTaxId)}`]
     .filter(Boolean)
@@ -79,7 +82,7 @@ export default function Footer() {
             <ul className="mt-4 flex gap-3 text-sm">
               {socials.map((social) => (
                 <li key={social.label}>
-                  <a href={social.url!} target="_blank" rel="noreferrer" className="hover:text-white">
+                  <a href={social.url} target="_blank" rel="noreferrer" className="hover:text-white">
                     {social.label}
                   </a>
                 </li>
