@@ -179,6 +179,8 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 - **Imagen de escritorio:** obligatoria.
 - **Imagen mobile:** opcional. Se muestra en pantallas de menos de 640 px de ancho, como los celulares. Si no
   la subes, el celular muestra la de escritorio recortada a los costados.
+- Antes de guardar ves cada imagen elegida recortada como en la tienda: 16:7 la de escritorio y 4:3 la mobile. **Quitar**
+  la descarta.
 - **Contenido:** título, subtítulo y descripción.
 - **Botones:** hasta dos, cada uno con texto y enlace. Pueden abrir en una pestaña nueva.
 - **Estilo:**
@@ -189,6 +191,9 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 
 ### Imágenes recomendadas
 Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón «?» de al lado da los consejos.
+
+En productos, banners y categorías, la foto elegida se ve antes de guardar, con la forma que tendrá en la tienda, y
+**Quitar** la descarta. Si su formato no se acepta, se avisa debajo.
 
 | Imagen | Cómo se ve en la tienda | Medida | Formato | Peso |
 |---|---|---|---|---|
@@ -231,7 +236,8 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
     cantidad que fijes en «Config. de tienda → Secciones del home».
   - Solo cuenta para las categorías principales.
 - En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
-- **Imagen** y **Activa.**
+- **Imagen** y **Activa.** Antes de guardar, la imagen elegida se ve en círculo, como en la portada. **Quitar** la
+  descarta.
 - **Guía de tallas:** ver la sección siguiente.
 
 ### Guía de tallas
@@ -242,7 +248,8 @@ y las tallas, y el comprador la abre sin salir de la página.
 **Subirla**
 1. En `Categorías`, pulsa el lápiz de la categoría, por ejemplo «Mujer».
 2. Baja hasta la tarjeta **Guía de tallas**.
-3. En **Imagen de la guía**, elige el archivo.
+3. En **Imagen de la guía**, elige el archivo. Debajo aparece entera: revisa que sea la correcta. Si no, pulsa **Quitar**
+   y elige otra.
 4. En **Indicaciones (opcional)**, escribe lo que ayude a elegir: «Si estás entre dos tallas, elige la mayor». Escribe
    también las medidas: quien usa un lector de pantalla no puede leer la imagen.
 5. Pulsa **Guardar**.

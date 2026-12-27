@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import adminApi from '@/admin/services/adminApi'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 import { LoadFailedPage } from '@/admin/components/LoadFailed'
+import NewImagesPreview from '@/admin/components/NewImagesPreview'
 
 interface FormState {
   title: string
@@ -58,6 +59,10 @@ export default function BannerForm() {
   const [mobileImage, setMobileImage] = useState<File | null>(null)
   const [currentImage, setCurrentImage] = useState<string | null>(null)
   const [currentMobileImage, setCurrentMobileImage] = useState<string | null>(null)
+  // «Quitar» en la vista previa sube la clave de su campo: React lo rehace vacío, porque un campo de archivo no se vacía
+  // desde el estado. Una por campo, para que quitar una no borre la otra.
+  const [imageInputKey, setImageInputKey] = useState(0)
+  const [mobileInputKey, setMobileInputKey] = useState(0)
   const [loading, setLoading] = useState(isEdit)
   const [loadFailed, setLoadFailed] = useState(false)
   // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
@@ -309,6 +314,7 @@ export default function BannerForm() {
                 <ImageHelp label="Imagen (desktop)" kind="bannerDesktop" />
               </div>
               <Input
+                key={`image-${imageInputKey}`}
                 id="newImage"
                 type="file"
                 accept="image/*"
@@ -326,6 +332,16 @@ export default function BannerForm() {
                 </p>
               )}
               <ImageHint id="newImage-hint" kind="bannerDesktop" />
+              <NewImagesPreview
+                files={image ? [image] : []}
+                shape="banner"
+                label="Nueva imagen (desktop)"
+                note={currentImage ? 'Reemplaza a la imagen actual al guardar.' : 'Imagen nueva, sin guardar.'}
+                onRemove={() => {
+                  setImage(null)
+                  setImageInputKey((key) => key + 1)
+                }}
+              />
             </div>
             {currentMobileImage && (
               <div className="flex items-center gap-3">
@@ -339,6 +355,7 @@ export default function BannerForm() {
                 <ImageHelp label="Imagen (mobile)" kind="bannerMobile" />
               </div>
               <Input
+                key={`mobile-${mobileInputKey}`}
                 id="newMobileImage"
                 type="file"
                 accept="image/*"
@@ -346,6 +363,16 @@ export default function BannerForm() {
                 onChange={(e) => setMobileImage(e.target.files?.[0] ?? null)}
               />
               <ImageHint id="newMobileImage-hint" kind="bannerMobile" />
+              <NewImagesPreview
+                files={mobileImage ? [mobileImage] : []}
+                shape="bannerMobile"
+                label="Nueva imagen (mobile)"
+                note={currentMobileImage ? 'Reemplaza a la imagen actual al guardar.' : 'Imagen nueva, sin guardar.'}
+                onRemove={() => {
+                  setMobileImage(null)
+                  setMobileInputKey((key) => key + 1)
+                }}
+              />
             </div>
           </CardContent>
         </Card>
