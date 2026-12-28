@@ -136,7 +136,8 @@ Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya e
 - **Identidad:**
   - nombre y descripción;
   - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
-    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico.
+    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico. Antes de guardar, el logo elegido se
+    ve a la altura del encabezado y el favicon a 32 px. **Quitar** los descarta.
 - **Colores de marca:** primario, secundario, acento y oscuro. Si aparece «Contraste bajo» bajo un color, hay
   textos de la tienda que cuestan leer con él, por ejemplo el texto blanco de los botones sobre el primario.
   Puedes guardarlo igual, pero conviene un tono más oscuro hasta que el aviso desaparezca.
@@ -179,6 +180,8 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 - **Imagen de escritorio:** obligatoria.
 - **Imagen mobile:** opcional. Se muestra en pantallas de menos de 640 px de ancho, como los celulares. Si no
   la subes, el celular muestra la de escritorio recortada a los costados.
+- Antes de guardar ves cada imagen elegida recortada como en la tienda: 16:7 la de escritorio y 4:3 la mobile. **Quitar**
+  la descarta.
 - **Contenido:** título, subtítulo y descripción.
 - **Botones:** hasta dos, cada uno con texto y enlace. Pueden abrir en una pestaña nueva.
 - **Estilo:**
@@ -189,6 +192,9 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 
 ### Imágenes recomendadas
 Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón «?» de al lado da los consejos.
+
+En productos, banners, categorías, el logo, el favicon y el avatar, la foto elegida se ve antes de guardar, con la
+forma que tendrá en la tienda, y **Quitar** la descarta. Si su formato no se acepta, se avisa debajo.
 
 | Imagen | Cómo se ve en la tienda | Medida | Formato | Peso |
 |---|---|---|---|---|
@@ -231,7 +237,8 @@ Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón
     cantidad que fijes en «Config. de tienda → Secciones del home».
   - Solo cuenta para las categorías principales.
 - En el formulario, el botón **«?»** junto a «Categoría padre» y «Orden» muestra esta misma explicación.
-- **Imagen** y **Activa.**
+- **Imagen** y **Activa.** Antes de guardar, la imagen elegida se ve en círculo, como en la portada. **Quitar** la
+  descarta.
 - **Guía de tallas:** ver la sección siguiente.
 
 ### Guía de tallas
@@ -242,7 +249,8 @@ y las tallas, y el comprador la abre sin salir de la página.
 **Subirla**
 1. En `Categorías`, pulsa el lápiz de la categoría, por ejemplo «Mujer».
 2. Baja hasta la tarjeta **Guía de tallas**.
-3. En **Imagen de la guía**, elige el archivo.
+3. En **Imagen de la guía**, elige el archivo. Debajo aparece entera: revisa que sea la correcta. Si no, pulsa **Quitar**
+   y elige otra.
 4. En **Indicaciones (opcional)**, escribe lo que ayude a elegir: «Si estás entre dos tallas, elige la mayor». Escribe
    también las medidas: quien usa un lector de pantalla no puede leer la imagen.
 5. Pulsa **Guardar**.
@@ -593,11 +601,14 @@ ahora.
 |----------------------------|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
 | **Transferencia bancaria** | Pasarelas de pago        | Titular, RUT, banco o institución (se elige de la lista; si no está, «Otro» y escribes el nombre), tipo y número de cuenta, el correo donde recibes los comprobantes y el **plazo para pagar** (de 1 a 168 horas; 48 por defecto) |
 | **Stripe (tarjeta)**       | Config. general → Stripe | La clave pública y la secreta de tu cuenta de Stripe                                                                    |
-| **Webpay Plus**            | Pasarelas de pago        | El **código de comercio hijo** que Transbank te asignó bajo el Mall de la plataforma. El Mall lo configura el operador. |
+| **Webpay Plus**            | Pasarelas de pago        | El **código de comercio hijo** que Transbank te asignó bajo el Mall de la plataforma. El Mall lo configura el operador. Sin el código no se deja activar. |
 | **MercadoPago**            | Pasarelas de pago        | El Access Token, la Public Key y el **secreto de webhook** de tu cuenta. Sin el secreto no se deja activar.             |
 
 Cada medio aparece en el checkout solo cuando está **Habilitado** y guardado. Si no activas ninguno, el checkout
 avisa que la tienda todavía no tiene medios de pago y no deja confirmar.
+
+**Webpay, paso a paso:** `docs/guia-conexion-webpay.md` explica lo que hace el operador de la plataforma (el Mall en
+el servidor) y lo que hace cada comercio (su código hijo y una compra de prueba).
 
 **Qué pasarelas puedes activar lo decide la plataforma.** Una pasarela que la plataforma no ofrece (porque no está
 homologada para salir) aparece con el interruptor bloqueado y el motivo. Si la tenías activada de antes, no se ofrece
@@ -795,7 +806,8 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 ## 12. Equipo y UvoPOS
 
 ### Usuarios (`Usuarios → Nuevo`)
-- Datos: nombre, correo, teléfono, **rol**, notas y avatar.
+- Datos: nombre, correo, teléfono, **rol**, notas y avatar. Antes de guardar, el avatar elegido se ve en círculo.
+  **Quitar** lo descarta.
 - **Enviar invitación:** viene activado. La persona recibe un correo y elige su propia contraseña. Si lo apagas, tienes que escribir tú la contraseña.
 - **Activo:** si lo apagas, la persona ya no puede entrar al panel.
 

@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LoadFailedPage } from '@/admin/components/LoadFailed'
+import NewImagesPreview from '@/admin/components/NewImagesPreview'
 import adminApi from '@/admin/services/adminApi'
 import type { RoleDto } from '@/admin/types/admin'
 
@@ -46,6 +47,8 @@ export default function UserForm() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [avatar, setAvatar] = useState<File | null>(null)
   const [currentAvatar, setCurrentAvatar] = useState<string | null>(null)
+  // El campo de archivo no se puede vaciar desde el estado: «Quitar» le cambia la key y React lo rehace vacío.
+  const [avatarInputKey, setAvatarInputKey] = useState(0)
   const [loading, setLoading] = useState(isEdit)
   const [loadFailed, setLoadFailed] = useState(false)
   // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
@@ -237,7 +240,23 @@ export default function UserForm() {
             {currentAvatar && <img src={currentAvatar} alt="Avatar actual" loading="lazy" className="size-20 rounded-full object-cover" />}
             <div className="flex flex-col gap-2">
               <Label htmlFor="avatar">{currentAvatar ? 'Reemplazar avatar' : 'Avatar'}</Label>
-              <Input id="avatar" type="file" accept="image/*" onChange={(event) => setAvatar(event.target.files?.[0] ?? null)} />
+              <Input
+                key={`avatar-${avatarInputKey}`}
+                id="avatar"
+                type="file"
+                accept="image/*"
+                onChange={(event) => setAvatar(event.target.files?.[0] ?? null)}
+              />
+              <NewImagesPreview
+                files={avatar ? [avatar] : []}
+                shape="circle"
+                label="Nuevo avatar"
+                note={currentAvatar ? 'Reemplaza al avatar actual al guardar.' : 'Avatar nuevo, sin guardar.'}
+                onRemove={() => {
+                  setAvatar(null)
+                  setAvatarInputKey((k) => k + 1)
+                }}
+              />
             </div>
           </CardContent>
         </Card>

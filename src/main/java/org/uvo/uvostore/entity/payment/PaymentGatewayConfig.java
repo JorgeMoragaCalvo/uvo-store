@@ -60,7 +60,8 @@ public class PaymentGatewayConfig {
 
     // Encrypted at rest — see EncryptedCredentialsConverter. Shape depends on `gateway`:
     // STRIPE: secretKey, webhookSecret, publicKey
-    // WEBPAY: commerceCode, apiKey, environment ("integration"|"production")
+    // WEBPAY: childCommerceCode, el código de comercio hijo de la tienda. El Mall (código padre, llave secreta y
+    //         ambiente) es de la plataforma y va en webpay.* de application.properties (WebpayServiceImpl).
     // MERCADOPAGO: accessToken, publicKey
     @Convert(converter = EncryptedCredentialsConverter.class)
     @Column(columnDefinition = "text")

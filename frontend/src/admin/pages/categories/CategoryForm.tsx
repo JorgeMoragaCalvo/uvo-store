@@ -13,6 +13,7 @@ import adminApi from '@/admin/services/adminApi'
 import FieldHelp from '@/admin/components/FieldHelp'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
 import { LoadFailedPage } from '@/admin/components/LoadFailed'
+import NewImagesPreview from '@/admin/components/NewImagesPreview'
 import type { CategoryDto, PosCategoryLink } from '@/admin/types/admin'
 
 /** Radix no admite un SelectItem con valor vacío: este valor representa «Sin categoría padre». */
@@ -86,6 +87,10 @@ export default function CategoryForm() {
   const [currentImage, setCurrentImage] = useState<string | null>(null)
   const [sizeGuide, setSizeGuide] = useState<File | null>(null)
   const [currentSizeGuide, setCurrentSizeGuide] = useState<string | null>(null)
+  // «Quitar» en la vista previa sube la clave de su campo: React lo rehace vacío, porque un campo de archivo no se vacía
+  // desde el estado. Una por campo, para que quitar una no borre la otra.
+  const [imageInputKey, setImageInputKey] = useState(0)
+  const [sizeGuideInputKey, setSizeGuideInputKey] = useState(0)
   const [loading, setLoading] = useState(isEdit)
   const [loadFailed, setLoadFailed] = useState(false)
   // Sube con «Reintentar»: vuelve a pedir lo que no cargó.
@@ -379,6 +384,7 @@ export default function CategoryForm() {
                 <ImageHelp label="Imagen de la categoría" kind="category" />
               </div>
               <Input
+                key={`image-${imageInputKey}`}
                 id="image"
                 type="file"
                 accept="image/*"
@@ -386,6 +392,16 @@ export default function CategoryForm() {
                 onChange={(event) => setImage(event.target.files?.[0] ?? null)}
               />
               <ImageHint id="image-hint" kind="category" />
+              <NewImagesPreview
+                files={image ? [image] : []}
+                shape="circle"
+                label="Nueva imagen de la categoría"
+                note={currentImage ? 'Reemplaza a la imagen actual al guardar.' : 'Imagen nueva, sin guardar.'}
+                onRemove={() => {
+                  setImage(null)
+                  setImageInputKey((key) => key + 1)
+                }}
+              />
             </div>
           </CardContent>
         </Card>
@@ -430,6 +446,7 @@ export default function CategoryForm() {
                 <ImageHelp label="Imagen de la guía" kind="sizeGuide" />
               </div>
               <Input
+                key={`size-guide-${sizeGuideInputKey}`}
                 id="size-guide"
                 type="file"
                 accept="image/*"
@@ -437,6 +454,16 @@ export default function CategoryForm() {
                 onChange={(event) => setSizeGuide(event.target.files?.[0] ?? null)}
               />
               <ImageHint id="size-guide-hint" kind="sizeGuide" />
+              <NewImagesPreview
+                files={sizeGuide ? [sizeGuide] : []}
+                shape="whole"
+                label="Nueva guía de tallas"
+                note={currentSizeGuide ? 'Reemplaza a la guía actual al guardar.' : 'Guía nueva, sin guardar.'}
+                onRemove={() => {
+                  setSizeGuide(null)
+                  setSizeGuideInputKey((key) => key + 1)
+                }}
+              />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="size-guide-text">Indicaciones (opcional)</Label>

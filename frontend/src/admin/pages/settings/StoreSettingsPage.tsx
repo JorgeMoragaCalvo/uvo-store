@@ -26,6 +26,7 @@ import type { BusinessTypeDto, StoreSettingsDto, SuggestedBenefit } from '@/admi
 import { MIN_CONTRAST, contrastRatio, formatRatio } from '@/utils/contrast'
 import { BENEFIT_ICONS, benefitIconEmoji, isBenefitIcon } from '@/utils/benefitIcons'
 import { ImageHelp, ImageHint } from '@/admin/components/ImageGuidance'
+import NewImagesPreview from '@/admin/components/NewImagesPreview'
 import BusinessTypeCard from '@/admin/pages/settings/BusinessTypeCard'
 import HomeSectionsHelp from '@/admin/pages/settings/HomeSectionsHelp'
 import PaletteSuggestions from '@/admin/pages/settings/PaletteSuggestions'
@@ -247,8 +248,10 @@ function StoreSettingsForm({
   const [form, setForm] = useState<StoreSettingsDto>(initial)
   const [logo, setLogo] = useState<File | null>(null)
   const [favicon, setFavicon] = useState<File | null>(null)
-  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key.
-  const [fileInputsKey, setFileInputsKey] = useState(0)
+  // Los campos de archivo no se pueden vaciar desde el estado: se rehacen cambiándoles la key. Una por campo, para que
+  // «Quitar» en uno no vacíe el otro.
+  const [logoInputKey, setLogoInputKey] = useState(0)
+  const [faviconInputKey, setFaviconInputKey] = useState(0)
   const [saving, setSaving] = useState(false)
 
   const dirty = logo !== null || favicon !== null || hasChanges(form, saved)
@@ -261,7 +264,8 @@ function StoreSettingsForm({
     setForm(values)
     setLogo(null)
     setFavicon(null)
-    setFileInputsKey((k) => k + 1)
+    setLogoInputKey((k) => k + 1)
+    setFaviconInputKey((k) => k + 1)
   }
 
   function isBenefitEmpty(n: (typeof BENEFITS)[number]): boolean {
@@ -343,7 +347,7 @@ function StoreSettingsForm({
                   <ImageHelp label="Logo" kind="logo" />
                 </div>
                 <Input
-                  key={`logo-${fileInputsKey}`}
+                  key={`logo-${logoInputKey}`}
                   id="logo"
                   type="file"
                   accept="image/*"
@@ -351,6 +355,16 @@ function StoreSettingsForm({
                   onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
                 />
                 <ImageHint id="logo-hint" kind="logo" />
+                <NewImagesPreview
+                  files={logo ? [logo] : []}
+                  shape="logo"
+                  label="Nuevo logo"
+                  note={form.storeLogo ? 'Reemplaza al logo actual al guardar.' : 'Logo nuevo, sin guardar.'}
+                  onRemove={() => {
+                    setLogo(null)
+                    setLogoInputKey((k) => k + 1)
+                  }}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 {form.storeFavicon && <img src={form.storeFavicon} alt="Favicon actual" loading="lazy" className="size-8 object-contain" />}
@@ -359,7 +373,7 @@ function StoreSettingsForm({
                   <ImageHelp label="Favicon" kind="favicon" />
                 </div>
                 <Input
-                  key={`favicon-${fileInputsKey}`}
+                  key={`favicon-${faviconInputKey}`}
                   id="favicon"
                   type="file"
                   accept="image/*"
@@ -367,6 +381,16 @@ function StoreSettingsForm({
                   onChange={(e) => setFavicon(e.target.files?.[0] ?? null)}
                 />
                 <ImageHint id="favicon-hint" kind="favicon" />
+                <NewImagesPreview
+                  files={favicon ? [favicon] : []}
+                  shape="icon"
+                  label="Nuevo favicon"
+                  note={form.storeFavicon ? 'Reemplaza al favicon actual al guardar.' : 'Favicon nuevo, sin guardar.'}
+                  onRemove={() => {
+                    setFavicon(null)
+                    setFaviconInputKey((k) => k + 1)
+                  }}
+                />
               </div>
             </div>
           </CardContent>

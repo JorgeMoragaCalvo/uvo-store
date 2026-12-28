@@ -84,6 +84,16 @@ public class AdminPaymentGatewayServiceImpl implements AdminPaymentGatewayServic
                                 + "(Tus integraciones > Webhooks en el panel de MercadoPago).");
             }
         }
+        // Lo mismo con el código de comercio hijo de Webpay: sin él la tienda ofrecía Webpay en el checkout, y el
+        // comprador armaba el pedido para recibir «Falta configurar el código de comercio» recién al pagar.
+        if (gateway == PaymentGatewayType.WEBPAY && config.isEnabled()) {
+            String childCommerceCode = config.getCredentials().get("childCommerceCode");
+            if (childCommerceCode == null || childCommerceCode.isBlank()) {
+                throw new IllegalArgumentException(
+                        "Para activar Webpay escribe el código de comercio hijo que Transbank asignó a tu tienda "
+                                + "bajo el Mall de la plataforma.");
+            }
+        }
 
         PaymentGatewayConfig saved = repository.save(config);
         // De las credenciales, solo qué clave se puso, se reemplazó o se borró: ningún valor, tampoco las públicas.

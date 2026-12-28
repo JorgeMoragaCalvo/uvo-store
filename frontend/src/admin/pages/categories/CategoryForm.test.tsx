@@ -160,6 +160,36 @@ describe('CategoryForm', () => {
     expect(await screen.findByText(/círculo pequeño en la portada/)).toBeInTheDocument()
   })
 
+  it('muestra la imagen elegida en círculo, como en la portada, y «Quitar» la descarta', async () => {
+    vi.mocked(adminApi.categories.create).mockResolvedValue(PADRE)
+    const user = userEvent.setup()
+    renderForm('/admin/categories/new')
+
+    await user.upload(screen.getByLabelText(/^imagen$/i), new File(['png'], 'icono.png', { type: 'image/png' }))
+    expect(screen.getByRole('img', { name: 'Vista previa de icono.png' })).toHaveClass('rounded-full')
+    expect(screen.getByText('Imagen nueva, sin guardar.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Quitar icono.png' }))
+    expect(screen.queryByRole('img', { name: 'Vista previa de icono.png' })).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Nombre'), 'Mujer')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+    const [data] = vi.mocked(adminApi.categories.create).mock.calls[0]
+    expect(data.has('image')).toBe(false)
+  })
+
+  it('al editar, dice que la imagen elegida reemplaza a la guardada', async () => {
+    vi.mocked(adminApi.categories.getById).mockResolvedValue({ ...PADRE, image: 'http://demo.localhost/uploads/categories/a.png' })
+    const user = userEvent.setup()
+    renderForm('/admin/categories/1/edit')
+
+    await user.upload(await screen.findByLabelText('Reemplazar imagen'), new File(['png'], 'icono.png', { type: 'image/png' }))
+
+    expect(screen.getByText('Reemplaza a la imagen actual al guardar.')).toBeInTheDocument()
+    // «Quitar imagen» sigue siendo el de la guardada.
+    expect(screen.getByRole('button', { name: 'Quitar imagen' })).toBeInTheDocument()
+  })
+
   // Etapa 5 por rubro.
   describe('guía de tallas', () => {
     const GUIA = 'http://demo.localhost/uploads/size-guides/a.png'
@@ -185,6 +215,38 @@ describe('CategoryForm', () => {
       expect(data.get('sizeGuideText')).toBe('Elige la mayor.')
       // La guía no es la imagen de la categoría.
       expect(data.has('image')).toBe(false)
+    })
+
+    it('se ve entera antes de guardar; al quitarla, las indicaciones se deshabilitan y no se envían', async () => {
+      vi.mocked(adminApi.categories.create).mockResolvedValue(PADRE)
+      const user = userEvent.setup()
+      renderForm('/admin/categories/new')
+
+      await user.upload(screen.getByLabelText('Imagen de la guía'), archivo())
+      expect(screen.getByRole('img', { name: 'Vista previa de tallas.png' })).toHaveClass('object-contain')
+      expect(screen.getByText('Guía nueva, sin guardar.')).toBeInTheDocument()
+      const indicaciones = screen.getByLabelText('Indicaciones (opcional)')
+      await user.type(indicaciones, 'Elige la mayor.')
+
+      await user.click(screen.getByRole('button', { name: 'Quitar tallas.png' }))
+      expect(screen.queryByRole('img', { name: 'Vista previa de tallas.png' })).not.toBeInTheDocument()
+      expect(indicaciones).toBeDisabled()
+      await user.type(screen.getByLabelText('Nombre'), 'Mujer')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+
+      const [data] = vi.mocked(adminApi.categories.create).mock.calls[0]
+      expect(data.has('sizeGuideImage')).toBe(false)
+      expect(data.get('sizeGuideText')).toBe('')
+    })
+
+    it('al editar, dice que la guía elegida reemplaza a la guardada', async () => {
+      vi.mocked(adminApi.categories.getById).mockResolvedValue({ ...PADRE, sizeGuideImage: GUIA })
+      const user = userEvent.setup()
+      renderForm('/admin/categories/1/edit')
+
+      await user.upload(await screen.findByLabelText('Reemplazar imagen de la guía'), archivo())
+
+      expect(screen.getByText('Reemplaza a la guía actual al guardar.')).toBeInTheDocument()
     })
 
     it('al editar muestra la guardada, y guardar sin tocarla manda sus indicaciones sin archivo', async () => {

@@ -359,9 +359,14 @@ public class CheckoutServiceImpl implements CheckoutService {
                 // IMP-02 / IMP-07: una tienda que dejó activada una pasarela antes de que la plataforma la apagara no
                 // la ofrece.
                 gatewayPolicy.isEnabled(PaymentGatewayType.STRIPE) && boolSetting("stripe_enabled", false),
+                // Y Webpay, solo con el código de comercio hijo: una tienda que lo activó sin él, antes de que el panel
+                // lo exigiera, lo ofrecía y el pago fallaba recién al iniciarlo (WebpayServiceImpl.requireChildCommerceCode).
                 gatewayPolicy.isEnabled(PaymentGatewayType.WEBPAY) && paymentGatewayConfigRepository
                         .findByStoreIdAndGateway(storeId, PaymentGatewayType.WEBPAY)
-                        .map(PaymentGatewayConfig::isEnabled).orElse(false),
+                        .filter(PaymentGatewayConfig::isEnabled)
+                        .map(config -> config.getCredentials().get("childCommerceCode"))
+                        .filter(code -> !code.isBlank())
+                        .isPresent(),
                 gatewayPolicy.isEnabled(PaymentGatewayType.MERCADOPAGO) && paymentGatewayConfigRepository
                         .findByStoreIdAndGateway(storeId, PaymentGatewayType.MERCADOPAGO)
                         .map(PaymentGatewayConfig::isEnabled).orElse(false),
