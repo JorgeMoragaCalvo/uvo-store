@@ -601,11 +601,14 @@ ahora.
 |----------------------------|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
 | **Transferencia bancaria** | Pasarelas de pago        | Titular, RUT, banco o institución (se elige de la lista; si no está, «Otro» y escribes el nombre), tipo y número de cuenta, el correo donde recibes los comprobantes y el **plazo para pagar** (de 1 a 168 horas; 48 por defecto) |
 | **Stripe (tarjeta)**       | Config. general → Stripe | La clave pública y la secreta de tu cuenta de Stripe                                                                    |
-| **Webpay Plus**            | Pasarelas de pago        | El **código de comercio hijo** que Transbank te asignó bajo el Mall de la plataforma. El Mall lo configura el operador. |
+| **Webpay Plus**            | Pasarelas de pago        | El **código de comercio hijo** que Transbank te asignó bajo el Mall de la plataforma. El Mall lo configura el operador. Sin el código no se deja activar. |
 | **MercadoPago**            | Pasarelas de pago        | El Access Token, la Public Key y el **secreto de webhook** de tu cuenta. Sin el secreto no se deja activar.             |
 
 Cada medio aparece en el checkout solo cuando está **Habilitado** y guardado. Si no activas ninguno, el checkout
 avisa que la tienda todavía no tiene medios de pago y no deja confirmar.
+
+**Webpay, paso a paso:** `docs/guia-conexion-webpay.md` explica lo que hace el operador de la plataforma (el Mall en
+el servidor) y lo que hace cada comercio (su código hijo y una compra de prueba).
 
 **Qué pasarelas puedes activar lo decide la plataforma.** Una pasarela que la plataforma no ofrece (porque no está
 homologada para salir) aparece con el interruptor bloqueado y el motivo. Si la tenías activada de antes, no se ofrece

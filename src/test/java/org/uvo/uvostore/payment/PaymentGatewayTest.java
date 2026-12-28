@@ -3,13 +3,19 @@ package org.uvo.uvostore.payment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.uvo.uvostore.entity.catalog.Category;
 import org.uvo.uvostore.entity.catalog.Product;
+import org.uvo.uvostore.entity.payment.PaymentGatewayConfig;
+import org.uvo.uvostore.entity.payment.enums.PaymentGatewayType;
 import org.uvo.uvostore.entity.security.User;
 import org.uvo.uvostore.entity.tenant.Store;
+import org.uvo.uvostore.repository.PaymentGatewayConfigRepository;
 import org.uvo.uvostore.support.IntegrationTestSupport;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +34,9 @@ class PaymentGatewayTest extends IntegrationTestSupport {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private PaymentGatewayConfigRepository gatewayRepository;
 
     @Test
     void webpayCreateFailsWhenGatewayNotConfiguredForStore() throws Exception {
@@ -144,6 +153,78 @@ class PaymentGatewayTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.webpayEnabled").value(true))
                 .andExpect(jsonPath("$.mercadopagoEnabled").value(false));
+    }
+
+    /**
+     * El panel dejaba activar Webpay sin el código de comercio hijo, y el checkout lo ofrecía: el comprador armaba el
+     * pedido y recién al pagar recibía «Falta configurar el código de comercio». Ahora se rechaza al activarlo, como
+     * MercadoPago sin su secreto de webhook.
+     */
+    @Test
+    void enablingWebpayWithoutTheChildCommerceCodeIsRefused() throws Exception {
+        Store store = createStore("webpay-sin-codigo");
+        User admin = createAdmin(store, "webpay-sin-codigo");
+        String token = loginAdmin(store, admin);
+
+        mockMvc.perform(put("/api/admin/payment-gateways/WEBPAY")
+                        .header("Host", hostHeader(store))
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"credentials\":{}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Para activar Webpay escribe el código de comercio hijo que "
+                        + "Transbank asignó a tu tienda bajo el Mall de la plataforma."));
+        // Uno en blanco tampoco sirve.
+        mockMvc.perform(put("/api/admin/payment-gateways/WEBPAY")
+                        .header("Host", hostHeader(store))
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"credentials\":{\"childCommerceCode\":\"  \"}}"))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(gatewayRepository.findByStoreIdAndGateway(store.getId(), PaymentGatewayType.WEBPAY).isEmpty(),
+                "a refused activation must not leave a config behind");
+        mockMvc.perform(get("/api/v1/checkout/config").header("Host", hostHeader(store)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.webpayEnabled").value(false));
+    }
+
+    @Test
+    void webpayStaysEnabledWhenSavedAgainWithoutRetypingTheCode() throws Exception {
+        Store store = createStore("webpay-con-codigo");
+        User admin = createAdmin(store, "webpay-con-codigo");
+        String token = loginAdmin(store, admin);
+
+        mockMvc.perform(put("/api/admin/payment-gateways/WEBPAY")
+                        .header("Host", hostHeader(store))
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"credentials\":{\"childCommerceCode\":\"597012345678\"}}"))
+                .andExpect(status().isOk());
+        // El panel no manda los campos que se dejan en blanco: el código guardado sigue valiendo.
+        mockMvc.perform(put("/api/admin/payment-gateways/WEBPAY")
+                        .header("Host", hostHeader(store))
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("{\"enabled\":true,\"credentials\":{}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true));
+    }
+
+    /** Lo que dejó una tienda que activó Webpay sin código antes de que el panel lo exigiera: no se ofrece. */
+    @Test
+    void checkoutDoesNotOfferWebpayEnabledFromBeforeWithoutTheChildCommerceCode() throws Exception {
+        Store store = createStore("webpay-antes-sin-codigo");
+        PaymentGatewayConfig config = new PaymentGatewayConfig();
+        config.setStore(store);
+        config.setGateway(PaymentGatewayType.WEBPAY);
+        config.setEnabled(true);
+        config.setCredentials(new HashMap<>(Map.of("childCommerceCode", "")));
+        gatewayRepository.save(config);
+
+        mockMvc.perform(get("/api/v1/checkout/config").header("Host", hostHeader(store)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.webpayEnabled").value(false));
     }
 
     @Test
