@@ -96,6 +96,32 @@ describe('NewImagesPreview', () => {
 
       expect(screen.getByText('Sin vista previa')).toHaveClass('h-20', 'aspect-[16/7]')
     })
+
+    it('a la altura del encabezado, con su ancho y sin recortar, para el logo', () => {
+      const img = thumbnail('logo')
+      expect(img).toHaveClass('h-9', 'w-auto', 'max-w-full', 'object-contain')
+      expect(img).not.toHaveClass('object-cover')
+    })
+
+    it('a 32 px y entera para el favicon', () => {
+      const img = thumbnail('icon')
+      expect(img).toHaveClass('size-8', 'object-contain')
+      expect(img).not.toHaveClass('object-cover')
+    })
+
+    it('en el favicon, «Sin vista previa» conserva la altura y se ensancha para caber en una línea', () => {
+      fireEvent.error(thumbnail('icon'))
+
+      const box = screen.getByText('Sin vista previa')
+      expect(box).toHaveClass('h-8', 'whitespace-nowrap')
+      expect(box).not.toHaveClass('size-8')
+    })
+
+    it('en el logo, «Sin vista previa» conserva la altura del encabezado', () => {
+      fireEvent.error(thumbnail('logo'))
+
+      expect(screen.getByText('Sin vista previa')).toHaveClass('h-9', 'whitespace-nowrap')
+    })
   })
 
   it('libera la URL de la miniatura al quitarla', () => {

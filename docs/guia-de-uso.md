@@ -136,7 +136,8 @@ Si el operador eligió el rubro al crear la tienda, los atributos y filtros ya e
 - **Identidad:**
   - nombre y descripción;
   - **logo** y **favicon:** se sube un archivo nuevo para reemplazarlos. El favicon es el ícono que se ve en la
-    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico.
+    pestaña del navegador; si no subes uno, la tienda muestra un ícono genérico. Antes de guardar, el logo elegido se
+    ve a la altura del encabezado y el favicon a 32 px. **Quitar** los descarta.
 - **Colores de marca:** primario, secundario, acento y oscuro. Si aparece «Contraste bajo» bajo un color, hay
   textos de la tienda que cuestan leer con él, por ejemplo el texto blanco de los botones sobre el primario.
   Puedes guardarlo igual, pero conviene un tono más oscuro hasta que el aviso desaparezca.
@@ -192,8 +193,8 @@ El resto del texto es igual para todas las tiendas y no se edita desde el panel 
 ### Imágenes recomendadas
 Cada campo de imagen del panel muestra debajo su medida recomendada, y el botón «?» de al lado da los consejos.
 
-En productos, banners y categorías, la foto elegida se ve antes de guardar, con la forma que tendrá en la tienda, y
-**Quitar** la descarta. Si su formato no se acepta, se avisa debajo.
+En productos, banners, categorías, el logo, el favicon y el avatar, la foto elegida se ve antes de guardar, con la
+forma que tendrá en la tienda, y **Quitar** la descarta. Si su formato no se acepta, se avisa debajo.
 
 | Imagen | Cómo se ve en la tienda | Medida | Formato | Peso |
 |---|---|---|---|---|
@@ -802,7 +803,8 @@ no tiene configurado el servidor de correo, o la venta al POS cuando la integrac
 ## 12. Equipo y UvoPOS
 
 ### Usuarios (`Usuarios → Nuevo`)
-- Datos: nombre, correo, teléfono, **rol**, notas y avatar.
+- Datos: nombre, correo, teléfono, **rol**, notas y avatar. Antes de guardar, el avatar elegido se ve en círculo.
+  **Quitar** lo descarta.
 - **Enviar invitación:** viene activado. La persona recibe un correo y elige su propia contraseña. Si lo apagas, tienes que escribir tú la contraseña.
 - **Activo:** si lo apagas, la persona ya no puede entrar al panel.
 

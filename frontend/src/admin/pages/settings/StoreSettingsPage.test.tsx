@@ -328,6 +328,91 @@ describe('StoreSettingsPage: descartar cambios', () => {
 })
 
 /**
+ * El logo y el favicon elegidos no se veían hasta guardar. Ahora aparecen debajo de su campo, el logo a la altura del
+ * encabezado y el favicon a 32 px, y «Quitar» los descarta sin tocar los guardados.
+ */
+describe('StoreSettingsPage: vista previa del logo y el favicon', () => {
+  const png = (name: string) => new File(['png'], name, { type: 'image/png' })
+
+  function renderSaving(settings: StoreSettingsDto) {
+    const update = savingUpdate(settings)
+    useAdminStoreSettingsStore.setState({ settings, loading: false, fetch: async () => {}, update })
+    render(<StoreSettingsPage />)
+    return update
+  }
+
+  it('shows the picked logo at the header height, and «Quitar» forgets it', async () => {
+    const user = userEvent.setup()
+    const update = renderSaving(BASE)
+
+    await user.upload(screen.getByLabelText('Logo', { exact: true }), png('logo.png'))
+
+    const preview = screen.getByRole('list', { name: 'Nuevo logo' })
+    expect(within(preview).getByRole('img', { name: 'Vista previa de logo.png' })).toHaveClass('h-9', 'object-contain')
+    expect(screen.getByText('Logo nuevo, sin guardar.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Descartar cambios' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Quitar logo.png' }))
+
+    expect(screen.queryByRole('list', { name: 'Nuevo logo' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Logo', { exact: true })).toHaveProperty('files.length', 0)
+    expect(screen.getByRole('button', { name: 'Descartar cambios' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].get('newLogo')).toBeNull()
+  })
+
+  it('removing the logo keeps the favicon that was picked', async () => {
+    const user = userEvent.setup()
+    const update = renderSaving(BASE)
+
+    await user.upload(screen.getByLabelText('Logo', { exact: true }), png('logo.png'))
+    await user.upload(screen.getByLabelText('Favicon', { exact: true }), png('favicon.png'))
+    expect(
+      within(screen.getByRole('list', { name: 'Nuevo favicon' })).getByRole('img', { name: 'Vista previa de favicon.png' }),
+    ).toHaveClass('size-8', 'object-contain')
+    expect(screen.getByText('Favicon nuevo, sin guardar.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Quitar logo.png' }))
+
+    expect(screen.getByLabelText('Favicon', { exact: true })).toHaveProperty('files.length', 1)
+    expect(screen.getByRole('list', { name: 'Nuevo favicon' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    const sent = update.mock.calls[0][0]
+    expect(sent.get('newLogo')).toBeNull()
+    expect((sent.get('newFavicon') as File).name).toBe('favicon.png')
+  })
+
+  it('says it replaces the saved logo and favicon', async () => {
+    const user = userEvent.setup()
+    renderSaving({ ...BASE, storeLogo: '/uploads/logos/actual.png', storeFavicon: '/uploads/favicons/actual.png' })
+
+    await user.upload(screen.getByLabelText('Reemplazar logo'), png('logo.png'))
+    await user.upload(screen.getByLabelText('Reemplazar favicon'), png('favicon.png'))
+
+    expect(screen.getByText('Reemplaza al logo actual al guardar.')).toBeInTheDocument()
+    expect(screen.getByText('Reemplaza al favicon actual al guardar.')).toBeInTheDocument()
+    // El guardado sigue a la vista hasta guardar.
+    expect(screen.getByRole('img', { name: 'Logo actual' })).toBeInTheDocument()
+  })
+
+  it('goes away once saved', async () => {
+    const user = userEvent.setup()
+    const update = renderSaving(BASE)
+
+    await user.upload(screen.getByLabelText('Logo', { exact: true }), png('logo.png'))
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Nuevo logo' })).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Logo', { exact: true })).toHaveProperty('files.length', 0)
+  })
+})
+
+/**
  * Una vez elegido un ícono, el selector no tenía cómo volver a quedar en blanco. «Vaciar» borra el ícono, el título y la
  * descripción del beneficio, que deja de aparecer en la tienda al guardar.
  */
